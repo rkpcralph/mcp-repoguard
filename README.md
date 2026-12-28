@@ -59,7 +59,7 @@ Open a new terminal and restart your editor afterwards, so they can find the pro
 
 `scan_code` needs Semgrep. Without it, "Your own code" is reported as not checked. It understands PHP, JavaScript, TypeScript, Python, Go, Java, Kotlin, C#, Ruby and more.
 
-- **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`.
+- **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`. In PHP, text from a visitor that is printed or used as a file name is "possible". When it first went through a function of your own, or only served to look something up, it is a weak hint.
 - Escaping helpers of your own, such as `h()` around `htmlspecialchars()`, are recognized automatically.
 - When you have checked a place and it is fine, use `accept_risk` with the id from the table. The id belongs to that one piece of code: it survives moved lines, and counts again when the code changes.
 - Test files, minified files and third-party folders (`vendor`, `node_modules`) are left out, and the result says how many.

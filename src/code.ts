@@ -158,7 +158,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       if (lines[0] && r.start?.line === r.end?.line) lines[0] = lines[0].slice(Math.max(0, (r.start?.col ?? 1) - 1));
       if (harmless(String(r.check_id), lines.join("\n"), text)) continue;
       const issue: CodeIssue & { code: string } = {
-        id: "", code, rule: String(r.check_id).split(".").at(-1)!, kind: /tainted-filename$/.test(String(r.check_id)) ? "File Name from Visitor Input" : String([m.vulnerability_class ?? "Other"].flat()[0]), file: clean(String(r.path)), line: r.start?.line ?? 0,
+        id: "", code, rule: String(r.check_id).split(".").at(-1)!, kind: String([m.vulnerability_class ?? "Other"].flat()[0]), file: clean(String(r.path)), line: r.start?.line ?? 0,
         message: String(r.extra?.message ?? "").replace(/\s+/g, " ").trim(), ...rate(m, String(r.extra?.severity)),
       };
       if (/mutable-action-tag$/.test(issue.rule)) Object.assign(issue, { kind: "Unpinned Workflow Action", ...(/uses:\s*["']?(actions|github)\//.test(lines.join("\n")) ? { priority: "routine", sure: "hint" } : { priority: "planned" }) });

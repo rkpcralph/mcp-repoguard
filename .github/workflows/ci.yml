@@ -28,6 +28,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
+      # One machine tries the own rules with the real Semgrep. Elsewhere that test is skipped.
+      - if: matrix.os == 'ubuntu-latest' && matrix.node-version == '24'
+        run: pipx install semgrep==1.190.0
       - run: npm test
       # The built server is committed, because installing copies it as it is.
       - run: npm run build

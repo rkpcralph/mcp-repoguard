@@ -46453,7 +46453,7 @@ async function install(base2, r, current, target = INSTALLED) {
 }
 
 // src/version.ts
-var VERSION = "0.8.0";
+var VERSION = "0.8.1";
 var RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 var RELEASE_KEY = "MCowBQYDK2VwAyEA69Bh14nw+KDCoNeCBKvOLk3sO/2psYoOi6DskJ9kdy4=";
 
@@ -48926,24 +48926,61 @@ function escapers(php) {
   const held = find(String.raw`(\$[a-z_]\w{0,100})\s{0,20}=\s{0,20}(?:static\s{1,20})?(?:function|fn)\s{0,20}`).filter((n) => /[a-z]/.test(n));
   return [.../* @__PURE__ */ new Set([...plain2, ...held])];
 }
-var REPLACED = ["php.lang.security.injection.echoed-request.echoed-request"];
+var HANDS_BACK = "echo|print|exit|die|eval|trim|ltrim|rtrim|chop|strval|strtolower|strtoupper|ucfirst|lcfirst|ucwords|substr|substr_replace|strstr|stristr|strrchr|strrev|strtr|str_replace|str_ireplace|str_pad|str_repeat|str_split|wordwrap|chunk_split|nl2br|sprintf|vsprintf|implode|join|explode|preg_replace|preg_replace_callback|preg_split|addslashes|stripslashes|stripcslashes|quotemeta|html_entity_decode|htmlspecialchars_decode|urldecode|rawurldecode|base64_decode|hex2bin|json_encode|json_decode|serialize|unserialize|var_export|print_r|http_build_query|parse_url|basename|dirname|pathinfo|iconv|utf8_encode|utf8_decode|filter_var|filter_var_array|settype|max|min|current|reset|end|next|prev|array_\\w+|mb_\\w+|compact|iterator_to_array|call_user_func|call_user_func_array|usort";
+var throughOwnCode = (sinks = []) => ({ exact: true, "pattern-either": [
+  { patterns: [{ pattern: "$F(...)" }, { "metavariable-regex": { metavariable: "$F", regex: `(?i)^(?!\\\\?(${[HANDS_BACK, ...sinks].join("|")})$)[$a-z_\\\\][\\w\\\\]*$` } }] },
+  { pattern: "new $C(...)" },
+  // Semgrep reads \trim(...) as method trim of an object named \.
+  ...["$O->$M(...)", "$O::$M(...)"].map((pattern) => ({ patterns: [{ pattern }, { "metavariable-regex": { metavariable: "$O", regex: "^(?!\\\\$)" } }] }))
+] });
+var asKey = { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] };
+var echoRule = (escape2, id, confidence, extra) => ({
+  id,
+  languages: ["php"],
+  severity: "ERROR",
+  mode: "taint",
+  message: "Visitor input is printed in the page, apparently without escaping, so a crafted link can run a script in the visitor's browser. Use htmlspecialchars().",
+  metadata: meta3("Cross-Site-Scripting (XSS)", "MEDIUM", confidence),
+  "pattern-sources": PHP_INPUT,
+  "pattern-sanitizers": [
+    ...calls(["htmlspecialchars", "htmlentities", "strip_tags", "intval", "floatval", "number_format", "count", "strlen", "mb_strlen", "in_array", "array_key_exists", "is_file", "preg_match", "password_hash", "hash", "md5", "sha1", "rawurlencode", "urlencode", "base64_encode", "bin2hex", "strtotime", "mktime", "round", "floor", "ceil", "abs", "is_numeric", "ctype_digit", ...escape2]),
+    // Only with a fixed format: letters in a format from the visitor end up in the page.
+    ...["date", "gmdate"].map((f) => ({ pattern: `${f}("...", ...)` })),
+    // Without < a value cannot end the script block or start a tag.
+    { pattern: "json_encode($X, <... JSON_HEX_TAG ...>)" },
+    ...["(int) $X", "(float) $X", "(bool) $X", "isset($X)", "empty($X)", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y"].map((pattern) => ({ pattern })),
+    ...extra
+  ],
+  "pattern-sinks": [{ pattern: "echo $...VARS;" }, { pattern: "print($X)" }, { pattern: "exit($X)" }, { pattern: "die($X)" }]
+});
+var FILE_FIRST = ["file_get_contents", "file_put_contents", "fopen", "file", "readfile", "unlink", "copy", "rename", "mkdir", "rmdir", "opendir", "scandir", "glob", "parse_ini_file", "simplexml_load_file", "highlight_file", "show_source", "gzopen", "gzfile", "readgzfile", "zip_open", "touch", "chmod", "chown", "chgrp", "symlink", "link", "readlink", "tempnam", "move_uploaded_file", "file_exists", "is_file", "is_dir", "is_readable", "is_writable", "is_link", "is_executable", "filesize", "filemtime", "filetype", "fileperms", "stat", "lstat", "mime_content_type", "exif_read_data", "getimagesize", "md5_file", "sha1_file", "opcache_compile_file"];
+var FILE_SECOND = ["copy", "rename", "symlink", "link", "hash_file", "finfo_file"];
+var SERVER_OWN = "REMOTE_ADDR|REMOTE_PORT|SERVER_ADDR|SERVER_PORT|DOCUMENT_ROOT|SCRIPT_FILENAME|SCRIPT_NAME|REQUEST_TIME|REQUEST_TIME_FLOAT|GATEWAY_INTERFACE|SERVER_SOFTWARE|SERVER_PROTOCOL|HTTPS";
+var fileRule = (id, confidence, extra) => ({
+  id,
+  languages: ["php"],
+  severity: "WARNING",
+  mode: "taint",
+  message: "Visitor input is part of a file name, so a visitor may reach other files on the server. Use basename(), or choose from a fixed list.",
+  metadata: meta3("File Name from Visitor Input", "MEDIUM", confidence, "MEDIUM"),
+  "pattern-sources": [...PHP_INPUT, { patterns: [{ pattern: "$_SERVER[$KEY]" }, { "metavariable-regex": { metavariable: "$KEY", regex: `^(?!["']?(${SERVER_OWN})["']?$).*` } }] }],
+  "pattern-sanitizers": [
+    ...calls(["basename", "realpath", "hash", "hash_hmac", "md5", "sha1", "crc32", "bin2hex", "intval", "floatval", "count", "strlen", "in_array", "date", "gmdate", "strtotime", "ctype_alnum", "ctype_digit", "ctype_xdigit", "preg_match"]),
+    ...["(int) $X", "(float) $X", "(bool) $X", "isset($X)", "empty($X)", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y"].map((pattern) => ({ pattern })),
+    ...extra
+  ],
+  "pattern-sinks": [
+    ...FILE_FIRST.map((f) => ({ exact: true, patterns: [{ pattern: `${f}($FILE, ...)` }, { "focus-metavariable": "$FILE" }] })),
+    ...FILE_SECOND.map((f) => ({ exact: true, patterns: [{ pattern: `${f}($A, $FILE, ...)` }, { "focus-metavariable": "$FILE" }] }))
+  ]
+});
+var REPLACED = ["php.lang.security.injection.echoed-request.echoed-request", "php.lang.security.injection.printed-request.printed-request", "php.lang.security.injection.tainted-filename.tainted-filename"];
 var ownRules = (escape2) => JSON.stringify({ rules: [
-  {
-    id: "echo-from-request",
-    languages: ["php"],
-    severity: "ERROR",
-    mode: "taint",
-    message: "Visitor input is printed in the page, apparently without escaping, so a crafted link can run a script in the visitor's browser. Use htmlspecialchars().",
-    metadata: meta3("Cross-Site-Scripting (XSS)", "MEDIUM", "MEDIUM"),
-    "pattern-sources": PHP_INPUT,
-    "pattern-sanitizers": [
-      ...calls(["htmlspecialchars", "htmlentities", "strip_tags", "intval", "floatval", "number_format", "count", "strlen", "mb_strlen", "in_array", "array_key_exists", "is_file", "preg_match", "password_hash", "hash", "md5", "sha1", "rawurlencode", "urlencode", "base64_encode", "bin2hex", "strtotime", "mktime", "round", "floor", "ceil", "abs", "is_numeric", "ctype_digit", ...escape2]),
-      // Only with a fixed format: letters in a format from the visitor end up in the page.
-      ...["date", "gmdate"].map((f) => ({ pattern: `${f}("...", ...)` })),
-      ...["(int) $X", "(float) $X", "(bool) $X", "isset($X)", "empty($X)", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y"].map((pattern) => ({ pattern }))
-    ],
-    "pattern-sinks": [{ pattern: "echo $...VARS;" }, { pattern: "print($X)" }, { pattern: "exit($X)" }, { pattern: "die($X)" }]
-  },
+  echoRule(escape2, "echo-from-request", "MEDIUM", [throughOwnCode(), asKey]),
+  // The same without that exception. It mostly finds stored data that was looked up with a visitor's id, so it is only a weak hint.
+  echoRule(escape2, "echo-after-own-function", "LOW", []),
+  fileRule("file-name-from-request", "MEDIUM", [throughOwnCode([...FILE_FIRST, ...FILE_SECOND]), asKey]),
+  fileRule("file-name-after-own-function", "LOW", []),
   {
     id: "upload-keeps-client-name",
     languages: ["php"],
@@ -49490,7 +49527,7 @@ async function scanSource(root, isTest, change) {
         id: "",
         code: code2,
         rule: String(r.check_id).split(".").at(-1),
-        kind: /tainted-filename$/.test(String(r.check_id)) ? "File Name from Visitor Input" : String([m.vulnerability_class ?? "Other"].flat()[0]),
+        kind: String([m.vulnerability_class ?? "Other"].flat()[0]),
         file: clean(String(r.path)),
         line: r.start?.line ?? 0,
         message: String(r.extra?.message ?? "").replace(/\s+/g, " ").trim(),
