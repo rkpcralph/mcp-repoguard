@@ -1,20 +1,17 @@
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
-import { promisify } from "node:util";
+import { join } from "node:path";
 import { mapLimit } from "./http.ts";
 import type { Priority } from "./intel.ts";
 import type { Gap } from "./lockfiles.ts";
 import { escapers, ownRules, REPLACED } from "./rules.ts";
-import { limited, readProjectFile } from "./safe.ts";
+import { limited, readProjectFile, rel } from "./safe.ts";
+import { findProgram, howTo, start } from "./programs.ts";
 import { report as progress } from "./progress.ts";
 import { type Change, changedFiles, nestedRepos, projectFiles } from "./secrets.ts";
 import { withLocalCopy } from "./stage.ts";
-import { findProgram } from "./trivy.ts";
 
-const run = promisify(execFile);
 const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|h|hpp|html?)$/i;
 const TEMPLATE = /\.(html?|phtml|vue)$/i;
 const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
@@ -39,7 +36,7 @@ export function rate(meta: any, severity: string): { priority: Priority; sure: S
   return { priority: at("impact") <= 0 || severity === "INFO" ? "routine" : "review", sure: "possible" };
 }
 
-const clean = (p: string) => p.replace(/^\.\//, "");
+const clean = (p: string) => (process.platform === "win32" ? p.replaceAll("\\", "/") : p).replace(/^\.\//, "");
 /** Files on which Semgrep stopped early, either on a rule or while following data through the code. */
 const outOfTime = (report: any): string[] => [...new Set<string>([
   ...(report.errors ?? []).filter((e: any) => e.path && /timeout/i.test(String([e.type].flat()[0]))).map((e: any) => clean(String(e.path))),
@@ -64,14 +61,14 @@ export function harmless(rule: string, lines: string, text: string): boolean {
 /** Looks for security mistakes in the project's own source code. Returns a string when it cannot run. */
 export async function scanSource(root: string, isTest: (file: string) => boolean, change?: Change): Promise<CodeScan | string> {
   const program = process.env.REPOGUARD_SEMGREP ?? findProgram("semgrep");
-  if (!program) return "Semgrep is not installed. Install it with: brew install semgrep";
+  if (!program) return `Semgrep is not installed. To install it: ${howTo("install", "semgrep")}`;
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
-  for (const { path } of changed?.staged ?? []) if (CODE.test(path)) gaps.push({ file: relative(root, path), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
+  for (const { path } of changed?.staged ?? []) if (CODE.test(path)) gaps.push({ file: rel(root, path), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
   const helpers = new Set<string>();
   let generated = 0, thirdParty = 0, tests = 0;
   const picked = (await mapLimit(all, 16, async (path): Promise<string[]> => {
-    const file = relative(root, path).split(sep).join("/");
+    const file = rel(root, path);
     if (!CODE.test(file) && !WORKFLOW.test(file)) return [];
     if (changed && !changed.files.has(path)) {
       // Unchanged files are only read for the project's own escaping helpers, which changed files may use.
@@ -108,9 +105,9 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       const scan = async (jobs: number, targets: string[]): Promise<any> => {
         const args = ["scan", "--json", "--time", "--quiet", "--metrics=off", "--disable-version-check", "--disable-nosem", "--no-git-ignore", "--timeout", "20", "--jobs", String(jobs),
           ...REPLACED.flatMap((r) => ["--exclude-rule", r]), ...[...RULESETS, own].flatMap((c) => ["--config", c]), "--", ...targets];
-        const opts = { cwd: dir, timeout: 240_000, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0" } };
+        const opts = { cwd: dir, timeout: 240_000, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
         // Semgrep also exits with an error code when only some files failed, so judge by what it printed.
-        const out = await run(program, args, opts).catch((e: Error & { stdout?: string; killed?: boolean }) => {
+        const out = await start(program, args, opts).catch((e: Error & { stdout?: string; killed?: boolean }) => {
           if (e.killed) throw new Error("Semgrep did not finish within 240 seconds; scan a subfolder instead");
           if (!e.stdout) throw new Error(`Semgrep failed: ${e.message.split("\n")[0]!.slice(0, 200)}`);
           return { stdout: e.stdout };
@@ -136,7 +133,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
     });
     const seen = new Set<string>(report.paths.scanned.map(clean));
     for (const path of picked) {
-      const file = relative(root, path).split(sep).join("/");
+      const file = rel(root, path);
       if (!seen.has(file)) gaps.push({ file, reason: "not read by Semgrep" });
     }
     const troubled = (partial: boolean) => new Set<string>((report.errors ?? []).filter((e: any) => e.path && [e.type].flat()[0] === "PartialParsing" === partial).map((e: any) => clean(String(e.path))));

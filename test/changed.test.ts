@@ -13,6 +13,7 @@ import { composerSatisfies } from "../src/ranges.ts";
 import { changedFiles } from "../src/secrets.ts";
 import { fullCheck, scanCode, scanSecretsTool } from "../src/tools.ts";
 import { findUsage } from "../src/usage.ts";
+import { fake } from "./fake.ts";
 
 const J = JSON.stringify, KEY = "AKIA" + "ABCDEFGHIJKLMNOP", KEY2 = "AKIA" + "QRSTUVWXYZ234567";
 async function put(root: string, files: Record<string, string>) { for (const [f, text] of Object.entries(files)) { await mkdir(dirname(join(root, f)), { recursive: true }); await writeFile(join(root, f), text); } }
@@ -72,12 +73,9 @@ test("scan_secrets: only changed files, including what is staged but no longer o
 test("scan_code: an unchanged file still teaches the escaping helpers", async () => {
   const root = await repo({ "lib.php": "<?php\nfunction esc_it($s) { return htmlspecialchars($s); }\n", "a.php": "<?php\nq();\n" });
   await put(root, { "a.php": "<?php\nqq();\n" });
-  const dir = await mkdtemp(join(tmpdir(), "rg-sg-")), p = join(dir, "semgrep");
-  await writeFile(p, `#!${process.execPath}
-const fs = require("fs"), files = fs.readdirSync(".").filter((f) => f !== ".semgrepignore"), rules = process.argv.filter((a) => a.endsWith("own.yml"));
+  const dir = await mkdtemp(join(tmpdir(), "rg-sg-")), p = await fake(`const fs = require("fs"), files = fs.readdirSync(".").filter((f) => f !== ".semgrepignore"), rules = process.argv.filter((a) => a.endsWith("own.yml"));
 fs.writeFileSync(${J(dir)} + "/log", files.join() + fs.readFileSync(rules[0]));
-console.log(JSON.stringify({ results: [], errors: [], paths: { scanned: files } }));`);
-  await chmod(p, 0o755);
+console.log(JSON.stringify({ results: [], errors: [], paths: { scanned: files } }));`, dir);
   process.env.REPOGUARD_SEMGREP = p;
   assert.match(await scanCode({ path: root, changed: true }), /^CLEAN: no likely mistakes in 1 files/);
   const log = await readFile(join(dir, "log"), "utf8");

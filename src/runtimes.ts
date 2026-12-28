@@ -1,9 +1,9 @@
-import { relative, sep } from "node:path";
+import { sep } from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { parse as parseYaml } from "yaml";
 import { cacheGet, cacheSet, getJson, mapLimit } from "./http.ts";
 import { type Gap, walk } from "./lockfiles.ts";
-import { limited, plain as oneLine, readProjectFile } from "./safe.ts";
+import { limited, plain as oneLine, readProjectFile, rel } from "./safe.ts";
 
 export interface Runtime { product: string; version: string; file: string; shown: string }
 interface Release { name: string; codename: string | null; isEol: boolean; eolFrom: string | null; isMaintained: boolean; latest?: { name: string } | null }
@@ -77,7 +77,7 @@ export async function collectRuntimes(root: string): Promise<{ runtimes: Runtime
   });
   const runtimes: Runtime[] = [];
   for (const [path, name] of files.sort()) {
-    const file = relative(root, path);
+    const file = rel(root, path);
     const add = (product: string, version: string, shown: string) => runtimes.push({ product, version, file, shown });
     const image = (ref: string) => {
       const r = readImage(ref);

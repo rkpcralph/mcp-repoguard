@@ -28,17 +28,23 @@ Needs Node 22.18 or newer and git. The built server is in `dist/`, so `npm insta
     cd mcp-repoguard
     node scripts/install.mjs
 
-This copies the server to `~/.local/share/repoguard` and prints the `claude mcp add` command that enables it in every project. Run that command and open a new chat.
+This copies the server to `~/.local/share/repoguard` and prints the `claude mcp add` command that enables it in every project. Run that command and open a new chat. It works on macOS, Linux and Windows, and updates itself from then on.
 
-To update later, in the same folder:
+Two checks need another program. Without it, that part is reported as not checked.
 
-    git pull && node scripts/install.mjs
+| System | Trivy: configuration, Docker images, PHP and Ruby | Semgrep: your own code |
+| --- | --- | --- |
+| macOS | `brew install trivy` | `brew install semgrep` |
+| Windows | `winget install AquaSecurity.Trivy` | `pipx install semgrep` |
+| Linux | [See Trivy's instructions](https://trivy.dev/docs/latest/getting-started/installation/) | `pipx install semgrep` |
 
-`scan_config` and `scan_image` need Trivy 0.72.0 or newer (`brew install trivy`). `scan_dependencies` uses it as a second vulnerability database next to OSV, which misses some PHP and Ruby advisories; without Trivy, projects with those are reported as `INCOMPLETE`. Older versions are refused: 0.69.4 was a compromised release, and later ones had security flaws.
+If a program is installed in an unusual place, put its full path in `REPOGUARD_TRIVY` or `REPOGUARD_SEMGREP`.
+
+`scan_config` and `scan_image` need Trivy 0.72.0 or newer. `scan_dependencies` uses it as a second vulnerability database next to OSV, which misses some PHP and Ruby advisories; without Trivy, projects with those are reported as `INCOMPLETE`. Older versions are refused: 0.69.4 was a compromised release, and later ones had security flaws.
 
 `scan_image` works for images based on Alpine, Debian, Ubuntu, Red Hat and other systems Trivy knows. Alpine only publishes vulnerabilities that already have a fix, so unfixed ones cannot be shown.
 
-`scan_code` needs Semgrep (`brew install semgrep`). Without it, "Your own code" is reported as not checked. It understands PHP, JavaScript, TypeScript, Python, Go, Java, Kotlin, C#, Ruby and more.
+`scan_code` needs Semgrep. Without it, "Your own code" is reported as not checked. It understands PHP, JavaScript, TypeScript, Python, Go, Java, Kotlin, C#, Ruby and more.
 
 - **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`.
 - Escaping helpers of your own, such as `h()` around `htmlspecialchars()`, are recognized automatically.
@@ -78,15 +84,24 @@ This finds version conflicts, not changed behaviour. Run your tests after each u
 
 Accepted risks are kept in `.repoguard.json` in the project, each with a reason and an end date at most a year away. They no longer count, but stay listed, and return after the end date. A vulnerability that is known to be exploited is always shown.
 
-Before 0.6.0 a code finding was accepted for a whole file. Those entries no longer count, because they also hid later mistakes; the result names them, so you can accept each place again.
+Before 0.6.0 a code finding was accepted for a whole file. Those entries no longer count, because they also hid later mistakes; the result names them, so you can accept each place again. Configuration findings also have an id per place since 0.8.0; an older entry for a whole file keeps working, with a warning.
 
 ## Staying up to date
 
-Vulnerability data is fetched live and reused for at most 6 hours (known exploited list), 12 hours (EPSS) or a day (end-of-life dates). Trivy updates its own database; update Trivy itself with `brew upgrade trivy`. Semgrep fetches current rules on every scan; update the program with `brew upgrade semgrep`.
+Vulnerability data is fetched live and reused for at most 6 hours (known exploited list), 12 hours (EPSS) or a day (end-of-life dates). Trivy updates its own database, and Semgrep fetches current rules on every scan.
 
-Once a day repoguard looks for newer versions of Trivy, Semgrep and itself. If there are any, a scan result ends with a message, at most once a day; nothing is installed by itself. This happens in chats, not in the `check` command. `REPOGUARD_UPDATE_CHECK=off` switches it off.
+Once a day, during a scan in a chat, repoguard looks for newer versions of itself, Trivy and Semgrep.
 
-For repoguard itself it reads the version in this repository's `package.json`. If you keep your own copy, point `REPOGUARD_RELEASE_URL` at its public `package.json`.
+- **repoguard** installs its own new version, and says so in the next chat. Every release is signed with a key that is not on GitHub. A version is only used when the signature fits, the file is exactly the signed one, and it starts properly. The version before it is kept as `server.previous.mjs` in `~/.local/share/repoguard`.
+- **Trivy and Semgrep** are never changed. A result ends with a message and the command to run, at most once a day.
+
+| Variable | Effect |
+| --- | --- |
+| `REPOGUARD_AUTO_UPDATE=off` | Only a message when there is a new repoguard |
+| `REPOGUARD_UPDATE_CHECK=off` | Never looks for updates |
+| `REPOGUARD_RELEASE_URL` | For your own copy: its public `package.json`. Only gives a message |
+
+A copy that runs from a git folder is never replaced. To update by hand: `git pull && node scripts/install.mjs`.
 
 To update the packages repoguard is built from:
 
@@ -145,7 +160,7 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 
 ## What leaves your machine
 
-Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI or Packagist, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, without sending which versions you have. File contents, paths and secrets are never sent.
+Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI or Packagist, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
 
 Packages that a lockfile shows as coming from a private registry are withheld. Some formats do not record the registry (Yarn 2+, `go.mod`, and `requirements.txt` and `.venv` when the index is configured elsewhere), so list private names yourself. Packages installed straight from a git address are withheld too, and `GOPRIVATE` is respected:
 
@@ -173,6 +188,8 @@ A project from someone else can be scanned safely. Links to places outside the p
     npm install
     npm run typecheck && npm test && npm run build
     node test/live.mjs    # uses the real services
+
+To release: raise the version in `package.json` and `src/version.ts`, build, merge to `main`, wait for the tests on GitHub, then run `npm run release`. This needs the signing key.
 
 ## License
 

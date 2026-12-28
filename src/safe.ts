@@ -16,10 +16,15 @@ export const plain = (s: unknown, max = 400): string => {
   return t.length > max ? `${t.slice(0, max)}…` : t;
 };
 
+/** A path inside the project, written the same on every system: results, accepted risks and patterns all use "/". */
+export const rel = (root: string, path: string) => relative(root, path).split(sep).join("/");
+
 export const isInside = (root: string, path: string) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** Reads a normal file of at most `max` bytes. A link is refused, because it can point anywhere on this computer. */
 export async function readProjectFile(path: string, max = 2 * 1024 * 1024): Promise<string> {
+  // Windows cannot refuse a link while opening, so look first.
+  if (constants.O_NOFOLLOW === undefined && (await lstat(path)).isSymbolicLink()) throw new Error("is a link, not followed");
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)).catch((e: NodeJS.ErrnoException) => { throw e.code === "ELOOP" ? new Error("is a link, not followed") : e; });
   try {
     const info = await handle.stat();

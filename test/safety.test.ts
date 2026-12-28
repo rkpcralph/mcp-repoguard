@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeEach, test } from "node:test";
@@ -14,6 +14,7 @@ import { findSecrets, projectFiles, scanHistory, scanSecrets } from "../src/secr
 import { withLocalCopy } from "../src/stage.ts";
 import { acceptRisk, checkPackage, fullCheck, scanConfig, scanDependencies, scanSecretsTool } from "../src/tools.ts";
 import { cell, gapLines } from "../src/view.ts";
+import { fake } from "./fake.ts";
 
 const J = JSON.stringify, KEY = "AKIA" + "ABCDEFGHIJKLMNOP", KEY2 = "AKIA" + "QRSTUVWXYZ234567";
 async function project(files: Record<string, string | Buffer>) {
@@ -135,13 +136,16 @@ test("slow input is stopped", () => {
 });
 
 test("configuration: what Trivy could not read or was told to skip", async () => {
-  const p = join(await mkdtemp(join(tmpdir(), "rg-trivy-")), "trivy"), log = `${p}.log`;
-  await writeFile(p, `#!/bin/sh\nif [ "$1" = version ]; then echo '{"Version":"0.77.0"}'; exit; fi\nfor d; do :; done\ncat "$d/main.tf" > "${log}"\necho '2026-01-01T00:00:00Z	ERROR	[terraform parser] Error parsing file	module="root" file_path="main.tf" cause="secret text"' >&2\necho '{"SchemaVersion":2,"Results":[{"Target":".","Class":"config","Type":"terraform"}]}'\n`); await chmod(p, 0o755);
-  process.env.REPOGUARD_TRIVY = p;
+  const dir = await mkdtemp(join(tmpdir(), "rg-trivy-")), log = join(dir, "log");
+  process.env.REPOGUARD_TRIVY = await fake(`if (process.argv[2] === "version") { console.log('{"Version":"0.77.0"}'); process.exit(); }
+const fs = require("fs");
+fs.writeFileSync(${J(log)}, fs.readFileSync(process.argv.at(-1) + "/main.tf"));
+console.error('2026-01-01T00:00:00Z\\tERROR\\t[terraform parser] Error parsing file\\tmodule="root" file_path="main.tf" cause="secret text"');
+console.log('{"SchemaVersion":2,"Results":[{"Target":".","Class":"config","Type":"terraform"}]}');`, dir);
   const out = await scanConfig({ path: await project({ "main.tf": "#trivy:ignore:*\n# é\n", "k8s.yaml": "a: 1\n".repeat(500_000) }) });
   assert.match(out, /^INCOMPLETE[^]*k8s\.yaml: larger than 2 MB[^]*main\.tf: Trivy could not read all/);
   assert.doesNotMatch(out, /secret text/);
-  assert.equal(execFileSync("cat", [log]).toString(), "#trivy-ignore:*\n# é\n");
+  assert.equal(await readFile(log, "utf8"), "#trivy-ignore:*\n# é\n");
 });
 
 test("workflow versions from a matrix", async () => {
@@ -173,14 +177,11 @@ test("second database: adds what OSV misses, with a fix that was tried", async (
   answer(nothing);
   assert.match(await scanDependencies({ path }), /^INCOMPLETE[^]*RubyGems packages: the second vulnerability database could not be used/);
   // Below 4.3.1 the package is vulnerable; 4.3.0 is named as well, but is only the edge of a range.
-  const p = join(await mkdtemp(join(tmpdir(), "rg-trivy-")), "trivy");
-  await writeFile(p, `#!${process.execPath}
-if (process.argv[2] === "version") { console.log('{"Version":"0.77.0"}'); process.exit(); }
+  process.env.REPOGUARD_TRIVY = await fake(`if (process.argv[2] === "version") { console.log('{"Version":"0.77.0"}'); process.exit(); }
 const list = JSON.parse(require("fs").readFileSync(process.argv.at(-1))).components;
 const bad = list.filter((c) => c.version < "4.3.1").map((c) => ({ VulnerabilityID: "CVE-2-x", PkgName: c.name, InstalledVersion: c.version, FixedVersion: "~> 4.3.0, >= 4.3.1", Severity: "HIGH", Title: "Smuggling", PkgIdentifier: { BOMRef: c["bom-ref"] } }));
 console.log(JSON.stringify({ SchemaVersion: 2, Results: [{ Vulnerabilities: bad }] }));
-`); await chmod(p, 0o755);
-  process.env.REPOGUARD_TRIVY = p;
+`);
   assert.match(await scanDependencies({ path }), /^VULNERABLE: 1 issue\(s\) in 1 of 1 packages\n[^]*puma 4\.0\.0[^\n]*→ 4\.3\.1/);
 });
 

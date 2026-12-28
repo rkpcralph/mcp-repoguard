@@ -7,6 +7,7 @@ import { dockerIgnores } from "../src/dockerfile.ts";
 import { markerApplies, pepSatisfies, satisfies } from "../src/ranges.ts";
 import { acceptRisk, checkPackage, fullCheck, scanConfig, scanDependencies, scanImage, scanSecretsTool } from "../src/tools.ts";
 import { cell } from "../src/view.ts";
+import { fakeTrivy as trivyTool } from "./fake.ts";
 
 const J = JSON.stringify;
 async function project(files: Record<string, string>) {
@@ -126,11 +127,7 @@ test("accepted risks: hidden from the count, never from view, and they end", asy
   assert.match(await scanSecretsTool({ path }), /^FOUND: 1[^]*nothing is accepted/);
 });
 
-async function fakeTrivy(report: unknown) {
-  const p = join(await mkdtemp(join(tmpdir(), "rg-trivy-")), "trivy");
-  await writeFile(p, `#!/bin/sh\nif [ "$1" = version ]; then echo '{"Version":"0.77.0"}'; else cat <<'X'\n${J(report)}\nX\nfi\n`); await chmod(p, 0o755);
-  process.env.REPOGUARD_TRIVY = p; process.env.DOCKER_HOST = "unix:///nonexistent";
-}
+const fakeTrivy = async (report: unknown) => { process.env.REPOGUARD_TRIVY = await trivyTool(report); process.env.DOCKER_HOST = "unix:///nonexistent"; };
 const IMAGE = { SchemaVersion: 2, Metadata: { OS: { Family: "debian", Name: "11.2", EOSL: true } }, Results: [
   { Target: "x (debian)", Class: "os-pkgs", Vulnerabilities: [{ VulnerabilityID: "CVE-1-ssl", PkgName: "openssl", InstalledVersion: "1", FixedVersion: "2", Severity: "CRITICAL", Title: "a | b" }, { VulnerabilityID: "CVE-1-nofix", PkgName: "zlib", InstalledVersion: "1", Severity: "LOW" }] },
   { Target: "Python", Class: "lang-pkgs", Vulnerabilities: [{ VulnerabilityID: "CVE-1-dj", PkgName: "Django", InstalledVersion: "5.2.17", FixedVersion: "5.2.20", Severity: "HIGH" }] }] };

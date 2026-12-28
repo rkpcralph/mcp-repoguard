@@ -1,8 +1,8 @@
 import { readdir } from "node:fs/promises";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Priority } from "./intel.ts";
 import { type Gap, walk } from "./lockfiles.ts";
-import { readProjectFile } from "./safe.ts";
+import { readProjectFile, rel } from "./safe.ts";
 
 /** Matches * ? and [abc] within one name, step by step: a regular expression could take minutes on a pattern made for that. */
 function fits(pattern: string, name: string): boolean {
@@ -58,17 +58,17 @@ export async function copiedIntoImage(root: string): Promise<{ found: Copied[]; 
   const found: Copied[] = [];
   for (const path of dockerfiles.sort()) {
     let text: string;
-    try { text = (await readProjectFile(path)).replace(/\\\r?\n/g, " "); } catch (e) { gaps.push({ file: relative(root, path), reason: `could not be read (${(e as Error).message})` }); continue; }
+    try { text = (await readProjectFile(path)).replace(/\\\r?\n/g, " "); } catch (e) { gaps.push({ file: rel(root, path), reason: `could not be read (${(e as Error).message})` }); continue; }
     const copiesAll = [...text.matchAll(/^[ \t]*(?:COPY|ADD)[ \t]+(\S.*)$/gim)].some((m) => !/--from=/.test(m[1]!) && m[1]!.replace(/--\S+\s+/g, "").replace(/[[\]",]/g, " ").trim().split(/\s+/).slice(0, -1).some((s) => /^(\.\/?|\/|\*)$/.test(s)));
     if (!copiesAll) continue;
     const dir = dirname(path);
     const own = `${basename(path)}.dockerignore`;
     const names = await readdir(dir);
     const ignoreFile = names.includes(own) ? own : ".dockerignore";
-    const rules = names.includes(ignoreFile) ? await readProjectFile(join(dir, ignoreFile)).catch((e: Error) => { gaps.push({ file: relative(root, join(dir, ignoreFile)), reason: `could not be read (${e.message}), so nothing counts as ignored` }); return ""; }) : "";
+    const rules = names.includes(ignoreFile) ? await readProjectFile(join(dir, ignoreFile)).catch((e: Error) => { gaps.push({ file: rel(root, join(dir, ignoreFile)), reason: `could not be read (${e.message}), so nothing counts as ignored` }); return ""; }) : "";
     for (const name of names.sort()) {
       const s = SENSITIVE.find((x) => x.test.test(name));
-      if (s && !TEMPLATE.test(name) && !dockerIgnores(rules, name)) found.push({ dockerfile: relative(root, path), name, priority: s.priority, why: s.why, ignoreFile: relative(root, join(dir, ignoreFile)) });
+      if (s && !TEMPLATE.test(name) && !dockerIgnores(rules, name)) found.push({ dockerfile: rel(root, path), name, priority: s.priority, why: s.why, ignoreFile: rel(root, join(dir, ignoreFile)) });
     }
   }
   return { found, dockerfiles: dockerfiles.length, gaps };

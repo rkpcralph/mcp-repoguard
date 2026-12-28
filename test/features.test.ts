@@ -9,6 +9,7 @@ import { collectDeps } from "../src/lockfiles.ts";
 import { dockerImages, matchRelease, readImage } from "../src/runtimes.ts";
 import { saveReport, scanConfig, scanDependencies, scanRuntimes, scanSecretsTool } from "../src/tools.ts";
 import { findUsage } from "../src/usage.ts";
+import { fakeTrivy as trivyTool } from "./fake.ts";
 
 async function put(root: string, files: Record<string, string>) {
   for (const [f, text] of Object.entries(files)) { await mkdir(dirname(join(root, f)), { recursive: true }); await writeFile(join(root, f), text); }
@@ -200,11 +201,7 @@ test("finds deleted secrets in git history without running the repository's conf
   await assert.rejects(scanSecretsTool({ path: await project({ a: "b" }), history: true }), /git/);
 });
 
-async function fakeTrivy(version: string, report: unknown) {
-  const p = join(await mkdtemp(join(tmpdir(), "rg-trivy-")), "trivy");
-  await writeFile(p, `#!/bin/sh\nif [ "$1" = version ]; then echo '{"Version":"${version}"}'; else cat <<'X'\n${J(report)}\nX\nfi\n`); await chmod(p, 0o755);
-  process.env.REPOGUARD_TRIVY = p;
-}
+const fakeTrivy = async (version: string, report: unknown) => { process.env.REPOGUARD_TRIVY = await trivyTool(report, version); };
 test("configuration scan through Trivy", async () => {
   const path = await project({ "main.tf": "" });
   await assert.rejects(scanConfig({ path }));

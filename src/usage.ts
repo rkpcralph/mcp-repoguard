@@ -1,6 +1,6 @@
 import { lstat, readdir } from "node:fs/promises";
-import { linkTarget, limited, readProjectFile } from "./safe.ts";
-import { extname, join, relative } from "node:path";
+import { linkTarget, limited, readProjectFile, rel } from "./safe.ts";
+import { extname, join } from "node:path";
 import { mapLimit } from "./http.ts";
 import { pyName, walk } from "./lockfiles.ts";
 
@@ -112,7 +112,7 @@ export async function findUsage(root: string, pkgs: { ecosystem: string; name: s
     for (const [pkg, line] of found) {
       const u = usage.get(`${lang}|${pkg}`)!;
       u.total++;
-      if (u.places.length < 5) u.places.push(`${relative(root, files[i]!)}:${line}`);
+      if (u.places.length < 5) u.places.push(`${rel(root, files[i]!)}:${line}`);
     }
   });
   return { usage, skipped };

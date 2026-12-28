@@ -1,10 +1,11 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, open, readFile } from "node:fs/promises";
-import { decode, limited, linkTarget, onlyInside, plain } from "./safe.ts";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { decode, limited, linkTarget, onlyInside, plain, rel } from "./safe.ts";
+import { basename, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { mapLimit } from "./http.ts";
+import { git as gitProgram } from "./programs.ts";
 import { type Gap, walk } from "./lockfiles.ts";
 
 const run = promisify(execFile);
@@ -118,7 +119,7 @@ export interface Changed { files: Set<string>; since: string; /** Files whose st
  * last git command, even when only names are asked for.
  */
 async function withoutFilters(dir: string, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
-  const listed = await run("git", [...SAFE_GIT, "-C", dir, "config", "-z", "--name-only", "--get-regexp", "^filter\\."], { env, timeout: 15_000 }).catch((e) => {
+  const listed = await run(gitProgram(), [...SAFE_GIT, "-C", dir, "config", "-z", "--name-only", "--get-regexp", "^filter\\."], { env, timeout: 15_000 }).catch((e) => {
     if (e.code === 1) return { stdout: "" }; // nothing configured
     throw new Error("git settings could not be read");
   });
@@ -136,7 +137,7 @@ export async function changedFiles(root: string, nested: string[], { base }: Cha
     // "git commit -a" and "git commit <file>" prepare the commit in a temporary index, which only this variable points to.
     const env = { ...gitEnv(), ...(dir === root && process.env.GIT_INDEX_FILE ? { GIT_INDEX_FILE: resolve(process.env.GIT_INDEX_FILE) } : {}) };
     let safe = env;
-    const git = async (...args: string[]) => (await run("git", [...SAFE_GIT, "-C", dir, ...args], { maxBuffer: 64 * 1024 * 1024, timeout: 30_000, env: safe })).stdout;
+    const git = async (...args: string[]) => (await run(gitProgram(), [...SAFE_GIT, "-C", dir, ...args], { maxBuffer: 64 * 1024 * 1024, timeout: 30_000, env: safe })).stdout;
     const list = async (...args: string[]) => (await git(...args)).split("\0").filter(Boolean).map((f) => join(dir, f));
     if (!(await git("rev-parse", "--is-inside-work-tree").catch(() => ""))) throw new Error("looking at changed files only works inside a git repository");
     safe = await withoutFilters(dir, env);
@@ -149,7 +150,7 @@ export async function changedFiles(root: string, nested: string[], { base }: Cha
     ]);
     for (const f of [...onDisk, ...staged, ...fresh]) out.files.add(f);
     const other = new Set(differs);
-    for (const path of staged) if (other.has(path)) out.staged.push({ path, read: async () => (await run("git", [...SAFE_GIT, "-C", dir, "cat-file", "blob", `:./${relative(dir, path).split(sep).join("/")}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 30_000, env })).stdout });
+    for (const path of staged) if (other.has(path)) out.staged.push({ path, read: async () => (await run(gitProgram(), [...SAFE_GIT, "-C", dir, "cat-file", "blob", `:./${rel(dir, path)}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 30_000, env })).stdout });
   });
   return out;
 }
@@ -157,9 +158,9 @@ export async function changedFiles(root: string, nested: string[], { base }: Cha
 /** Every file that belongs to the project: what git tracks or would track, or everything on disk where there is no git. */
 export async function projectFiles(root: string, nested: string[]): Promise<{ files: string[]; outsideGit: boolean; gaps: Gap[] }> {
   const gaps: Gap[] = [];
-  const place = (dir: string) => relative(root, dir) || ".";
+  const place = (dir: string) => rel(root, dir) || ".";
   const tracked = async (dir: string) => {
-    const { stdout, stderr } = await run("git", [...SAFE_GIT, "-C", dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { maxBuffer: 64 * 1024 * 1024, timeout: 30_000, env: gitEnv() });
+    const { stdout, stderr } = await run(gitProgram(), [...SAFE_GIT, "-C", dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { maxBuffer: 64 * 1024 * 1024, timeout: 30_000, env: gitEnv() });
     for (const l of stderr.split("\n").filter(Boolean).slice(0, 5)) gaps.push({ file: place(dir), reason: `git: ${plain(l, 200)}` });
     const { inside, outside } = await onlyInside(dir, stdout.split("\0").filter(Boolean).map((f) => join(dir, f)));
     if (outside.length) gaps.push({ file: place(dir), reason: `${outside.length} path(s) listed by git lie outside the folder or have an unreadable name, skipped` });
@@ -183,7 +184,7 @@ export async function projectFiles(root: string, nested: string[]): Promise<{ fi
   const files = (await mapLimit([...all], 16, async (path) => {
     const info = await lstat(path).catch(() => undefined);
     if (!info?.isSymbolicLink()) return [path];
-    if ((await linkTarget(root, path)).state === "outside") gaps.push({ file: relative(root, path), reason: "is a link to a place outside the project, not followed" });
+    if ((await linkTarget(root, path)).state === "outside") gaps.push({ file: rel(root, path), reason: "is a link to a place outside the project, not followed" });
     return [];
   })).flat();
   return { files, outsideGit, gaps };
@@ -196,7 +197,7 @@ export async function scanSecrets(root: string, nested: string[] = [], change?: 
   let scanned = 0;
   const secrets = (await mapLimit(files, 16, async (path): Promise<Secret[]> => {
     const max = GENERATED.test(basename(path)) ? MAX_GENERATED : MAX_FILE;
-    const file = relative(root, path);
+    const file = rel(root, path);
     try {
       const info = await lstat(path);
       if (!info.isFile()) return [];
@@ -222,7 +223,7 @@ export async function scanSecrets(root: string, nested: string[] = [], change?: 
   })).flat();
   const known = new Set(secrets.map((s) => `${s.file}|${s.mark}`));
   if (changed) await mapLimit(changed.staged, 8, async ({ path, read }) => {
-    const file = relative(root, path);
+    const file = rel(root, path);
     try {
       const buf = await read();
       if (buf.length > MAX_FILE && !GENERATED.test(basename(path))) throw new Error("larger than 2 MB, skipped");
@@ -243,13 +244,13 @@ export async function scanHistory(root: string, timeoutMs = 90_000): Promise<{ s
   // A repository's own settings must not be able to hide anything either: gpg output, the first commit, or files marked as "do not show".
   const safe = [...SAFE_GIT, "-c", "log.showSignature=false", "-c", "log.showRoot=true", "-c", "core.attributesFile=/dev/null", "-C", root];
   const env = { ...gitEnv(), GIT_ATTR_SOURCE: EMPTY_TREE };
-  const shallow = await run("git", [...safe, "rev-parse", "--is-shallow-repository"], { env, timeout: 15_000 }).catch((e) => {
+  const shallow = await run(gitProgram(), [...safe, "rev-parse", "--is-shallow-repository"], { env, timeout: 15_000 }).catch((e) => {
     throw new Error(`git history could not be read: ${String(e.stderr || e.message).trim().split("\n")[0]}`);
   });
   if (shallow.stdout.trim() === "true")
     gaps.push({ file: "git history", reason: "shallow clone, older commits are not on this machine" });
 
-  const child = spawn("git", [...safe, "log", "--all", "-p", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--full-history", "--diff-merges=first-parent",
+  const child = spawn(gitProgram(), [...safe, "log", "--all", "-p", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--full-history", "--diff-merges=first-parent",
     "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00%h %as", "--", "."], { env, stdio: ["ignore", "pipe", "pipe"] });
   const found = new Map<string, PastSecret>();
   let commits = 0, commit = "", date = "", file = "", skip = false, removed = 0, added = 0, start = 0, hidden = 0, block: string[] = [], stderr = "", timedOut = false;

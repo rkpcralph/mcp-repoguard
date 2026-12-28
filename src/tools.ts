@@ -1,5 +1,5 @@
 import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { AcceptedRisks, addAccepted } from "./accepted.ts";
 import { badge } from "./badge.ts";
 import { type Compat, type Step, checkPlan, worse } from "./compat.ts";
@@ -20,7 +20,7 @@ import { report } from "./progress.ts";
 import { type Change, type Secret, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
 import { compareVersions } from "./versions.ts";
 import { type Usage, findUsage } from "./usage.ts";
-import { hasControl, plain } from "./safe.ts";
+import { hasControl, plain, rel } from "./safe.ts";
 import { VERSION } from "./version.ts";
 import { LABEL, type Outcome, type Todo, cell, clip, gapLines, sortTodos, table, todoTable, urgency } from "./view.ts";
 
@@ -309,10 +309,10 @@ export async function secrets(a: { path?: string; limit?: number; history?: bool
   const missed: Gap[] = [];
   // On "auto", a folder without git simply has no history; any other failure is reported as a gap.
   const historyOf = async (dir: string) => {
-    const at = relative(root, dir);
+    const at = rel(root, dir);
     try {
       const h = await scanHistory(dir);
-      return { ...h, secrets: h.secrets.map((s) => ({ ...s, file: join(at, s.file) })), gaps: h.gaps.map((g) => ({ ...g, file: at ? `git history of ${at}` : g.file })) };
+      return { ...h, secrets: h.secrets.map((s) => ({ ...s, file: at ? `${at}/${s.file}` : s.file })), gaps: h.gaps.map((g) => ({ ...g, file: at ? `git history of ${at}` : g.file })) };
     } catch (e) {
       const none = /not a git repository/i.test((e as Error).message);
       if (a.history === true && !nested.length) throw e;
@@ -401,15 +401,22 @@ export async function config(a: { path?: string; limit?: number }, remember = tr
   const [r, copied, accepted] = await Promise.all([scanConfigFiles(root), copiedIntoImage(root), AcceptedRisks.load(root)]);
   const prio = (s: string) => (({ critical: "soon", high: "planned", unknown: "review" } as const)[s as "critical"] ?? "routine");
   // Without Trivy half of the check is missing, and comparing with a full one would call everything solved.
-  const since = await sinceLast("config", root, typeof r === "string" ? [] : [...r.issues.map((i) => `${i.id}|${i.file}`), ...copied.found.map((c) => `copy-${c.name}|${c.dockerfile}`)], remember && typeof r !== "string");
+  const since = await sinceLast("config", root, typeof r === "string" ? [] : [...r.issues.map((i) => `${i.mark}|${i.file}`), ...copied.found.map((c) => `copy-${c.name}|${c.dockerfile}`)], remember && typeof r !== "string");
   const fresh = (id: string, file: string) => typeof r !== "string" && since.isNew(`${id}|${file}`);
-  const trivyIssues = typeof r === "string" ? [] : r.issues.filter((i) => !accepted.covers([i.id], i.file, `${i.id} in ${i.file}`))
-    .map((i) => ({ priority: prio(i.severity) as Todo["priority"], file: i.file, line: i.line, place: `${i.file}${i.line ? `:${i.line}` : ""}`, problem: i.title || i.message, fix: i.fix || "see the rule", id: i.id }));
+  const wide = new Set<string>();
+  const trivyIssues = typeof r === "string" ? [] : r.issues.filter((i) => {
+    if (accepted.covers([i.mark], i.file, `${i.mark} in ${i.file}`)) return false;
+    if (!accepted.covers([i.id], i.file, `${i.id} in ${i.file}`)) return true;
+    wide.add(`Accepted risk ${plain(i.id, 100)} covers every place in ${plain(i.file, 200)}, also mistakes added later. Accepting the id of one place, such as ${plain(i.mark, 120)}, is safer`);
+    return false;
+  })
+    .map((i) => ({ priority: prio(i.severity) as Todo["priority"], file: i.file, line: i.line, place: `${i.file}${i.line ? `:${i.line}` : ""}`, problem: i.title || i.message, fix: i.fix || "see the rule", rule: i.id, id: i.mark }));
   const copies = copied.found.filter((c) => !accepted.covers([`copy-${c.name}`], c.dockerfile, `${c.name} copied by ${c.dockerfile}`))
-    .map((c) => ({ priority: c.priority, file: c.dockerfile, line: undefined as number | undefined, place: c.dockerfile, problem: `${c.name} is copied into the image; it ${c.why}`, fix: `Add ${c.name} to ${c.ignoreFile} and rebuild`, id: `copy-${c.name}` }));
+    .map((c) => ({ priority: c.priority, file: c.dockerfile, line: undefined as number | undefined, place: c.dockerfile, problem: `${c.name} is copied into the image; it ${c.why}`, fix: `Add ${c.name} to ${c.ignoreFile} and rebuild`, rule: `copy-${c.name}`, id: `copy-${c.name}` }));
   const issues = [...copies, ...trivyIssues].sort((x, y) => PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority));
   const gaps = [...copied.gaps, ...(typeof r === "string" ? [] : r.gaps)].filter((g, i, l) => l.findIndex((x) => x.file === g.file && x.reason === g.reason) === i);
   const files = typeof r === "string" ? copied.dockerfiles : Math.max(r.files, copied.dockerfiles);
+  accepted.warnings.push(...wide);
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
   const missing = typeof r === "string" ? r : "";
   const status = issues.length ? `MISCONFIGURED: ${issues.length} issue(s) in ${files} file(s)${besides}${missing || gaps.length ? " (and part was not checked)" : ""}`
@@ -422,7 +429,7 @@ export async function config(a: { path?: string; limit?: number }, remember = tr
   if ((missing && issues.length) || gaps.length) out.push("", "Not checked:", ...(missing && issues.length ? [`  - ${missing}`] : []), ...gapLines(gaps));
   if (accepted.warnings.length) out.push("", "Warnings:", ...accepted.warnings.map((w) => `  - ${w}`));
   return {
-    places: issues.map((i) => ({ rule: i.id, id: i.id, file: i.file, ...(i.line ? { line: i.line } : {}), message: `${i.problem}. ${i.fix}`, priority: i.priority })), ...(since.change && !missing ? { since: since.change } : {}),
+    places: issues.map((i) => ({ rule: i.rule, id: i.id, file: i.file, ...(i.line ? { line: i.line } : {}), message: `${i.problem}. ${i.fix}`, priority: i.priority })), ...(since.change && !missing ? { since: since.change } : {}),
     text: out.join("\n"), accepted: accepted.used, gaps: [...(missing ? [{ file: "configuration", reason: missing }] : []), ...gaps], warnings: accepted.warnings,
     todos: issues.map((i) => ({ priority: i.priority, what: cell(i.place), why: cell(i.problem, 120), fix: cell(i.fix, 120), safe: "–" })),
   };

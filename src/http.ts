@@ -9,7 +9,10 @@ const cacheDir = () => process.env.REPOGUARD_CACHE_DIR ?? join(homedir(), ".cach
 export class NotFound extends Error {}
 
 /** Fetch JSON. A 404 throws NotFound; every other failure throws too. Nothing is ever turned into "no results". */
-export async function getJson(url: string, body?: unknown): Promise<any> {
+export const getJson = async (url: string, body?: unknown): Promise<any> => JSON.parse(await request(url, body, (res) => res.text()));
+export const getBytes = (url: string): Promise<Buffer> => request(url, undefined, async (res) => Buffer.from(await res.arrayBuffer()));
+
+async function request<T extends { length: number }>(url: string, body: unknown, read: (res: Response) => Promise<T>): Promise<T> {
   let last: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
@@ -31,9 +34,9 @@ export async function getJson(url: string, body?: unknown): Promise<any> {
       continue;
     }
     if (!res.ok) throw new Error(`${new URL(url).host}: HTTP ${res.status}`);
-    const text = await res.text();
+    const text = await read(res);
     if (text.length > MAX_BYTES) throw new Error(`${new URL(url).host}: response too large`);
-    return JSON.parse(text);
+    return text;
   }
   throw last;
 }

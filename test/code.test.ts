@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { harmless, rate } from "../src/code.ts";
 import { escapers, ownRules } from "../src/rules.ts";
 import { acceptRisk, fullCheck, scanCode } from "../src/tools.ts";
+import { fake } from "./fake.ts";
 
 const J = JSON.stringify;
 async function project(files: Record<string, string>) {
@@ -17,18 +18,15 @@ beforeEach(async () => { process.env.REPOGUARD_CACHE_DIR = await mkdtemp(join(tm
 
 /** A stand-in for Semgrep: answers with the reports in turn and logs its arguments, environment and the files it was given. */
 async function fakeSemgrep(...reports: unknown[]) {
-  const dir = await mkdtemp(join(tmpdir(), "rg-semgrep-")), p = join(dir, "semgrep");
+  const dir = await mkdtemp(join(tmpdir(), "rg-semgrep-"));
   await writeFile(join(dir, "reports.json"), J(reports));
-  await writeFile(p, `#!${process.execPath}
-const fs = require("fs"), dir = ${J(dir)}, log = dir + "/log.json", old = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log)) : [];
-const files = fs.readdirSync(".", { recursive: true }).filter((f) => fs.statSync(f).isFile() && f !== ".semgrepignore").sort();
+  process.env.REPOGUARD_SEMGREP = await fake(`const fs = require("fs"), dir = ${J(dir)}, log = dir + "/log.json", old = fs.existsSync(log) ? JSON.parse(fs.readFileSync(log)) : [];
+const files = fs.readdirSync(".", { recursive: true }).filter((f) => fs.statSync(f).isFile() && f !== ".semgrepignore").map((f) => f.split(require("path").sep).join("/")).sort();
 fs.writeFileSync(log, JSON.stringify([...old, { args: process.argv.slice(2), files, ignore: fs.readFileSync(".semgrepignore", "utf8"), token: process.env.SEMGREP_APP_TOKEN ?? null }]));
 const r = JSON.parse(fs.readFileSync(dir + "/reports.json"))[old.length];
 if (typeof r === "string") { console.error(r); process.exit(2); }
 console.log(JSON.stringify({ results: [], errors: [], paths: { scanned: files }, ...r }));
-`);
-  await chmod(p, 0o755);
-  process.env.REPOGUARD_SEMGREP = p;
+`, dir);
   return async () => JSON.parse(await readFile(join(dir, "log.json"), "utf8")) as { args: string[]; files: string[]; ignore: string; token: string | null }[];
 }
 const hit = (path: string, line: number, confidence = "HIGH", more: object = {}, rule = "x.y.sql") => ({

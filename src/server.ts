@@ -130,7 +130,7 @@ server.registerTool("accept_risk", {
   description: "Record in .repoguard.json that the user accepts one finding until a date. Only call this when the user explicitly decides so, and use the user's own reason.",
   inputSchema: {
     path,
-    id: z.string().min(3).max(120).describe("CVE, GHSA, configuration rule, secret-xxxxxxxx id, full code-rule-xxxxxxxx id, or eol-product-version, as shown in a result."),
+    id: z.string().min(3).max(120).describe("CVE, GHSA, configuration id, secret-xxxxxxxx id, full code-rule-xxxxxxxx id, or eol-product-version, as shown in a result."),
     where: z.string().max(300).optional().describe("Limit it to this package name (vulnerabilities) or file (other findings)."),
     reason: z.string().min(5).max(500),
     until: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("End date, at most a year away."),

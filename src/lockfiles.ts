@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Dirent } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
-import { between, hasControl, linkTarget, limited, plain, readProjectFile, without } from "./safe.ts";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { between, hasControl, linkTarget, limited, plain, readProjectFile, without, rel } from "./safe.ts";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { mapLimit } from "./http.ts";
 import { parse as parseToml } from "smol-toml";
 import { parse as yaml } from "yaml";
@@ -564,7 +564,7 @@ export async function walk(root: string, onFile: (path: string, name: string) =>
     try {
       entries = await listFolder(dir);
     } catch (e) {
-      gaps.push({ file: relative(root, dir) || ".", reason: `unreadable directory (${(e as NodeJS.ErrnoException).code})` });
+      gaps.push({ file: rel(root, dir) || ".", reason: `unreadable directory (${(e as NodeJS.ErrnoException).code})` });
       return;
     }
     const names = entries.map((e) => e.name);
@@ -573,7 +573,7 @@ export async function walk(root: string, onFile: (path: string, name: string) =>
     if (generated) return;
     const dirs: string[] = [];
     for (const e of entries) {
-      if (hasControl(e.name)) { if (e.name !== "Icon\r") gaps.push({ file: relative(root, dir) || ".", reason: `"${plain(e.name, 60)}" has control characters in its name, skipped` }); continue; }
+      if (hasControl(e.name)) { if (e.name !== "Icon\r") gaps.push({ file: rel(root, dir) || ".", reason: `"${plain(e.name, 60)}" has control characters in its name, skipped` }); continue; }
       if (e.isSymbolicLink()) onLink?.(join(dir, e.name), e.name);
       if (e.isDirectory() && !SKIP_DIRS.has(e.name)) dirs.push(join(dir, e.name));
       else if (e.isFile() && ++seen <= maxFiles) onFile(join(dir, e.name), e.name);
@@ -594,11 +594,11 @@ export async function collectDeps(root: string): Promise<Collected> {
   const links: string[] = [];
   const wanted = (path: string, name: string) => !!(parserFor(name, basename(dirname(path))) || UNSUPPORTED.test(name) || LOCKED_BY[name]);
   const gaps = await walk(root, (path, name) => { if (wanted(path, name)) found.push(path); }, undefined,
-    (path, _, generated) => { if (generated) skipped.push(relative(root, path)); }, (path, name) => { if (wanted(path, name)) links.push(path); });
+    (path, _, generated) => { if (generated) skipped.push(rel(root, path)); }, (path, name) => { if (wanted(path, name)) links.push(path); });
   for (const path of links) {
     // Workspaces link to a file elsewhere in the project, which is then found by itself.
     const t = await linkTarget(root, path);
-    if (t.state !== "inside" || !t.path || !found.includes(t.path)) gaps.push({ file: relative(root, path), reason: t.state === "outside" ? "is a link to a place outside the project, not followed" : "is a link, not followed" });
+    if (t.state !== "inside" || !t.path || !found.includes(t.path)) gaps.push({ file: rel(root, path), reason: t.state === "outside" ? "is a link to a place outside the project, not followed" : "is a link, not followed" });
   }
   found.sort();
   const all = new Set(found);
@@ -647,10 +647,10 @@ export async function collectDeps(root: string): Promise<Collected> {
         if (!environments.has(venv)) {
           const parsed = privateIndex.size ? undefined : await installed(venv);
           environments.set(venv, parsed);
-          if (parsed) merge(relative(root, venv), parsed);
+          if (parsed) merge(rel(root, venv), parsed);
         }
         const parsed = environments.get(venv);
-        if (parsed) return { file: relative(root, venv), parsed };
+        if (parsed) return { file: rel(root, venv), parsed };
       }
       if (dir === root || !dir.startsWith(root + sep)) return undefined;
     }
@@ -660,7 +660,7 @@ export async function collectDeps(root: string): Promise<Collected> {
 
   for (const path of found) {
     const name = basename(path);
-    const file = relative(root, path);
+    const file = rel(root, path);
     try {
       const parser = parserFor(name, basename(dirname(path)));
       if (parser) {
@@ -695,7 +695,7 @@ export async function collectDeps(root: string): Promise<Collected> {
         }
         let locked = false;
         for (let dir = dirname(path); !locked; dir = dirname(dir)) {
-          for (const l of LOCKED_BY[name]!) if (!locked && all.has(join(dir, l))) locked = dir === dirname(path) || (await coversFolder(join(dir, l), l, relative(dir, dirname(path)).split(sep).join("/"), path));
+          for (const l of LOCKED_BY[name]!) if (!locked && all.has(join(dir, l))) locked = dir === dirname(path) || (await coversFolder(join(dir, l), l, rel(dir, dirname(path)), path));
           if (dir === root || !dir.startsWith(root + sep)) break;
         }
         const env = !locked && name === "pyproject.toml" ? await environment(path) : undefined;

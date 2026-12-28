@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { type KevEntry, PRIORITIES, type Priority, type Severity, epssScores, kevCatalog, prioritise } from "./intel.ts";
-import { findProgram, trivy } from "./trivy.ts";
+import { findProgram } from "./programs.ts";
+import { trivy } from "./trivy.ts";
 
 const run = promisify(execFile);
 export interface ImageIssue { id: string; severity: Severity; title: string; fixed?: string; epss?: number; kev?: KevEntry; priority: Priority; reason: string }
