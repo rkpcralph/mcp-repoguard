@@ -36,7 +36,7 @@ Then, on every system:
     cd mcp-repoguard
     node scripts/install.mjs
 
-This copies the server to `.local/share/repoguard` in your home folder and prints the `claude mcp add` command that enables it in every project. Run that command and open a new chat. repoguard updates itself from then on. The built server is in `dist/`, so `npm install` is only needed for development.
+This copies the server to `.local/share/repoguard` in your home folder and prints the `claude mcp add` command that enables it in every project. Run that command once and open a new chat. It also works if you only use Claude Code as an editor extension: the printed command then contains the full path. repoguard updates itself from then on. The built server is in `dist/`, so `npm install` is only needed for development.
 
 Two checks need another program. Without it, that part is reported as not checked.
 
