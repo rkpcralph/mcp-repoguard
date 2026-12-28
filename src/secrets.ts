@@ -2,13 +2,17 @@ import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstat, open, readFile } from "node:fs/promises";
 import { decode, limited, linkTarget, onlyInside, plain } from "./safe.ts";
-import { basename, join, relative, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { mapLimit } from "./http.ts";
 import { type Gap, walk } from "./lockfiles.ts";
 
 const run = promisify(execFile);
-const RULES: [string, RegExp][] = [
+const NAMED = String.raw`(?:password|passwd|passphrase|secret|token|(?:api|access|secret|private|encryption|app)[_-]?key)`;
+/** A credential recognized by its name instead of its shape. */
+const CREDENTIAL = "Hardcoded credential";
+/** The third field limits a rule to settings files, where a value needs no quotes. In program code the same text is usually a variable. */
+const RULES: [string, RegExp, "settings"?][] = [
   ["Private key", /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----/g],
   ["AWS access key", /\b(?:AKIA|ASIA)[A-Z2-7]{16}\b/g],
   ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})/g],
@@ -21,11 +25,33 @@ const RULES: [string, RegExp][] = [
   ["npm token", /\bnpm_[A-Za-z0-9]{36}\b/g],
   ["Azure storage key", /AccountKey=[A-Za-z0-9+/]{80,}={0,2}/g],
   ["Password in URL", /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@"'<>]+:([^\s:/@"'<>]{6,})@[\w.-]+/g],
-  ["Hardcoded credential", /(?:password|passwd|secret|token|api[_-]?key|access[_-]?key)["']?\s*[:=]\s*["']([^\s"']{12,})["']/gi],
+  ["SendGrid key", /\bSG\.[\w-]{22}\.[\w-]{43}/g],
+  ["Hugging Face token", /\bhf_[A-Za-z0-9]{34,}\b/g],
+  ["Stripe webhook secret", /\bwhsec_[A-Za-z0-9+/]{32,}/g],
+  ["Google OAuth secret", /\bGOCSPX-[\w-]{28}/g],
+  ["PyPI token", /\bpypi-AgEIcHlwaS5vcmc[\w-]{50,}/g],
+  ["DigitalOcean token", /\bdo[opr]_v1_[a-f0-9]{64}\b/g],
+  ["Shopify token", /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b/g],
+  ["Slack webhook", /\bhooks\.slack\.com\/services\/T[A-Z0-9]{6,}\/B[A-Z0-9]{6,}\/[A-Za-z0-9]{20,}/g],
+  [CREDENTIAL, new RegExp(String.raw`${NAMED}["']?\s*(?:=>|[:=])\s*["']([^\s"']{8,})["']`, "gi")],
+  [CREDENTIAL, new RegExp(String.raw`\bdefine\s{0,9}\(\s{0,9}["']\w{0,60}${NAMED}["']\s{0,9},\s{0,9}["']([^\s"']{8,})["']`, "gi")],
+  [CREDENTIAL, new RegExp(String.raw`^[ \t]{0,80}(?:export[ \t]{1,9}|-[ \t]{1,9})?[\w.-]{0,80}${NAMED}[ \t]{0,20}[:=][ \t]{0,20}([^\s"'#][^\s"']{7,})[ \t]{0,80}(?:#.*)?\r?$`, "gim"), "settings"],
 ];
 const PLACEHOLDER = /example|placeholder|change.?me|your[_-]|dummy|xxxx|\*\*\*|<.+>|&lt;.+&gt;|\$\{|\{\{|\$\(|process\.env|os\.environ|^\$|%[({s]/i;
 /** Values that name something instead of being a secret: a plain word, or a constant such as DB_PASSWORD_KEY. */
 const NOT_A_SECRET = /^(pass(word|wd)?|secret|admin|user(name)?|root|test|token)\d{0,4}$|^[A-Z]+(_[A-Z]+)+$/;
+const SETTINGS = /^\.env(\..+)?$|\.(env|properties|ini|conf|cfg|cnf|ya?ml)$|^\.(npmrc|pypirc)$|^credentials$/i;
+/** Values without quotes that point at a secret kept elsewhere, or are not one: YAML references, encrypted values, web addresses, files. */
+const REFERENCE = /^([*&!|>[{(]|ENC[[(]|vault:|arn:|https?:|(env|file|secret|ref|op):)|^\.{0,2}(\/[\w.-]+){2,}$/i;
+/** Words with at most a short number, such as my-app-secret-v2: in YAML that is the name of a secret. */
+const NAME_LIKE = /^[a-z]+(?:[-_./:][a-z]+|[-_./:]?v?\d{1,4})*$/i;
+
+/** Judges a value found by its name. Short ones must look made up, because labels and field names are short too. */
+function credible(value: string, file: string, unquoted: boolean): boolean {
+  if (unquoted && (REFERENCE.test(value) || (/\.ya?ml$/i.test(file) && NAME_LIKE.test(value)))) return false;
+  if (value.length >= 12) return entropy(value) >= 3.3;
+  return /\d/.test(value) && /[a-z]/i.test(value) && (/[^a-z0-9]/i.test(value) || (/[a-z]/.test(value) && /[A-Z]/.test(value))) && !NAME_LIKE.test(value) && entropy(value) >= 2.75;
+}
 const EXAMPLE_HOST = /@([\w-]+\.)*(example|invalid|test)(\.(com|org|net))?$/i;
 /** Generated files: full of random-looking values, so only secrets with a recognizable shape are looked for. */
 const GENERATED = /^(package-lock|npm-shrinkwrap|packages\.lock)\.json$|^(pnpm-lock\.yaml|(yarn|bun|composer|Cargo|Gemfile|poetry|uv|pdm|Pipfile|mix|pubspec|Podfile|deno|flake)\.lock|gradle\.lockfile|Package\.resolved|go\.sum|\.terraform\.lock\.hcl)$|\.min\.(js|css)$|\.map$/;
@@ -43,9 +69,9 @@ export interface Secret { file: string; line: number; rule: string; hint: string
 export function findSecrets(text: string, file: string): Secret[] {
   const out: Secret[] = [];
   const taken: [number, number][] = [];
-  const generated = GENERATED.test(basename(file));
-  for (const [rule, re] of RULES) {
-    if (generated && rule === "Hardcoded credential") continue;
+  const generated = GENERATED.test(basename(file)), settings = SETTINGS.test(basename(file));
+  for (const [rule, re, only] of RULES) {
+    if ((generated && rule === CREDENTIAL) || (only && !settings)) continue;
     let line = 1, counted = 0;
     for (const m of text.matchAll(re)) {
       for (; counted < m.index; counted++) if (text.charCodeAt(counted) === 10) line++;
@@ -53,12 +79,12 @@ export function findSecrets(text: string, file: string): Secret[] {
       if (rule !== "Private key" && PLACEHOLDER.test(value)) continue;
       if (m[1] !== undefined && NOT_A_SECRET.test(value)) continue;
       if (rule === "Password in URL" && EXAMPLE_HOST.test(m[0])) continue;
-      if (rule === "Hardcoded credential" && entropy(value) < 3.3) continue;
+      if (rule === CREDENTIAL && !credible(value, file, !!only)) continue;
       const end = m.index + m[0].length;
       if (taken.some(([from, to]) => m.index < to && end > from)) continue;
       taken.push([m.index, end]);
       if (taken.length > 2000) return out;
-      const prefix = m[1] === undefined && rule !== "Private key" && rule !== "Azure storage key" ? `${value.slice(0, 4)}…, ` : "";
+      const prefix = m[1] === undefined && rule !== "Private key" && rule !== "Azure storage key" ? `${value.slice(0, /^(SG\.|hf_)/.test(value) ? 3 : 4)}…, ` : "";
       const hint = `${prefix}${value.length} chars`;
       // The first line is the same for every private key, so tell keys apart by what follows it.
       if (rule === "Private key") { const rest = text.slice(end, end + 20_000), stop = rest.indexOf("-----END"); value += (stop < 0 ? rest.slice(0, 2000) : rest.slice(0, stop)).replace(/\\[nr]|[\s"'+,]/g, ""); }
@@ -78,7 +104,55 @@ export async function nestedRepos(root: string): Promise<string[]> {
 /** Settings that keep a repository's own configuration from starting programs or downloads. */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "protocol.allow=never", "-c", "core.quotePath=false"];
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const gitEnv = () => ({ ...process.env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" });
+/** Inside a git hook, git's own variables point at the repository being committed to; they must not redirect a question about another folder. */
+const gitEnv = (): NodeJS.ProcessEnv => {
+  const { GIT_DIR: _d, GIT_WORK_TREE: _w, GIT_INDEX_FILE: _i, GIT_PREFIX: _p, GIT_COMMON_DIR: _c, ...env } = process.env;
+  return { ...env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
+};
+
+export interface Change { /** Compare with the point where this branch left another one, instead of with the last commit. */ base?: string }
+export interface Changed { files: Set<string>; since: string; /** Files whose staged version is not what is on disk: a commit would take the staged one. */ staged: { path: string; read: () => Promise<Buffer> }[] }
+
+/**
+ * Settings that switch off every filter program a repository configures. Git runs those to compare a file that was edited right after the
+ * last git command, even when only names are asked for.
+ */
+async function withoutFilters(dir: string, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+  const listed = await run("git", [...SAFE_GIT, "-C", dir, "config", "-z", "--name-only", "--get-regexp", "^filter\\."], { env, timeout: 15_000 }).catch((e) => {
+    if (e.code === 1) return { stdout: "" }; // nothing configured
+    throw new Error("git settings could not be read");
+  });
+  const out: NodeJS.ProcessEnv = { ...env };
+  let n = Number(env.GIT_CONFIG_COUNT) || 0;
+  for (const key of new Set(listed.stdout.split("\0").filter(Boolean))) { out[`GIT_CONFIG_KEY_${n}`] = key; out[`GIT_CONFIG_VALUE_${n}`] = /\.required$/i.test(key) ? "false" : ""; n++; }
+  return { ...out, GIT_CONFIG_COUNT: String(n) };
+}
+
+/** Lists what changed, without starting anything the repository configures. */
+export async function changedFiles(root: string, nested: string[], { base }: Change): Promise<Changed> {
+  if (base !== undefined && !/^[\w][\w./@{}~^-]*$/.test(base)) throw new Error("that is not a valid branch or commit name");
+  const out: Changed = { files: new Set(), staged: [], since: base ? `the split from ${base}` : "the last commit" };
+  await mapLimit([root, ...nested], 4, async (dir) => {
+    // "git commit -a" and "git commit <file>" prepare the commit in a temporary index, which only this variable points to.
+    const env = { ...gitEnv(), ...(dir === root && process.env.GIT_INDEX_FILE ? { GIT_INDEX_FILE: resolve(process.env.GIT_INDEX_FILE) } : {}) };
+    let safe = env;
+    const git = async (...args: string[]) => (await run("git", [...SAFE_GIT, "-C", dir, ...args], { maxBuffer: 64 * 1024 * 1024, timeout: 30_000, env: safe })).stdout;
+    const list = async (...args: string[]) => (await git(...args)).split("\0").filter(Boolean).map((f) => join(dir, f));
+    if (!(await git("rev-parse", "--is-inside-work-tree").catch(() => ""))) throw new Error("looking at changed files only works inside a git repository");
+    safe = await withoutFilters(dir, env);
+    let from = (await git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").catch(() => "")).trim() || EMPTY_TREE;
+    if (base && dir === root) from = (await git("merge-base", base, "HEAD").catch(() => { throw new Error(`git cannot compare with ${base}; it may not exist here, or this may be a shallow clone`); })).trim();
+    const diff = ["--name-only", "-z", "--relative", "--no-renames"];
+    const [onDisk, staged, fresh, differs] = await Promise.all([
+      list("diff-index", ...diff, from, "--"), list("diff-index", "--cached", ...diff, "--diff-filter=d", from, "--"),
+      list("ls-files", "-z", "--others", "--exclude-standard"), list("diff-files", ...diff),
+    ]);
+    for (const f of [...onDisk, ...staged, ...fresh]) out.files.add(f);
+    const other = new Set(differs);
+    for (const path of staged) if (other.has(path)) out.staged.push({ path, read: async () => (await run("git", [...SAFE_GIT, "-C", dir, "cat-file", "blob", `:./${relative(dir, path).split(sep).join("/")}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 30_000, env })).stdout });
+  });
+  return out;
+}
 
 /** Every file that belongs to the project: what git tracks or would track, or everything on disk where there is no git. */
 export async function projectFiles(root: string, nested: string[]): Promise<{ files: string[]; outsideGit: boolean; gaps: Gap[] }> {
@@ -115,9 +189,10 @@ export async function projectFiles(root: string, nested: string[]): Promise<{ fi
   return { files, outsideGit, gaps };
 }
 
-export async function scanSecrets(root: string, nested: string[] = []): Promise<{ secrets: Secret[]; scanned: number; scope: string; gaps: Gap[] }> {
-  const { files, outsideGit, gaps } = await projectFiles(root, nested);
-  const scope = outsideGit ? "all files on disk except installed packages, for folders that are not in git; tracked and untracked files that git does not ignore for the rest" : "tracked and untracked files that git does not ignore; git history not scanned";
+export async function scanSecrets(root: string, nested: string[] = [], change?: Change): Promise<{ secrets: Secret[]; scanned: number; scope: string; gaps: Gap[] }> {
+  const [{ files: all, outsideGit, gaps }, changed] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
+  const files = changed ? all.filter((f) => changed.files.has(f)) : all;
+  const scope = changed ? `only files changed since ${changed.since}, staged or not; git history not scanned` : outsideGit ? "all files on disk except installed packages, for folders that are not in git; tracked and untracked files that git does not ignore for the rest" : "tracked and untracked files that git does not ignore; git history not scanned";
   let scanned = 0;
   const secrets = (await mapLimit(files, 16, async (path): Promise<Secret[]> => {
     const max = GENERATED.test(basename(path)) ? MAX_GENERATED : MAX_FILE;
@@ -145,6 +220,17 @@ export async function scanSecrets(root: string, nested: string[] = []): Promise<
       return [];
     }
   })).flat();
+  const known = new Set(secrets.map((s) => `${s.file}|${s.mark}`));
+  if (changed) await mapLimit(changed.staged, 8, async ({ path, read }) => {
+    const file = relative(root, path);
+    try {
+      const buf = await read();
+      if (buf.length > MAX_FILE && !GENERATED.test(basename(path))) throw new Error("larger than 2 MB, skipped");
+      if (buf[0] !== 0xff && buf[0] !== 0xfe && buf.subarray(0, 8000).includes(0)) return;
+      if (!files.includes(path)) scanned++;
+      for (const s of limited(buf.length, () => findSecrets(decode(buf), file))) if (!known.has(`${file}|${s.mark}`)) secrets.push({ ...s, hint: `${s.hint}, in the staged version` });
+    } catch (e) { gaps.push({ file, reason: `staged version: ${plain((e as Error).message.split("\n")[0], 150)}` }); }
+  });
   return { secrets, scanned, scope, gaps };
 }
 

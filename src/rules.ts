@@ -28,7 +28,9 @@ export const ownRules = (escape: string[]) => JSON.stringify({ rules: [
     metadata: meta("Cross-Site-Scripting (XSS)", "MEDIUM", "MEDIUM"),
     "pattern-sources": PHP_INPUT,
     "pattern-sanitizers": [
-      ...calls(["htmlspecialchars", "htmlentities", "strip_tags", "intval", "floatval", "number_format", "count", "strlen", "mb_strlen", "in_array", "array_key_exists", "is_file", "preg_match", "password_hash", "hash", "md5", "sha1", "rawurlencode", "urlencode", "base64_encode", "bin2hex", ...escape]),
+      ...calls(["htmlspecialchars", "htmlentities", "strip_tags", "intval", "floatval", "number_format", "count", "strlen", "mb_strlen", "in_array", "array_key_exists", "is_file", "preg_match", "password_hash", "hash", "md5", "sha1", "rawurlencode", "urlencode", "base64_encode", "bin2hex", "strtotime", "mktime", "round", "floor", "ceil", "abs", "is_numeric", "ctype_digit", ...escape]),
+      // Only with a fixed format: letters in a format from the visitor end up in the page.
+      ...["date", "gmdate"].map((f) => ({ pattern: `${f}("...", ...)` })),
       ...["(int) $X", "(float) $X", "(bool) $X", "isset($X)", "empty($X)", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y"].map((pattern) => ({ pattern })),
     ],
     "pattern-sinks": [{ pattern: "echo $...VARS;" }, { pattern: "print($X)" }, { pattern: "exit($X)" }, { pattern: "die($X)" }],

@@ -7,8 +7,10 @@ const DOT: Record<Priority, string> = { now: "🔴", soon: "🔴", planned: "�
 
 /** One thing to do, whichever check it came from. */
 export interface Todo { priority: Priority; what: string; why: string; fix: string; safe: string; command?: string; /** Package this is about, to recognise it in another check. */ about?: string }
+/** One finding with its place, for programs that read the result. */
+export interface Place { rule: string; id: string; file: string; line?: number; message: string; priority: Priority }
 /** The outcome of one check: `text` is the full result, its first line the status. */
-export interface Outcome { text: string; todos: Todo[]; accepted: string[]; gaps: Gap[]; notes?: string[]; /** Things the reader must know to judge the result, such as a source that did not answer. */ warnings?: string[] }
+export interface Outcome { text: string; todos: Todo[]; accepted: string[]; gaps: Gap[]; places?: Place[]; /** What changed since the last scan. */ since?: string; notes?: string[]; /** Things the reader must know to judge the result, such as a source that did not answer. */ warnings?: string[] }
 
 export const clip = (s: unknown, n: number) => { const t = plain(s, 5000).replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 

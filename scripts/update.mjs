@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, rmSync } from "node:fs";
 const root = new URL("..", import.meta.url).pathname;
 const run = (cmd, ...args) => { console.log(`> ${cmd} ${args.join(" ")}`); execFileSync(cmd, args, { cwd: decodeURIComponent(root), stdio: "inherit" }); };
-const files = ["package.json", "package-lock.json", "dist/server.mjs"].map((f) => decodeURIComponent(root) + f);
+const files = ["package.json", "package-lock.json", "dist/server.mjs", "THIRD-PARTY-NOTICES.md"].map((f) => decodeURIComponent(root) + f);
 for (const f of files) copyFileSync(f, `${f}.bak`);
 let ok = false;
 try {

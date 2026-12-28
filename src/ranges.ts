@@ -20,7 +20,32 @@ export function pepSatisfies(version: string, spec: string): boolean | undefined
   return true;
 }
 
+/** Composer constraints. They look like npm's, but "~1.2" also allows 1.9. undefined = cannot be judged, such as a branch name. */
+export function composerSatisfies(version: string, spec: string): boolean | undefined {
+  const below = (bound: number[]) => { const have = release(version); for (let i = 0; i < Math.max(have.length, bound.length); i++) if ((have[i] ?? 0) !== (bound[i] ?? 0)) return (have[i] ?? 0) < (bound[i] ?? 0); return false; };
+  const next = (nums: number[], at: number) => [...nums.slice(0, at), (nums[at] ?? 0) + 1];
+  const one = (part: string): boolean | undefined => {
+    if (/^[*x]$/i.test(part)) return true;
+    const m = /^(\^|~|>=|<=|!=|<>|==?|>|<)?v?(\d+(?:\.\d+)*)((?:\.[*x])+)?([-.]?(?:alpha|beta|a|b|rc|patch|pl|p|dev|stable)[.-]?\d*)?$/i.exec(part);
+    if (!m) return undefined;
+    const [, op = "", num, star, tail = ""] = m, want = num! + tail, nums = release(num!), c = compareVersions(version, want);
+    if (star) return op === "" || op.startsWith("=") ? !below(nums) && below(next(nums, nums.length - 1)) : op === "!=" || op === "<>" ? below(nums) || !below(next(nums, nums.length - 1)) : undefined;
+    if (op === "^") { const first = nums.findIndex((n) => n > 0); return c >= 0 && below(next(nums, first < 0 ? nums.length - 1 : first)); }
+    if (op === "~") return c >= 0 && below(next(nums, Math.max(0, nums.length - 2)));
+    return op === ">=" ? c >= 0 : op === ">" ? c > 0 : op === "<=" ? c <= 0 : op === "<" ? (tail ? c < 0 : below(nums)) : op === "!=" || op === "<>" ? c !== 0 : c === 0;
+  };
+  const options = spec.split(/\s*\|\|?\s*/).map((option): boolean | undefined => {
+    const text = option.trim().replace(/@\w+/g, "").replace(/\s+as\s+\S+$/, "");
+    const range = /^v?(\d+(?:\.\d+)*)\s+-\s+v?(\d+(?:\.\d+)*)$/.exec(text);
+    if (range) { const to = release(range[2]!); return compareVersions(version, range[1]!) >= 0 && (to.length < 3 ? below(next(to, to.length - 1)) : compareVersions(version, range[2]!) <= 0); }
+    const parts = text.replace(/([<>=!^~])\s+/g, "$1").split(/[\s,]+/).filter(Boolean).map(one);
+    return !parts.length ? undefined : parts.includes(false) ? false : parts.includes(undefined) ? undefined : true;
+  });
+  return options.includes(true) ? true : options.includes(undefined) ? undefined : false;
+}
+
 export function satisfies(ecosystem: string, version: string, spec: string): boolean | undefined {
+  if (ecosystem === "Packagist") return composerSatisfies(version, spec);
   if (ecosystem === "PyPI") return pepSatisfies(version, spec);
   return semver.valid(version) && semver.validRange(spec) !== null ? semver.satisfies(version, spec, { includePrerelease: true }) : undefined;
 }

@@ -16,15 +16,23 @@ A local MCP server that checks the project you are working in. It needs no API k
 | `accept_risk` | Records that you accept a finding until a date |
 | `save_report` | Runs every check and writes `repoguard-report.md` in the project |
 
+Every scan says what is new since the last one. `scan_secrets` and `scan_code` can look at changed files only: `changed` for everything since the last commit, `base` for everything since the branch split off.
+
 For everything about one package, ask for `scan_dependencies` with `detail: full` and the package name.
 
 ## Install
 
-Needs Node 22.18 or newer. The built server is in `dist/`, so `npm install` is only needed for development.
+Needs Node 22.18 or newer and git. The built server is in `dist/`, so `npm install` is only needed for development.
 
+    git clone https://github.com/rkpcralph/mcp-repoguard.git
+    cd mcp-repoguard
     node scripts/install.mjs
 
-This copies the server to `~/.local/share/repoguard` and prints the `claude mcp add` command that enables it in every project.
+This copies the server to `~/.local/share/repoguard` and prints the `claude mcp add` command that enables it in every project. Run that command and open a new chat.
+
+To update later, in the same folder:
+
+    git pull && node scripts/install.mjs
 
 `scan_config` and `scan_image` need Trivy 0.72.0 or newer (`brew install trivy`). `scan_dependencies` uses it as a second vulnerability database next to OSV, which misses some PHP and Ruby advisories; without Trivy, projects with those are reported as `INCOMPLETE`. Older versions are refused: 0.69.4 was a compromised release, and later ones had security flaws.
 
@@ -34,7 +42,7 @@ This copies the server to `~/.local/share/repoguard` and prints the `claude mcp 
 
 - **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`.
 - Escaping helpers of your own, such as `h()` around `htmlspecialchars()`, are recognized automatically.
-- When you have checked a place and it is fine, use `accept_risk` with the id from the table and the file name.
+- When you have checked a place and it is fine, use `accept_risk` with the id from the table. The id belongs to that one piece of code: it survives moved lines, and counts again when the code changes.
 - Test files, minified files and third-party folders (`vendor`, `node_modules`) are left out, and the result says how many.
 - Clean means that no known pattern matched. It cannot see mistakes in logic, such as a missing permission check.
 
@@ -52,7 +60,7 @@ This copies the server to `~/.local/share/repoguard` and prints the `claude mcp 
 
 ## Does an upgrade break something else?
 
-For npm and Python packages, every suggested upgrade is compared with the requirements that packages publish, with all suggested upgrades applied together.
+For npm, Python and PHP packages, every suggested upgrade is compared with the requirements that packages publish, with all suggested upgrades applied together.
 
 | Result | Meaning |
 | --- | --- |
@@ -62,7 +70,7 @@ For npm and Python packages, every suggested upgrade is compared with the requir
 | ❌ Yes | Another package does not accept it; the result says whether upgrading that package too solves it |
 | ❔ Not checked | Not enough information, or another ecosystem |
 
-If the full upgrade clashes and a smaller one fits, the smaller one is suggested first. Python needs a `.venv` for this. For PHP the result gives the `composer why-not` command to run.
+If the full upgrade clashes and a smaller one fits, the smaller one is suggested first. Python needs a `.venv` for this. PHP uses `composer.lock`, including the versions packages refuse to be installed with; required PHP extensions are not compared.
 
 This finds version conflicts, not changed behaviour. Run your tests after each upgrade.
 
@@ -70,13 +78,43 @@ This finds version conflicts, not changed behaviour. Run your tests after each u
 
 Accepted risks are kept in `.repoguard.json` in the project, each with a reason and an end date at most a year away. They no longer count, but stay listed, and return after the end date. A vulnerability that is known to be exploited is always shown.
 
+Before 0.6.0 a code finding was accepted for a whole file. Those entries no longer count, because they also hid later mistakes; the result names them, so you can accept each place again.
+
 ## Staying up to date
 
 Vulnerability data is fetched live and reused for at most 6 hours (known exploited list), 12 hours (EPSS) or a day (end-of-life dates). Trivy updates its own database; update Trivy itself with `brew upgrade trivy`. Semgrep fetches current rules on every scan; update the program with `brew upgrade semgrep`.
 
+Once a day repoguard looks for newer versions of Trivy, Semgrep and itself. If there are any, a scan result ends with a message, at most once a day; nothing is installed by itself. This happens in chats, not in the `check` command. `REPOGUARD_UPDATE_CHECK=off` switches it off.
+
+For repoguard itself it reads the version in this repository's `package.json`. If you keep your own copy, point `REPOGUARD_RELEASE_URL` at its public `package.json`.
+
+To update the packages repoguard is built from:
+
     npm run update
 
 This updates repoguard's own packages, skipping versions less than a week old, and installs the result only if every test passes. Open a new chat afterwards: a chat keeps the version it started with, and results say so when a newer one is installed. The version in use is shown in the `full_check` overview.
+
+## Git hooks and build servers
+
+The same file also works as a command:
+
+    node ~/.local/share/repoguard/server.mjs check [folder]
+
+| Option | What it does |
+| --- | --- |
+| `--changed` | Only secrets and own code, in files changed since the last commit |
+| `--base main` | The same, for everything since this branch split off |
+| `--only secrets,code` | Only these checks |
+| `--fail-on planned` | Lowest urgency that fails: `now`, `soon` (default), `planned`, `review`, `routine` or `never` |
+| `--strict` | Also fail when something could not be checked |
+| `--format sarif` | For GitHub code scanning and similar tools; `json` also exists |
+
+It exits with 0 when nothing reaches that level, 1 for findings, and 2 when a check could not run. To stop a commit that holds a secret, make `.git/hooks/pre-commit` executable with:
+
+    #!/bin/sh
+    exec node ~/.local/share/repoguard/server.mjs check --changed --only secrets
+
+This also looks at the staged version of a file when that differs from the one on disk. The code check only sees the file on disk, and says so.
 
 ## Status colors
 
@@ -101,13 +139,13 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 | `.csproj`, `Directory.Packages.props`, `pom.xml` | Direct packages only, so the result is never `CLEAN` |
 | `bun.lockb`, Deno, CocoaPods, Carthage, Conan, vcpkg, Conda, sbt, R, `setup.py` and a few more | Recognised and reported as not checked |
 
-"Used in" works for JavaScript, TypeScript, Python, PHP, Go, Rust and Ruby.
+"Used in" works for JavaScript, TypeScript, Python, PHP, Go, Rust and Ruby. For Python packages with a different import name, it looks in the virtual environment.
 
-`scan_runtimes` reads Dockerfiles, compose files, GitHub workflows, `.csproj` and version files such as `.nvmrc`. Version ranges in `package.json` or `pyproject.toml` are not judged.
+`scan_runtimes` reads Dockerfiles, compose files, GitHub workflows, `.csproj`, `global.json`, `.tool-versions`, `mise.toml`, `.sdkmanrc`, `rust-toolchain`, the `toolchain` line in `go.mod`, and version files for Node, Python, Ruby, PHP, Java, Go, Perl, Bun and Deno, such as `.nvmrc` or `.java-version`. Java without a named supplier is judged as Eclipse Temurin. Version ranges in `package.json` or `pyproject.toml`, and the `go` line in `go.mod`, only give a lowest version and are not judged. Swift is not covered, because endoflife.date does not have it.
 
 ## What leaves your machine
 
-Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm or PyPI, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. File contents, paths and secrets are never sent.
+Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI or Packagist, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, without sending which versions you have. File contents, paths and secrets are never sent.
 
 Packages that a lockfile shows as coming from a private registry are withheld. Some formats do not record the registry (Yarn 2+, `go.mod`, and `requirements.txt` and `.venv` when the index is configured elsewhere), so list private names yourself. Packages installed straight from a git address are withheld too, and `GOPRIVATE` is respected:
 
@@ -127,7 +165,7 @@ A project from someone else can be scanned safely. Links to places outside the p
 - Libraries copied into a project by hand, or loaded from another website, are not checked for vulnerabilities.
 - Git repositories inside the scanned folder are included in the secret scan, with their history.
 - It shows where a package is imported, not whether your code calls the vulnerable part.
-- `scan_secrets` matches known patterns and can miss unusual formats. The history search stops after 90 seconds and says so.
+- `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. The history search stops after 90 seconds and says so.
 - The last scan is remembered in the cache folder; clearing it resets "since the last scan".
 
 ## Development
@@ -135,3 +173,7 @@ A project from someone else can be scanned safely. Links to places outside the p
     npm install
     npm run typecheck && npm test && npm run build
     node test/live.mjs    # uses the real services
+
+## License
+
+MIT, see [LICENSE](LICENSE). The licenses of the packages inside `dist/server.mjs` are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

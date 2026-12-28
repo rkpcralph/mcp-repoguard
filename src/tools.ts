@@ -1,9 +1,9 @@
 import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { AcceptedRisks, addAccepted } from "./accepted.ts";
 import { badge } from "./badge.ts";
 import { type Compat, type Step, checkPlan, worse } from "./compat.ts";
-import { type CodeIssue, SURE, scanSource } from "./code.ts";
+import { SURE, scanSource } from "./code.ts";
 import { scanConfigFiles } from "./config.ts";
 import { copiedIntoImage } from "./dockerfile.ts";
 import { fixCommand } from "./fix.ts";
@@ -16,7 +16,8 @@ import {
 import { type Collected, type Dep, type Gap, type Origin, collectDeps, isPrivateName, pyName, withSharedListings } from "./lockfiles.ts";
 import { pepSatisfies } from "./ranges.ts";
 import { type RuntimeResult, checkRuntimes, collectRuntimes } from "./runtimes.ts";
-import { type Secret, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
+import { report } from "./progress.ts";
+import { type Change, type Secret, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
 import { compareVersions } from "./versions.ts";
 import { type Usage, findUsage } from "./usage.ts";
 import { hasControl, plain } from "./safe.ts";
@@ -94,6 +95,17 @@ function usageLine(u: Usage | undefined, indirect: boolean): string | undefined 
 }
 
 interface LastScan { at: string; ids: string[] }
+/** Compares with the previous scan of the same kind, and then remembers this one. */
+async function sinceLast(kind: string, root: string, ids: Iterable<string>, remember: boolean): Promise<{ line?: string; change?: string; isNew: (id: string) => boolean }> {
+  const key = `last:${kind}:${root}`, now = new Set(ids), last = (await cacheGet<LastScan>(key))?.value;
+  if (remember) await cacheSet(key, { at: new Date().toISOString(), ids: [...now] } satisfies LastScan);
+  if (!last) return { isNew: () => false };
+  const before = new Set(last.ids), added = [...now].filter((i) => !before.has(i)).length, gone = [...before].filter((i) => !now.has(i)).length;
+  const change = added || gone ? `${added} new, ${gone} no longer found` : undefined;
+  return { line: `Since the last scan (${last.at.slice(0, 16).replace("T", " ")} UTC): ${change ?? "no changes"}`, ...(change ? { change } : {}), isNew: (id) => !before.has(id) };
+}
+const mark = (isNew: boolean) => (isNew ? "NEW " : "");
+const changeOf = (a: { changed?: boolean; base?: string }): Change | undefined => (a.changed || a.base ? { ...(a.base ? { base: a.base } : {}) } : undefined);
 export interface DepArgs { path?: string; limit?: number; include_dev?: boolean; detail?: "short" | "full"; package?: string }
 
 export async function dependencies(a: DepArgs, remember = true): Promise<Outcome> {
@@ -135,20 +147,14 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
   const out = [status, `Scanned: ${root}`, `Files: ${files.slice(0, 20).join(", ") || "none"}${files.length > 20 ? ` and ${files.length - 20} more` : ""}`];
   if (project.skipped.length) out.push(`Left out, filled by a tool: ${project.skipped.slice(0, 10).join(", ")}${project.skipped.length > 10 ? ` and ${project.skipped.length - 10} more` : ""}`);
   if (a.include_dev === false && all.length > deps.length) out.push(`Left out on request: ${all.length - deps.length} development packages`);
-  const key = `last:${root}:${a.include_dev !== false}`;
-  const last = (await cacheGet<LastScan>(key))?.value;
-  const before = new Set(last?.ids);
-  if (last) {
-    const added = [...now].filter((i) => !before.has(i)).length;
-    const gone = [...before].filter((i) => !now.has(i)).length;
-    out.push(`Since the last scan (${last.at.slice(0, 16).replace("T", " ")} UTC): ${added || gone ? `${added} new, ${gone} no longer found` : "no changes"}`);
-  }
-  if (remember && deps.length) await cacheSet(key, { at: new Date().toISOString(), ids: [...now] } satisfies LastScan);
+  const since = await sinceLast(`dependencies:${a.include_dev !== false}`, root, now, remember && deps.length > 0);
+  if (since.line) out.push(since.line);
 
   const matching = a.package ? sorted.filter((r) => r.name.toLowerCase() === a.package!.toLowerCase()) : sorted;
   if (a.package && !matching.length) out.push("", all.some((d) => d.name.toLowerCase() === a.package!.toLowerCase()) ? `${a.package}: no open vulnerabilities in the installed version` : `${a.package}: not found among this project's packages`);
   const shown = matching.slice(0, a.limit ?? 20);
-  const [{ usage, skipped }, plans] = await Promise.all([findUsage(root, shown.map((r) => ({ ...r, namespaces: where.get(resultKey(r))!.namespaces }))), plan(project, sorted.map((r) => ({ r, dep: where.get(resultKey(r))! })), warnings)]);
+  const venvs = [...new Set(shown.filter((r) => r.ecosystem === "PyPI").flatMap((r) => where.get(resultKey(r))!.origins.flatMap((o) => (o.manager === "venv" ? [join(root, o.file)] : [".venv", "venv", "env"].map((v) => join(root, dirname(o.file), v))))))];
+  const [{ usage, skipped }, plans] = await Promise.all([findUsage(root, shown.map((r) => ({ ...r, namespaces: where.get(resultKey(r))!.namespaces })), venvs), plan(project, sorted.map((r) => ({ r, dep: where.get(resultKey(r))! })), warnings)]);
   if (skipped) warnings.push(`${skipped} source file(s) were too large, unreadable or over the limit, so "Used in" may be incomplete`);
 
   const todoOf = (r: PackageResult): Todo => {
@@ -182,7 +188,7 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
         if (command) out.push(`  Fix: ${command}`);
       }
     }
-    out.push(...r.findings.slice(0, max).map((f) => finding(f, full, !!last && !before.has(idOf(r, f)))));
+    out.push(...r.findings.slice(0, max).map((f) => finding(f, full, since.isNew(idOf(r, f)))));
     if (r.findings.length > max) out.push(`  - and ${r.findings.length - max} lower-priority issue(s)${full ? "" : `; use detail "full" with package "${r.name}" to see them`}`);
   }
   if (matching.length > shown.length) out.push("", `${matching.length - shown.length} more vulnerable package(s) not shown; raise "limit" to see them.`);
@@ -190,7 +196,8 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
   if (accepted.used.length) out.push("", "Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
   if (incomplete) out.push("", "Not checked:", ...gapLines(gaps));
   if (warnings.length) out.push("", "Warnings:", ...[...new Set(warnings)].slice(0, 10).map((w) => `  - ${w}`));
-  return { text: out.join("\n"), todos: sorted.map(todoOf), accepted: accepted.used, gaps, warnings, notes: deps.length || gaps.length ? [] : ["Dependencies: no dependency files were found. Libraries that were copied into the project by hand, or loaded from another website, are not checked."] };
+  const places = sorted.flatMap((r) => r.findings.map((f) => ({ rule: f.id, id: idOf(r, f), file: where.get(resultKey(r))!.origins[0]!.file, message: `${r.name} ${r.version}: ${f.summary || f.id}${f.fixed ? `. Fixed in ${f.fixed}` : ""}`, priority: f.priority })));
+  return { text: out.join("\n"), places, ...(since.change ? { since: since.change } : {}), todos: sorted.map(todoOf), accepted: accepted.used, gaps, warnings, notes: deps.length || gaps.length ? [] : ["Dependencies: no dependency files were found. Libraries that were copied into the project by hand, or loaded from another website, are not checked."] };
 }
 
 const COMPAT_NOTE = "Compatibility is judged from the requirements packages publish, with all upgrades applied together. It does not show changed behaviour: run the tests after each upgrade.";
@@ -220,9 +227,9 @@ export async function checkPackage(a: { ecosystem: string; name: string; version
   if (!version) throw new Error(`no version of ${name} found`);
   const r = [...(await checkPackages([{ ecosystem, name, version }], warnings)).values()][0];
   let fits: Compat | undefined;
-  if (a.path && (ecosystem === "npm" || ecosystem === "PyPI")) {
+  if (a.path && (ecosystem === "npm" || ecosystem === "PyPI" || ecosystem === "Packagist")) {
     const project = await collectDeps(await rootOf(a.path));
-    const norm = (n: string) => (ecosystem === "PyPI" ? pyName(n) : n);
+    const norm = (n: string) => (ecosystem === "PyPI" ? pyName(n) : ecosystem === "Packagist" ? n.toLowerCase() : n);
     const members = project.deps.filter((d) => d.ecosystem === ecosystem);
     const dep = members.find((d) => norm(d.name) === norm(name)) ?? { ecosystem, name, version: "none", origins: members[0]?.origins.slice(0, 1).map((o) => ({ file: o.file, manager: o.manager })) ?? [] };
     fits = (await checkPlan(project, [{ dep, version }], warnings)).get(resultKey(dep))!;
@@ -294,7 +301,9 @@ export async function explainVulnerability(a: { id: string }): Promise<string> {
   return out.join("\n");
 }
 
-export async function secrets(a: { path?: string; limit?: number; history?: boolean | "auto" }): Promise<Outcome> {
+export async function secrets(a: { path?: string; limit?: number; history?: boolean | "auto"; changed?: boolean; base?: string }, remember = true): Promise<Outcome> {
+  const change = changeOf(a);
+  if (change) { if (a.history === true) throw new Error("choose either changed files or the git history, not both"); a = { ...a, history: false }; }
   const root = await rootOf(a.path);
   const nested = await nestedRepos(root);
   const missed: Gap[] = [];
@@ -311,7 +320,7 @@ export async function secrets(a: { path?: string; limit?: number; history?: bool
       return undefined;
     }
   };
-  const [scan, histories, accepted] = await Promise.all([scanSecrets(root, nested), a.history ? mapLimit([root, ...nested], 3, historyOf) : [], AcceptedRisks.load(root)]);
+  const [scan, histories, accepted] = await Promise.all([scanSecrets(root, nested, change), a.history ? mapLimit([root, ...nested], 3, historyOf) : [], AcceptedRisks.load(root)]);
   const { scanned, scope, gaps } = scan;
   const read = (histories as (Awaited<ReturnType<typeof scanHistory>> | undefined)[]).filter((h) => h !== undefined);
   const past = read.length ? { secrets: read.flatMap((h) => h.secrets), commits: read.reduce((n, h) => n + h.commits, 0), gaps: read.flatMap((h) => h.gaps) } : undefined;
@@ -322,17 +331,20 @@ export async function secrets(a: { path?: string; limit?: number; history?: bool
   const deleted = open(past?.secrets.filter((s) => !current.has(s.mark)) ?? []);
   const found = open(scan.secrets);
   if (past) gaps.push(...past.gaps);
+  const spot = (s: Secret) => `${idOf(s)}|${s.file}`;
+  const since = change ? undefined : await sinceLast(`secrets:${!!past}`, root, [...scan.secrets, ...(past?.secrets.filter((s) => !current.has(s.mark)) ?? [])].map(spot), remember);
   const total = found.length + deleted.length;
   const limit = a.limit ?? 50;
-  const where = `${scanned} files${past ? ` and ${past.commits} commits` : ""}`;
+  const where = `${scanned} ${change ? "changed " : ""}files${past ? ` and ${past.commits} commits` : ""}`;
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
   const rows = [...found.map((s) => ({ s, commit: "" })), ...deleted.map((s) => ({ s, commit: `${s.commit}, ${s.date}` }))];
   const out = [
-    total && rows.every(({ s }) => inTest(s.file)) ? `REVIEW: ${total} possible secret(s) in ${where}, all in test files${besides}` : total ? `FOUND: ${total} possible secret(s) in ${where}${besides}` : !scanned && !past?.commits ? (gaps.length ? "NOT CHECKED: no file could be read" : "NOTHING TO CHECK: no readable files found") : `NONE FOUND in ${where}${besides}${gaps.length ? " (some parts were skipped)" : ""}`,
+    total && rows.every(({ s }) => inTest(s.file)) ? `REVIEW: ${total} possible secret(s) in ${where}, all in test files${besides}` : total ? `FOUND: ${total} possible secret(s) in ${where}${besides}` : !scanned && !past?.commits ? (gaps.length ? "NOT CHECKED: no file could be read" : change ? "NOTHING TO CHECK: no readable files changed" : "NOTHING TO CHECK: no readable files found") : `NONE FOUND in ${where}${besides}${gaps.length ? " (some parts were skipped)" : ""}`,
     `Scanned: ${root}${nested.length ? ` and ${nested.length} git repositories inside it` : ""}`, `Scope: ${past ? scope.replace("; git history not scanned", "; all commits in git history") : scope}`,
   ];
+  if (since?.line) out.push(since.line);
   if (rows.length) out.push("", ...table(["Place", "Type", "Still in the files?", "Note", "Id"], rows.slice(0, limit).map(({ s, commit }) => [
-    cell(`${s.file}:${s.line}`), s.rule, commit ? `No, only in history (commit ${commit})` : "Yes", `${cell(s.hint)}${inTest(s.file)}`, idOf(s)])));
+    mark(!!since?.isNew(spot(s))) + cell(`${s.file}:${s.line}`), s.rule, commit ? `No, only in history (commit ${commit})` : "Yes", `${cell(s.hint)}${inTest(s.file)}`, idOf(s)])));
   if (rows.length > limit) out.push("", `${rows.length - limit} more; raise "limit" to see them.`);
   if (total) out.push("", "If a real secret was ever committed or shared, rotate it: deleting the line does not remove it from git history.");
   if (accepted.used.length) out.push("Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
@@ -350,16 +362,19 @@ export async function secrets(a: { path?: string; limit?: number; history?: bool
       fix: test ? "Check that it is not used for real" : "If real: rotate it, then move it out of the code", safe: "–",
     };
   });
-  return { text: out.join("\n"), todos, accepted: accepted.used, gaps, warnings: accepted.warnings };
+  const places = rows.map(({ s, commit }) => ({ rule: `secret-${s.rule.toLowerCase().replace(/\W+/g, "-")}`, id: idOf(s), file: s.file, line: s.line, message: `${s.rule} (${s.hint})${commit ? `, deleted but still in git history: ${commit}` : ""}`, priority: inTest(s.file) ? "review" as const : "soon" as const }));
+  return { text: out.join("\n"), places, ...(since?.change ? { since: since.change } : {}), todos, accepted: accepted.used, gaps, warnings: accepted.warnings };
 }
 export const scanSecretsTool = async (a: Parameters<typeof secrets>[0]) => (await secrets(a)).text;
 
-export async function runtimes(a: { path?: string }): Promise<Outcome> {
+export async function runtimes(a: { path?: string }, remember = true): Promise<Outcome> {
   const root = await rootOf(a.path);
   const accepted = await AcceptedRisks.load(root);
   const { runtimes: list, gaps } = await collectRuntimes(root);
   const idOf = (r: RuntimeResult) => `eol-${r.product}-${r.release}`;
-  const results = (await checkRuntimes(list, gaps)).filter((r) => r.state === "supported" || !accepted.covers([idOf(r)], r.file, `${r.product} ${r.release} in ${r.file}`));
+  const judged = await checkRuntimes(list, gaps), spot = (r: RuntimeResult) => `${idOf(r)}|${r.state}|${r.file}`;
+  const since = await sinceLast("runtimes", root, judged.filter((r) => r.state !== "supported").map(spot), remember && judged.length > 0);
+  const results = judged.filter((r) => r.state === "supported" || !accepted.covers([idOf(r)], r.file, `${r.product} ${r.release} in ${r.file}`));
   const ended = results.filter((r) => r.state === "ended"), ending = results.filter((r) => r.state === "ending");
   const also = gaps.length ? " (and part was not checked)" : "";
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
@@ -369,25 +384,29 @@ export async function runtimes(a: { path?: string }): Promise<Outcome> {
     : gaps.length || accepted.used.length ? `NOT CHECKED: no version left to judge${besides}` : "NOTHING TO CHECK: no Dockerfile, compose, workflow or version files found";
   const support = (r: RuntimeResult) => (r.state === "supported" ? `supported${r.eolFrom ? ` until ${r.eolFrom}` : ""}` : `support ${r.state === "ended" ? "ended" : "ends"} ${r.eolFrom ?? "(date unknown)"}${r.extended ? ", extended or paid support may exist" : ""}`);
   const dot = { ended: "🟠", ending: "🟡", supported: "🟢" };
-  const out = [status, `Scanned: ${root}`];
-  if (results.length) out.push("", ...table(["", "Software", "Where", "Support", "Supported now"], results.slice(0, 60).map((r) => [dot[r.state], `${r.product} ${cell(r.release)}`, cell(`${r.file} (${r.shown})`), support(r), r.state === "supported" ? "" : r.supported.join(", ") || "none"])));
+  const out = [status, `Scanned: ${root}`, ...(since.line ? [since.line] : [])];
+  if (results.length) out.push("", ...table(["", "Software", "Where", "Support", "Supported now"], results.slice(0, 60).map((r) => [dot[r.state], `${mark(r.state !== "supported" && since.isNew(spot(r)))}${r.product} ${cell(r.release)}`, cell(`${r.file} (${r.shown})`), support(r), r.state === "supported" ? "" : r.supported.join(", ") || "none"])));
   if (results.length > 60) out.push("", `${results.length - 60} more not shown.`);
   if (accepted.used.length) out.push("", "Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
   if (gaps.length) out.push("", "Not checked:", ...gapLines(gaps));
   if (accepted.warnings.length) out.push("", "Warnings:", ...accepted.warnings.map((w) => `  - ${w}`));
   const todos = [...ended, ...ending].map((r): Todo => ({ priority: r.state === "ended" ? "planned" : "routine", what: `${r.product} ${cell(r.release)} in ${cell(r.file)}`, why: cell(support(r)), fix: `→ one of ${r.supported.filter((v) => v !== r.release).join(", ") || "none"}`, safe: "❔ Not checked" }));
-  return { text: out.join("\n"), todos, accepted: accepted.used, gaps };
+  const places = [...ended, ...ending].map((r) => ({ rule: idOf(r), id: idOf(r), file: r.file, message: `${r.product} ${r.release} (${r.shown}): ${support(r)}`, priority: r.state === "ended" ? "planned" as const : "routine" as const }));
+  return { text: out.join("\n"), places, ...(since.change ? { since: since.change } : {}), todos, accepted: accepted.used, gaps };
 }
 export const scanRuntimes = async (a: { path?: string }) => (await runtimes(a)).text;
 
-export async function config(a: { path?: string; limit?: number }): Promise<Outcome> {
+export async function config(a: { path?: string; limit?: number }, remember = true): Promise<Outcome> {
   const root = await rootOf(a.path);
   const [r, copied, accepted] = await Promise.all([scanConfigFiles(root), copiedIntoImage(root), AcceptedRisks.load(root)]);
   const prio = (s: string) => (({ critical: "soon", high: "planned", unknown: "review" } as const)[s as "critical"] ?? "routine");
+  // Without Trivy half of the check is missing, and comparing with a full one would call everything solved.
+  const since = await sinceLast("config", root, typeof r === "string" ? [] : [...r.issues.map((i) => `${i.id}|${i.file}`), ...copied.found.map((c) => `copy-${c.name}|${c.dockerfile}`)], remember && typeof r !== "string");
+  const fresh = (id: string, file: string) => typeof r !== "string" && since.isNew(`${id}|${file}`);
   const trivyIssues = typeof r === "string" ? [] : r.issues.filter((i) => !accepted.covers([i.id], i.file, `${i.id} in ${i.file}`))
-    .map((i) => ({ priority: prio(i.severity) as Todo["priority"], place: `${i.file}${i.line ? `:${i.line}` : ""}`, problem: i.title || i.message, fix: i.fix || "see the rule", id: i.id }));
+    .map((i) => ({ priority: prio(i.severity) as Todo["priority"], file: i.file, line: i.line, place: `${i.file}${i.line ? `:${i.line}` : ""}`, problem: i.title || i.message, fix: i.fix || "see the rule", id: i.id }));
   const copies = copied.found.filter((c) => !accepted.covers([`copy-${c.name}`], c.dockerfile, `${c.name} copied by ${c.dockerfile}`))
-    .map((c) => ({ priority: c.priority, place: c.dockerfile, problem: `${c.name} is copied into the image; it ${c.why}`, fix: `Add ${c.name} to ${c.ignoreFile} and rebuild`, id: `copy-${c.name}` }));
+    .map((c) => ({ priority: c.priority, file: c.dockerfile, line: undefined as number | undefined, place: c.dockerfile, problem: `${c.name} is copied into the image; it ${c.why}`, fix: `Add ${c.name} to ${c.ignoreFile} and rebuild`, id: `copy-${c.name}` }));
   const issues = [...copies, ...trivyIssues].sort((x, y) => PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority));
   const gaps = [...copied.gaps, ...(typeof r === "string" ? [] : r.gaps)].filter((g, i, l) => l.findIndex((x) => x.file === g.file && x.reason === g.reason) === i);
   const files = typeof r === "string" ? copied.dockerfiles : Math.max(r.files, copied.dockerfiles);
@@ -395,14 +414,15 @@ export async function config(a: { path?: string; limit?: number }): Promise<Outc
   const missing = typeof r === "string" ? r : "";
   const status = issues.length ? `MISCONFIGURED: ${issues.length} issue(s) in ${files} file(s)${besides}${missing || gaps.length ? " (and part was not checked)" : ""}`
     : missing ? `NOT CHECKED: ${missing}` : gaps.length ? `INCOMPLETE: no configuration mistakes in the ${files} file(s) checked${besides}, but part was not checked` : files ? `CLEAN: no open configuration mistakes in ${files} file(s)${besides}` : "NOTHING TO CHECK: no Terraform, Dockerfile, Kubernetes or similar files found";
-  const out = [status, `Scanned: ${root}`];
+  const out = [status, `Scanned: ${root}`, ...(since.line && typeof r !== "string" ? [since.line] : [])];
   const limit = a.limit ?? 25;
-  if (issues.length) out.push("", ...table(["Urgency", "Place", "Problem", "Fix", "Id"], issues.slice(0, limit).map((i) => [urgency(i.priority), cell(i.place), cell(i.problem), cell(i.fix), cell(i.id)])));
+  if (issues.length) out.push("", ...table(["Urgency", "Place", "Problem", "Fix", "Id"], issues.slice(0, limit).map((i) => [urgency(i.priority), mark(fresh(i.id, i.file)) + cell(i.place), cell(i.problem), cell(i.fix), cell(i.id)])));
   if (issues.length > limit) out.push("", `${issues.length - limit} more; raise "limit" to see them.`);
   if (accepted.used.length) out.push("", "Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
   if ((missing && issues.length) || gaps.length) out.push("", "Not checked:", ...(missing && issues.length ? [`  - ${missing}`] : []), ...gapLines(gaps));
   if (accepted.warnings.length) out.push("", "Warnings:", ...accepted.warnings.map((w) => `  - ${w}`));
   return {
+    places: issues.map((i) => ({ rule: i.id, id: i.id, file: i.file, ...(i.line ? { line: i.line } : {}), message: `${i.problem}. ${i.fix}`, priority: i.priority })), ...(since.change && !missing ? { since: since.change } : {}),
     text: out.join("\n"), accepted: accepted.used, gaps: [...(missing ? [{ file: "configuration", reason: missing }] : []), ...gaps], warnings: accepted.warnings,
     todos: issues.map((i) => ({ priority: i.priority, what: cell(i.place), why: cell(i.problem, 120), fix: cell(i.fix, 120), safe: "–" })),
   };
@@ -411,20 +431,21 @@ export const scanConfig = async (a: { path?: string; limit?: number }) => (await
 
 const CODE_NOTE = "These are suspicious patterns, not proven mistakes. Read the code at each place, and judge whether a visitor can really reach it, before changing anything.";
 
-export async function code(a: { path?: string; limit?: number; weak?: boolean }): Promise<Outcome> {
+export async function code(a: { path?: string; limit?: number; weak?: boolean; changed?: boolean; base?: string }, remember = true): Promise<Outcome> {
   const root = await rootOf(a.path);
-  const [r, accepted] = await Promise.all([scanSource(root, (f) => !!inTest(f)), AcceptedRisks.load(root)]);
+  const change = changeOf(a);
+  const [r, accepted] = await Promise.all([scanSource(root, (f) => !!inTest(f), change), AcceptedRisks.load(root)]);
   if (typeof r === "string") return { text: `NOT CHECKED: ${r}`, todos: [], accepted: [], gaps: [{ file: "own code", reason: r }] };
-  const idOf = (i: CodeIssue) => `code-${i.rule}`;
-  const open = r.issues.filter((i) => !accepted.covers([idOf(i)], i.file, `${i.kind} in ${i.file}:${i.line}`))
+  const since = change ? undefined : await sinceLast("code", root, r.issues.filter((i) => i.sure !== "hint").map((i) => i.id), remember && r.files > 0);
+  const open = r.issues.filter((i) => !accepted.covers([i.id], i.file, `${i.kind} in ${i.file}:${i.line}`))
     .sort((x, y) => SURE.indexOf(x.sure) - SURE.indexOf(y.sure) || PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority) || x.file.localeCompare(y.file) || x.line - y.line);
   const likely = open.filter((i) => i.sure === "likely").length, possible = open.filter((i) => i.sure === "possible").length, hints = open.length - likely - possible;
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
-  const status = !r.files ? "NOTHING TO CHECK: no source code found"
+  const status = !r.files ? `NOTHING TO CHECK: no source code ${change ? "changed" : "found"}`
     : likely ? `SUSPICIOUS CODE: ${likely} likely mistake(s) and ${possible} place(s) to look at in ${r.files} files${besides}`
     : possible ? `REVIEW: no likely mistakes, ${possible} place(s) to look at in ${r.files} files${besides}`
     : r.gaps.length ? `INCOMPLETE: no likely mistakes in ${r.files} files${besides}, but part was not checked` : `CLEAN: no likely mistakes in ${r.files} files${besides}`;
-  const out = [status, `Scanned: ${root}`];
+  const out = [status, `Scanned: ${root}`, ...(change ? [`Scope: only files changed since ${a.base ? `the split from ${a.base}` : "the last commit"}, staged or not`] : []), ...(since?.line ? [since.line] : [])];
   const left = [r.thirdParty && `${r.thirdParty} third-party file(s) in vendor or node_modules`, r.generated && `${r.generated} generated or minified file(s)`, r.tests && `${r.tests} test file(s)`].filter(Boolean);
   if (left.length) out.push(`Left out: ${left.join(", ")}`);
   if (r.partly) out.push(`Read partly: ${r.partly} template file(s) in which Semgrep skipped some lines`);
@@ -434,7 +455,7 @@ export async function code(a: { path?: string; limit?: number; weak?: boolean })
   const rows = [...Map.groupBy(issues, (i) => `${i.sure}|${i.priority}|${i.rule}|${i.file}`).values()];
   if (rows.length) out.push("", ...table(["Urgency", "Kind", "Place", "Explanation", "Id"], rows.slice(0, limit).map((g) => {
     const i = g[0]!;
-    return [urgency(i.priority), `${cell(i.kind)}${{ likely: "", possible: " (possible)", hint: " (weak hint)" }[i.sure]}`, cell(`${i.file}:${g.map((x) => x.line).join(", ")}`), cell(i.message, 260), cell(idOf(i))];
+    return [urgency(i.priority), `${cell(i.kind)}${{ likely: "", possible: " (possible)", hint: " (weak hint)" }[i.sure]}`, mark(i.sure !== "hint" && g.some((x) => !!since?.isNew(x.id))) + cell(`${i.file}:${g.map((x) => x.line).join(", ")}`), cell(i.message, 260), g.length > 1 ? g.map((x) => `${x.line}: ${cell(x.id)}`).join(", ") : cell(i.id)];
   })));
   if (rows.length > limit) out.push("", `${rows.length - limit} more row(s); raise "limit" to see them.`);
   if (issues.length) out.push("", CODE_NOTE);
@@ -451,11 +472,12 @@ export async function code(a: { path?: string; limit?: number; weak?: boolean })
       why: cell(i.message, 130), fix: sure ? "Read the code, then fix it" : "Read the code first; often a false alarm", safe: "–",
     };
   });
-  return { text: out.join("\n"), todos, accepted: accepted.used, gaps: r.gaps, warnings: accepted.warnings };
+  const places = open.filter((i) => i.sure !== "hint").map((i) => ({ rule: `code-${i.rule}`, id: i.id, file: i.file, line: i.line, message: `${i.sure === "likely" ? "" : "Possible "}${i.kind}: ${i.message}`, priority: i.priority }));
+  return { text: out.join("\n"), places, ...(since?.change ? { since: since.change } : {}), todos, accepted: accepted.used, gaps: r.gaps, warnings: accepted.warnings };
 }
-export const scanCode = async (a: { path?: string; limit?: number; weak?: boolean }) => (await code(a)).text;
+export const scanCode = async (a: Parameters<typeof code>[0]) => (await code(a)).text;
 
-export async function image(a: { image?: string; path?: string; limit?: number }): Promise<Outcome> {
+export async function image(a: { image?: string; path?: string; limit?: number }, remember = true): Promise<Outcome> {
   if (!a.image) {
     const images = await localImages();
     return { text: [`NOT CHECKED: say which image to scan`, images.length ? "On this machine:" : "There are no images on this machine. Build or pull one first.", ...images.slice(0, 40).map((i) => `  - ${i}`)].join("\n"), todos: [], accepted: [], gaps: [] };
@@ -465,6 +487,8 @@ export async function image(a: { image?: string; path?: string; limit?: number }
   const [r, accepted] = await Promise.all([scanImageContents(a.image, warnings), AcceptedRisks.load(root)]);
   if (typeof r === "string") return { text: `NOT CHECKED: ${r}`, todos: [], accepted: [], gaps: [{ file: "Docker image", reason: r }] };
   warnings.push(...accepted.warnings);
+  const spot = (p: { name: string }, i: { id: string }) => `${p.name}|${i.id}`;
+  const since = await sinceLast(`image:${a.image}`, root, r.packages.flatMap((p) => p.issues.map((i) => spot(p, i))), remember);
   const declared = (await collectDeps(root).catch(() => undefined))?.declared ?? [];
   for (const p of r.packages) p.issues = p.issues.map((i) => (p.bundled && i.priority !== "now" ? { ...i, priority: "review" as const, reason: "found without its own location, usually code bundled inside pip; update pip" } : i)).filter((i) => i.priority === "now" || !accepted.covers([i.id], p.name, `${p.name} ${i.id}`));
   const open = r.packages.filter((p) => p.issues.length);
@@ -474,12 +498,13 @@ export async function image(a: { image?: string; path?: string; limit?: number }
   const facts = [r.os && `system ${r.os}${r.eos ? ", which no longer gets security updates" : ""}`, r.created && `built ${r.created}`].filter(Boolean).join("; ");
   const out = [count ? `VULNERABLE: ${count} issue(s) in ${open.length} packages of image ${a.image}, ${fixable.length} package(s) have a fix${besides}` : r.eos ? `END OF LIFE: image ${a.image} has no known vulnerabilities${besides}, but its system no longer gets updates` : `CLEAN: no known vulnerabilities in image ${a.image}${besides}`];
   if (facts) out.push(`Image: ${facts}`);
+  if (since.line) out.push(since.line);
   if (r.os?.startsWith("alpine")) out.push("Alpine only publishes vulnerabilities that already have a fix, so unfixed ones are not visible here.");
   const limit = a.limit ?? 25;
   const list = [...fixable, ...open.filter((p) => !fixable.includes(p))];
   const fixes = (p: (typeof open)[number]) => [...new Set(p.issues.map((i) => i.fixed).filter(Boolean))].slice(0, 3).join(", ");
   if (list.length) out.push("", ...table(["Urgency", "Package", "Kind", "Issues", "Worst", "Fixed in"], list.slice(0, limit).map((p) => [
-    urgency(p.issues[0]!.priority), `${cell(p.name)} ${cell(p.version)}`, p.kind, String(p.issues.length), `${cell(p.issues[0]!.id)}: ${cell(p.issues[0]!.reason, 90)}`, cell(fixes(p)) || "no fix yet"])));
+    urgency(p.issues[0]!.priority), `${mark(p.issues.some((i) => since.isNew(spot(p, i))))}${cell(p.name)} ${cell(p.version)}`, p.kind, String(p.issues.length), `${cell(p.issues[0]!.id)}: ${cell(p.issues[0]!.reason, 90)}`, cell(fixes(p)) || "no fix yet"])));
   if (list.length > limit) out.push("", `${list.length - limit} more; raise "limit" to see them.`);
   if (count) out.push("", "System packages are usually fixed by pulling a newer base image and rebuilding; app packages by upgrading them in the project and rebuilding.");
   if (accepted.used.length) out.push("", "Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
@@ -502,26 +527,35 @@ export async function image(a: { image?: string; path?: string; limit?: number }
   const exploited = waiting.filter((p) => p.issues[0]!.priority === "now");
   for (const p of exploited) todos.push({ priority: "now", what: `${cell(p.name)} ${cell(p.version)} in the image`, why: cell(p.issues[0]!.reason), fix: "No fix yet: remove the package or limit access", safe: "–" });
   const notes = waiting.length ? [`Docker image: ${waiting.reduce((n, p) => n + p.issues.length, 0)} issue(s) in ${waiting.length} packages have no fix yet. Rebuild regularly to pick fixes up.`] : [];
-  return { text: out.join("\n"), todos, accepted: accepted.used, gaps: [], notes, warnings };
+  return { text: out.join("\n"), ...(since.change ? { since: since.change } : {}), todos, accepted: accepted.used, gaps: [], notes, warnings };
 }
 export const scanImage = async (a: Parameters<typeof image>[0]) => (await image(a)).text;
 
-interface FullArgs { path?: string; image?: string; history?: boolean }
+export const PARTS = ["dependencies", "secrets", "runtimes", "code", "config", "image"] as const;
+export type Part = (typeof PARTS)[number];
+export interface FullArgs { path?: string; image?: string; history?: boolean; /** Leave out the other checks. */ only?: Part[]; /** Secrets and own code, in changed files only. */ changed?: boolean; base?: string }
+export interface Everything { root: string; overview: string; status: string; urgent: number; results: { name: string; o: Outcome; failed: boolean }[]; todos: Todo[]; open: string[] }
 
-async function everything(a: FullArgs, detail: boolean): Promise<{ overview: string; sections: [string, string][] }> {
+export async function everything(a: FullArgs, detail: boolean, remember = !detail): Promise<Everything> {
   const root = await rootOf(a.path);
   const more = detail ? { limit: 200 } : {};
-  const parts: [string, Promise<Outcome>][] = [
-    ["Dependencies", dependencies({ path: root, ...more, ...(detail ? { detail: "full" as const } : {}) }, !detail)], ["Secrets", secrets({ path: root, history: a.history ?? "auto", ...more })],
-    ["Outdated software", runtimes({ path: root })], ["Your own code", code({ path: root, ...more })], ["Configuration", config({ path: root, ...more })], ...(a.image ? [["Docker image", image({ path: root, image: a.image, ...more })] as [string, Promise<Outcome>]] : []),
+  const change = changeOf(a) ? { changed: true, ...(a.base ? { base: a.base } : {}) } : undefined;
+  const all: [Part, string, () => Promise<Outcome>][] = [
+    ["dependencies", "Dependencies", () => dependencies({ path: root, ...more, ...(detail ? { detail: "full" as const } : {}) }, remember)],
+    ["secrets", "Secrets", () => secrets({ path: root, ...(change ?? { history: a.history ?? "auto" }), ...more }, remember)],
+    ["runtimes", "Outdated software", () => runtimes({ path: root }, remember)], ["code", "Your own code", () => code({ path: root, ...change, ...more }, remember)], ["config", "Configuration", () => config({ path: root, ...more }, remember)],
+    ["image", "Docker image", () => image({ path: root, image: a.image, ...more }, remember)],
   ];
-  const settled = await Promise.allSettled(parts.map(([, p]) => p));
+  const wanted = a.only ?? (change ? ["secrets", "code"] : PARTS.filter((p) => p !== "image" || a.image));
+  const parts = all.filter(([key]) => wanted.includes(key));
+  let done = 0;
+  const settled = await Promise.allSettled(parts.map(([, name, start]) => start().finally(() => report(`${++done} of ${parts.length} checks done: ${name.toLowerCase()}`))));
   const results = settled.map((r, i): { name: string; o: Outcome; failed: boolean } => ({
-    name: parts[i]![0], failed: r.status === "rejected",
+    name: parts[i]![1], failed: r.status === "rejected",
     o: r.status === "fulfilled" ? r.value : { text: `CHECK FAILED, no conclusion possible: ${(r.reason as Error).message}`, todos: [], accepted: [], gaps: [] },
   }));
   const first = (o: Outcome) => o.text.split("\n", 1)[0]!;
-  const inProject = new Set(results[0]!.o.todos.map((t) => t.about));
+  const inProject = new Set(results.find((r) => r.name === "Dependencies")?.o.todos.map((t) => t.about));
   const todos = sortTodos(results.flatMap((r) => r.o.todos.filter((t) => r.name !== "Docker image" || !t.about || !inProject.has(t.about))));
   const urgent = todos.filter((t) => t.priority === "now" || t.priority === "soon").length;
   const open = results.filter((r) => r.failed || r.o.gaps.length || r.o.warnings?.some((w) => /\bUNKNOWN\b/.test(w)) || /^(NOT CHECKED|INCOMPLETE)/.test(first(r.o)));
@@ -531,13 +565,15 @@ async function everything(a: FullArgs, detail: boolean): Promise<{ overview: str
     const idle = results.filter((r) => first(r.o).startsWith("NOTHING TO CHECK")).map((r) => r.name.toLowerCase());
     if (idle.length === results.length) return "NOTHING TO CHECK: this folder holds nothing repoguard can check";
     const passed = results.filter((r) => !idle.includes(r.name.toLowerCase())).map((r) => r.name.toLowerCase());
-    return idle.length ? `ALL CLEAR for ${passed.join(", ")}; nothing to check for ${idle.join(", ")}` : "ALL CLEAR: every check passed";
+    return idle.length || a.only || change ? `ALL CLEAR for ${passed.join(", ")}${change ? " in changed files" : ""}${idle.length ? `; nothing to check for ${idle.join(", ")}` : ""}` : "ALL CLEAR: every check passed";
   })();
   const out = [
     status, "", `**${cell(basename(root))}**, ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC, repoguard ${VERSION}`, "",
     ...table(["", "Check", "Result"], results.map(({ name, o }) => { const text = first(o); return [text.startsWith("NOTHING TO CHECK") ? "➖" : badge(o.text).split(" ")[0]!, name, cell(text, 260)]; })),
   ];
-  if (todos.length) out.push("", "**To do, most urgent first**", "", ...todoTable(todos, detail ? 200 : 15), "", COMPAT_NOTE);
+  const changes = results.filter((r) => r.o.since);
+  if (changes.length) out.push("", "**Since the last scan**", "", ...changes.map((r) => `- ${r.name}: ${r.o.since}`));
+  if (todos.length) out.push("", "**To do, most urgent first**", "", ...todoTable(todos, detail ? 200 : 15), ...(wanted.includes("dependencies") ? ["", COMPAT_NOTE] : []));
   if (accepted.length) out.push("", `**Accepted risks (${accepted.length})**`, "", ...accepted.map((x) => `- ${cell(x, 260)}`));
   const warnings = [...new Set(results.flatMap((r) => r.o.warnings ?? []))];
   if (warnings.length) out.push("", "**Warnings**", "", ...warnings.slice(0, 12).map((w) => `- ${cell(w, 400)}`));
@@ -545,7 +581,7 @@ async function everything(a: FullArgs, detail: boolean): Promise<{ overview: str
   if (notes.length) out.push("", "**Good to know**", "", ...notes.map((n) => `- ${cell(n, 300)}`));
   const gaps = results.flatMap((r) => r.o.gaps);
   if (gaps.length) out.push("", "**Not checked**", "", ...gapLines(gaps, 10).map((l) => `- ${cell(l.replace(/^\s*- /, ""), 400)}`));
-  return { overview: out.join("\n"), sections: results.map((r) => [r.name, badge(r.o.text)]) };
+  return { root, overview: out.join("\n"), status, urgent, results, todos, open: open.map((r) => r.name) };
 }
 
 export const fullCheck = async (a: FullArgs) => `${(await withSharedListings(() => everything(a, false))).overview}\n\nFor details, run the separate scan of that part.`;
@@ -564,9 +600,9 @@ export async function saveReport(a: FullArgs): Promise<string> {
   const target = join(root, REPORT);
   const existing = await lstat(target).catch(() => undefined);
   if (existing && (!existing.isFile() || !(await readFile(target, "utf8")).startsWith(REPORT_MARK))) throw new Error(`${target} exists and was not created by repoguard, so it was left alone`);
-  const { overview, sections } = await withSharedListings(() => everything({ ...a, path: root }, true));
+  const { overview, results } = await withSharedListings(() => everything({ ...a, path: root }, true));
   // Details quote third-party text, so they go in code blocks whose fence is longer than any run of backticks inside.
   const block = (text: string) => { const fence = "`".repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1))); return `${fence}text\n${text}\n${fence}`; };
-  await writeFile(target, [REPORT_MARK, "# Security report", "", badge(overview), "", "# Details", ...sections.flatMap(([title, text]) => ["", `## ${title}`, "", block(text)]), ""].join("\n"));
+  await writeFile(target, [REPORT_MARK, "# Security report", "", badge(overview), "", "# Details", ...results.flatMap((r) => ["", `## ${r.name}`, "", block(badge(r.o.text))]), ""].join("\n"));
   return `REPORT SAVED: ${target}\n${badge(overview.split("\n", 1)[0]!)}\nThe report lists weaknesses in this project. Do not commit it to a public repository.`;
 }

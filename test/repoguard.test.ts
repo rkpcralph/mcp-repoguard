@@ -168,6 +168,25 @@ test("status colors", () => {
   ];
   for (const [text, want] of cases) assert.ok(badge(text).startsWith(`${want} repoguard | `), text);
 });
+test("credentials without quotes, in PHP and short ones are found, look-alikes are not", () => {
+  const v = "aB3dE7gH9kLmN2pQrS5tUvW8";
+  const yes: [string, string][] = [
+    [".env", `DB_PASSWORD=${v}`], [".env.local", `export API_KEY=${v} # live`], ["prod.env", `SECRET_KEY=${v}\r\nA=1`], ["c.yml", `db:\n  password: ${v}\n`], ["c.yaml", `- token: ${v}`],
+    ["a.properties", `db.password=${v}`], ["c.php", `define('DB_PASSWORD', '${v}');`], ["c.php", `'password' => '${v}',`], ["s.py", `SECRET_KEY = "${v}"`], ["a.js", `password = "Tr0ub4dor&"`], [".env", "DB_PASSWORD=Tr0ub4dor&"],
+  ];
+  for (const [file, text] of yes) assert.equal(findSecrets(text, file).length, 1, `${file} ${text}`);
+  assert.equal(findSecrets(`db:\n  password: ${v}\n`, "c.yml")[0]!.line, 2);
+  const no: [string, string][] = [
+    ["a.py", `password = get_password_from_vault1()`], ["a.go", `token := newToken12345`], ["c.yml", "token: ${{ secrets.GITHUB_TOKEN }}"], ["c.yml", "secret: my-app-secret-v2"], ["c.yml", "password: *db_password1"],
+    ["c.yml", "password: /run/secrets/db_password1"], ["c.yml", "password: ENC[AES256_GCM,data:8djK2s==]"], [".env", "DB_PASSWORD="], [".env", "DB_PASSWORD=changeme123"], [".env", "API_KEY=$OTHER_KEY_1"], [".env.example", "API_KEY=your_api_key_123"],
+    ["a.js", `password: "Password"`], ["a.js", `password: "password1"`], ["a.js", `token: "refresh-2"`], ["a.js", `get("password", "${v}")`], ["c.yml", "secretName: aB3dE7gH9kLmN2pQ"],
+  ];
+  for (const [file, text] of no) assert.deepEqual(findSecrets(text, file), [], `${file} ${text}`);
+  const r = (n: number) => v.repeat(3).slice(0, n);
+  for (const t of [`SG.${r(22)}.${r(43)}`, `hf_${r(34)}`, `whsec_${r(32)}`, `GOCSPX-${r(28)}`, `https://hooks.slack.com/services/T0ABCDEFG/B0ABCDEFG/${r(24)}`]) assert.equal(findSecrets(t, "a.js").length, 1, t.slice(0, 6));
+  assert.equal(findSecrets(`SG.${r(22)}.${r(43)}`, "a.js")[0]!.hint, "SG.…, 69 chars");
+});
+
 test("examples and names are not reported as secrets, real values are", () => {
   const none = ["SOURCE_PASSWORD='&lt;a-password&gt;'", "https://user:password@server.example.com:9200", "https://bob:Xk29dkWq@db.example.org/x", 'token = "SOME_SECRET_NAME"', "postgres://app:password@db/x"];
   for (const t of none) assert.deepEqual(findSecrets(t, "f"), [], t);

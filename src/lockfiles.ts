@@ -14,10 +14,12 @@ export interface Unresolved { file: string; name: string; spec: string; gap: Gap
 export interface User { name: string; version: string; hidden?: boolean }
 /** A version limit that the project itself sets. */
 export interface Declared { file: string; ecosystem: string; name: string; spec: string }
-export interface Dep { ecosystem: string; name: string; version: string; dev?: boolean; /** PHP namespaces the package provides. */ namespaces?: string[]; origins: Origin[] }
+export interface Dep { ecosystem: string; name: string; version: string; dev?: boolean; /** PHP namespaces the package provides. */ namespaces?: string[]; /** Versions of other packages that this PHP package refuses to be installed with. */ refuses?: Record<string, string>; origins: Origin[] }
 export interface Gap { file: string; reason: string }
+/** The PHP version a project runs on: fixed in its settings, or only the lowest one it says it accepts. */
+export interface Php { version: string; fixed: boolean }
 type Found = Omit<Dep, "origins"> & { direct?: boolean; via?: string[]; usedBy?: User[] };
-interface Parsed { declared?: [string, string][]; python?: string; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean }
+interface Parsed { declared?: [string, string][]; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean }
 type Sibling = (name: string) => string | undefined;
 
 const PUBLIC_HOSTS = new Set([
@@ -51,7 +53,7 @@ class Collector {
   private withheld = 0;
   private manager: Manager;
   constructor(manager: Manager) { this.manager = manager; }
-  add(ecosystem: string, name: string, version: unknown, o: { dev?: boolean; source?: string; id?: string; needs?: (string | undefined)[]; direct?: boolean; namespaces?: string[] } = {}) {
+  add(ecosystem: string, name: string, version: unknown, o: { dev?: boolean; source?: string; id?: string; needs?: (string | undefined)[]; direct?: boolean; namespaces?: string[]; refuses?: Record<string, string> } = {}) {
     const id = o.id ?? `${name}@${version}`;
     const hidden = isPrivateName(name) || !!(o.source && !isPublicHost(o.source));
     this.nodes.set(id, { name, version: String(version), hidden, needs: (o.needs ?? []).filter((n) => n !== undefined) });
@@ -59,7 +61,7 @@ class Collector {
     else if (typeof version !== "string" || !version) this.gaps.push(`${plain(name, 100)}: no resolved version`);
     // Branches, web addresses and the like: no advisory can match those, and an address can hold login details.
     else if (!(ecosystem === "Maven" ? /^[\w.+-]{1,100}$/ : /^\d[\w.+!~-]{0,150}$/).test(version) || !/^[^\s<>"'`|\\]{1,250}$/.test(name) || hasControl(name)) this.gaps.push(`${plain(name, 100)}: has no normal version number, not checked`);
-    else this.deps.push({ id, ecosystem, name, version, ...(o.dev ? { dev: true } : {}), ...(o.direct === undefined ? {} : { direct: o.direct }), ...(o.namespaces?.length ? { namespaces: o.namespaces } : {}) });
+    else this.deps.push({ id, ecosystem, name, version, ...(o.dev ? { dev: true } : {}), ...(o.direct === undefined ? {} : { direct: o.direct }), ...(o.namespaces?.length ? { namespaces: o.namespaces } : {}), ...(o.refuses && Object.keys(o.refuses).length ? { refuses: o.refuses } : {}) });
   }
   /** Shortest path from the project's own dependencies to every package. */
   done(roots: Iterable<string | undefined> = []): Parsed {
@@ -275,9 +277,12 @@ function composerLock(text: string, sibling: Sibling): Parsed {
   for (const [key, dev] of [["packages", false], ["packages-dev", true]] as const)
     for (const p of lock[key] ?? [])
       // Packages from the public registry report their downloads there; the download address itself says little.
-      c.add("Packagist", p.name, String(p.version ?? "").replace(/^v/, ""), { id: p.name, needs: keys(p.require), namespaces: keys(p.autoload?.["psr-4"], p.autoload?.["psr-0"]).filter(Boolean), dev, source: p["notification-url"] ?? "git:" });
+      c.add("Packagist", p.name, String(p.version ?? "").replace(/^v/, ""), { id: p.name, needs: keys(p.require), namespaces: keys(p.autoload?.["psr-4"], p.autoload?.["psr-0"]).filter(Boolean), refuses: Array.isArray(p.conflict) ? undefined : p.conflict, dev, source: p["notification-url"] ?? "git:" });
   const manifest = JSON.parse(sibling("composer.json") ?? "{}");
-  return c.done(keys(manifest.require, manifest["require-dev"]));
+  const fixed = lock["platform-overrides"]?.php ?? manifest.config?.platform?.php;
+  const lowest = /^\s*(?:>=|\^|~)?\s*(\d+(?:\.\d+)*)/.exec(String(manifest.require?.php ?? ""))?.[1];
+  const php = typeof fixed === "string" ? { version: fixed, fixed: true } : lowest ? { version: lowest, fixed: false } : undefined;
+  return { ...c.done(keys(manifest.require, manifest["require-dev"])), ...(php ? { php } : {}) };
 }
 
 function gemfileLock(text: string): Parsed {
@@ -580,7 +585,7 @@ export async function walk(root: string, onFile: (path: string, name: string) =>
   return gaps;
 }
 
-export interface Collected { deps: Dep[]; gaps: Gap[]; files: string[]; declared: Declared[]; /** Python version per virtual environment. */ pythons: Map<string, string>; /** Requirements whose version is not known here. */ unresolved: Unresolved[]; /** Folders left out because a tool filled them. */ skipped: string[] }
+export interface Collected { deps: Dep[]; gaps: Gap[]; files: string[]; declared: Declared[]; /** Python version per virtual environment. */ pythons: Map<string, string>; /** PHP version per composer.lock. */ phps: Map<string, Php>; /** Requirements whose version is not known here. */ unresolved: Unresolved[]; /** Folders left out because a tool filled them. */ skipped: string[] }
 
 export async function collectDeps(root: string): Promise<Collected> {
   if (!(await stat(root)).isDirectory()) throw new Error(`${root} is not a directory`);
@@ -601,6 +606,7 @@ export async function collectDeps(root: string): Promise<Collected> {
   const files: string[] = [];
   const declared: Declared[] = [];
   const pythons = new Map<string, string>();
+  const phps = new Map<string, Php>();
   const unresolved: Unresolved[] = [];
   const unknown = (file: string, name: string, parsed: Parsed, reason: string) => {
     const gap = { file, reason };
@@ -611,6 +617,7 @@ export async function collectDeps(root: string): Promise<Collected> {
   const merge = (file: string, parsed: Parsed) => {
     files.push(file);
     if (parsed.python) pythons.set(file, parsed.python);
+    if (parsed.php) phps.set(file, parsed.php);
     for (const [name, spec] of parsed.declared ?? []) declared.push({ file, ecosystem: "PyPI", name, spec });
     gaps.push(...parsed.gaps.map((reason) => ({ file, reason })));
     for (const { direct, via, usedBy, ...d } of parsed.deps) {
@@ -699,5 +706,5 @@ export async function collectDeps(root: string): Promise<Collected> {
       gaps.push({ file, reason: `could not be read (${(e as NodeJS.ErrnoException).code ?? (/^is /.test((e as Error).message) ? (e as Error).message : "not valid")})` }); // the parser's own message can quote the file
     }
   }
-  return { deps: [...deps.values()], gaps, files, declared, pythons, unresolved, skipped: skipped.sort() };
+  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, unresolved, skipped: skipped.sort() };
 }

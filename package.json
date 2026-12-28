@@ -1,8 +1,13 @@
 {
   "name": "repoguard-mcp",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Local MCP server that checks the project you are working in: vulnerable dependencies, risky new packages and leaked secrets.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rkpcralph/mcp-repoguard.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -10,7 +15,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "build": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\"",
+    "build": "esbuild src/server.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/server.mjs --metafile=dist/meta.json --banner:js=\"import{createRequire}from'node:module';const require=createRequire(import.meta.url);\" && node scripts/notices.mjs",
     "install:local": "node scripts/install.mjs",
     "update": "node scripts/update.mjs"
   },

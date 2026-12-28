@@ -50,6 +50,8 @@ test("known harmless matches", () => {
   assert.equal(harmless("a.django-no-csrf-token", "<form method=post>{% csrf_token %}", ""), true);
   assert.equal(harmless("a.django-no-csrf-token", "<form method=post>", "{% csrf_token %}"), false);
   assert.equal(harmless("a.django-no-csrf-token", "<form><input name=csrfmiddlewaretoken value=\"{{ csrf_token }}\">", ""), true);
+  for (const s of [`$h = '<select name="a">' . $_GET["x"] . '</select>';`, '$h = "<p>Update " . $x . "</p>";']) assert.equal(harmless("a.tainted-sql-string", s, s), true, s);
+  for (const s of ['$q = "SELECT * FROM t WHERE id=" . $x;', '$q = "SELECT \'<b>\' FROM t WHERE id=" . $x;', '$q = "DELETE FROM t WHERE n=\'<b >" . $x;', '$q = "SELECT " . $x;', '$q = "<b>" . "UPDATE t SET a=" . $x;']) assert.equal(harmless("a.tainted-sql-string", s, s), false, s);
   assert.equal(harmless("a.use-defused-xml", "", "from xml.sax.saxutils import escape\nescape(x)"), true);
   assert.equal(harmless("a.use-defused-xml", "", "root = ET.fromstring(data)"), false);
 });
@@ -79,7 +81,7 @@ test("scan_code: what is scanned, how it is run and how it is shown", async () =
   delete process.env.SEMGREP_APP_TOKEN;
   assert.match(out, /^SUSPICIOUS CODE: 2 likely mistake\(s\) and 2 place\(s\) to look at in 2 files/);
   assert.match(out, /Left out: 1 third-party[^\n]*2 generated[^\n]*1 test file/);
-  assert.match(out, /🔴 FIX SOON \| SQL Injection \| build\/a\.php:3, 4 \| Bad \\\| thing \| code-sql \|/);
+  assert.match(out, /🔴 FIX SOON \| SQL Injection \| build\/a\.php:3, 4 \| Bad \\\| thing \| 3: code-sql-[0-9a-f]{8}, 4: code-sql-[0-9a-f]{8}-2 \|/);
   assert.match(out, /🟡 REVIEW \| SQL Injection \(possible\) \| b\.py:1/);
   assert.doesNotMatch(out, /Not checked:/);
   const [run] = await log();
@@ -87,9 +89,26 @@ test("scan_code: what is scanned, how it is run and how it is shown", async () =
   for (const flag of ["--metrics=off", "--disable-version-check", "--no-git-ignore", "--time", "--exclude-rule"]) assert.ok(run!.args.includes(flag), flag);
   assert.equal(run!.token, null);
   assert.doesNotMatch(run!.ignore, /build/);
-  await acceptRisk({ path, id: "code-sql", where: "build/a.php", reason: "checked by hand", until: new Date(Date.now() + 5e9).toISOString().slice(0, 10) });
+  const until = new Date(Date.now() + 5e9).toISOString().slice(0, 10);
+  await assert.rejects(acceptRisk({ path, id: "code-sql", where: "build/a.php", reason: "checked by hand", until }), /not one place/);
+  await acceptRisk({ path, id: /code-sql-[0-9a-f]{8}/.exec(out)![0], where: "build/a.php", reason: "checked by hand", until });
   await fakeSemgrep({ results: [hit("build/a.php", 3)] });
   assert.match(await scanCode({ path }), /^CLEAN[^\n]*besides 1 accepted/);
+});
+
+test("accepting one place in the code hides neither its twin nor later mistakes in the file", async () => {
+  const until = new Date(Date.now() + 5e9).toISOString().slice(0, 10);
+  const path = await project({ "a.php": "<?php\nq($a);\n" });
+  await fakeSemgrep({ results: [hit("a.php", 2)] });
+  await acceptRisk({ path, id: /code-sql-[0-9a-f]{8}/.exec(await scanCode({ path }))![0], where: "a.php", reason: "checked by hand", until });
+  // Moved down, copied, and joined by another mistake of the same kind.
+  await writeFile(join(path, "a.php"), "<?php\n\n  q($a);\nq($a);\nq($b);\n");
+  await fakeSemgrep({ results: [hit("a.php", 3), hit("a.php", 4), hit("a.php", 5)] });
+  assert.match(await scanCode({ path }), /^SUSPICIOUS CODE: 2 likely[^\n]*besides 1 accepted[^]*a\.php:4, 5/);
+  // An entry from an older version covered the whole file: it stops counting, and says so.
+  await writeFile(join(path, ".repoguard.json"), J({ accepted: [{ id: "code-sql", where: "a.php", reason: "checked by hand", until }] }));
+  await fakeSemgrep({ results: [hit("a.php", 3)] });
+  assert.match(await scanCode({ path }), /^SUSPICIOUS CODE: 1[^]*code-sql covers a kind of mistake/);
 });
 
 test("scan_code: weak hints are counted, and listed on request", async () => {

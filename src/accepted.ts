@@ -36,6 +36,7 @@ export class AcceptedRisks {
       for (const a of list) {
         const p = problem(a);
         if (p) out.warnings.push(`Accepted risk ${typeof a?.id === "string" ? plain(a.id, 100) : "(unnamed)"} ${p}`);
+        else if (isWholeRule(a.id)) out.warnings.push(`Accepted risk ${plain(a.id, 100)} covers a kind of mistake instead of one place, so it no longer counts. Accept each place by its own id`);
         else out.rules.push(a);
       }
     } catch { out.warnings.push(`${ACCEPT_FILE} is not valid, so nothing is accepted`); }
@@ -50,7 +51,11 @@ export class AcceptedRisks {
   }
 }
 
+/** Before 0.6.0 a code finding was accepted by its rule, which also hid every later mistake of that kind in the file. */
+export const isWholeRule = (id: string) => /^code-/.test(id) && !/-[0-9a-f]{8}(-\d+)?$/.test(id);
+
 export async function addAccepted(root: string, a: Accepted): Promise<string> {
+  if (isWholeRule(a.id)) throw new Error(`${a.id} names a kind of mistake, not one place. Use the full id from the scan_code table, such as ${a.id}-1a2b3c4d`);
   const p = problem(a);
   if (p) throw new Error(`the accepted risk ${p}`);
   const path = join(root, ACCEPT_FILE);

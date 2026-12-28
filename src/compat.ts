@@ -4,7 +4,7 @@ import { type Collected, type Dep, type User, pyName } from "./lockfiles.ts";
 import { markerApplies, pepSatisfies, satisfies } from "./ranges.ts";
 
 interface Need { name: string; spec: string; peer?: boolean; optional?: boolean; marker?: string }
-interface Meta { needs: Need[]; python?: string }
+interface Meta { needs: Need[]; python?: string; php?: string; refuses?: Record<string, string> }
 
 /**
  * ok        everything that uses it, and everything it uses, accepts the new version
@@ -33,6 +33,19 @@ export async function packageMeta(ecosystem: string, name: string, version: stri
         ...read(d.dependencies), ...read(d.optionalDependencies),
         ...read(d.peerDependencies, { peer: true }).map((n) => (d.peerDependenciesMeta?.[n.name]?.optional ? { ...n, optional: true } : n)),
       ] };
+    } else if (ecosystem === "Packagist") {
+      if (!/^[\w.-]+\/[\w.-]+$/.test(name)) return undefined;
+      const id = name.toLowerCase(), same = (v: unknown) => String(v).replace(/^v/, "") === version;
+      // The first entry is complete; later ones only hold what changed since the one before.
+      let full: Record<string, any> = {}, hit: Record<string, any> | undefined;
+      for (const v of (await getJson(`https://repo.packagist.org/p2/${id}.json`)).packages?.[id] ?? []) {
+        full = Object.fromEntries(Object.entries({ ...full, ...v }).filter(([, x]) => x !== "__unset"));
+        if (same(full.version)) { hit = full; break; }
+      }
+      if (!hit) return undefined;
+      const needs = Object.entries<any>(hit.require ?? {});
+      const php = needs.find(([n]) => n === "php")?.[1], refuses = Array.isArray(hit.conflict) ? undefined : hit.conflict;
+      meta = { needs: needs.filter(([n]) => n.includes("/")).map(([n, spec]) => ({ name: n, spec: String(spec) })), ...(php ? { php: String(php) } : {}), ...(refuses ? { refuses } : {}) };
     } else {
       const { info } = await getJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/${encodeURIComponent(version)}/json`);
       meta = { ...(info.requires_python ? { python: info.requires_python } : {}), needs: (info.requires_dist ?? []).flatMap((r: string): Need[] => {
@@ -64,8 +77,8 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
       if (worse(state, result.state) > 0) result.state = state;
       if (!result.notes.includes(note)) result.notes.push(note);
     };
-    if (eco !== "npm" && eco !== "PyPI") return say("unknown", eco === "Packagist" && /^[\w.-]+\/[\w.-]+$/.test(dep.name) && /^[\w.+-]+$/.test(version) ? `check it with: composer why-not ${dep.name} ${version}` : `the ${eco} tool itself reports conflicts when you upgrade`);
-    const norm = (n: string) => (eco === "PyPI" ? pyName(n) : n);
+    if (eco !== "npm" && eco !== "PyPI" && eco !== "Packagist") return say("unknown", `the ${eco} tool itself reports conflicts when you upgrade`);
+    const norm = (n: string) => (eco === "PyPI" ? pyName(n) : eco === "Packagist" ? n.toLowerCase() : n);
     try {
       const target = await packageMeta(eco, dep.name, version);
       if (!target) return say("conflict", `version ${version} is not published on ${eco}`);
@@ -83,7 +96,7 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
         const python = project.pythons.get(origin.file);
 
         if (origin.manager === "pip") say("unknown", `only compared with what ${origin.file} lists; a .venv or lockfile shows the rest`);
-        else if (eco === "npm" && origin.direct === undefined && !origin.usedBy?.length) say("unknown", `${origin.file} does not show what uses it`);
+        else if (eco !== "PyPI" && origin.direct === undefined && !origin.usedBy?.length) say("unknown", `${origin.file} does not show what uses it`);
 
         // 1. Do the packages that use it accept the new version?
         const users: User[] = origin.manager === "pip" ? members.filter((d) => d !== dep).slice(0, 200) : origin.usedBy ?? [];
@@ -116,12 +129,28 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
           const applies = markerApplies(need.marker, python);
           if (applies === false || (eco === "npm" && !need.peer)) continue; // npm installs a fitting copy next to it
           const have = byName.get(norm(need.name));
-          if (!have) { if (applies && !need.optional) say("ok", `also needs ${need.name}${need.spec ? ` ${need.spec}` : ""}, which is not installed yet`); continue; }
+          if (!have) { if (applies && !need.optional && eco !== "Packagist") say("ok", `also needs ${need.name}${need.spec ? ` ${need.spec}` : ""}, which is not installed yet`); continue; }
           result.checked++;
           if (have.every((d) => satisfies(eco, at(d), need.spec) === false)) {
             const versions = have.map(at).join(", ");
             say("conflict", `it needs ${need.name} ${need.spec}${applies === undefined ? " (on some systems)" : ""}, but ${versions} is installed: upgrade ${need.name} together with it`);
           }
+        }
+        // 3. PHP packages can also refuse versions of packages they do not need themselves.
+        for (const [name, spec] of Object.entries(target.refuses ?? {})) for (const d of byName.get(norm(name)) ?? []) {
+          result.checked++;
+          if (satisfies(eco, at(d), String(spec))) say("conflict", `it refuses ${d.name} ${spec}, and ${at(d)} is installed: upgrade ${d.name} together with it`);
+        }
+        // A package that is being upgraded too is judged by what its new version says, in its own turn.
+        for (const d of members) for (const [name, spec] of Object.entries(d === dep || planned.has(resultKey(d)) ? {} : d.refuses ?? {})) if (norm(name) === norm(dep.name)) {
+          result.checked++;
+          if (satisfies(eco, version, String(spec))) say("conflict", `${d.name} ${d.version} refuses ${dep.name} ${spec}`);
+        }
+        if (target.php) {
+          const php = project.phps.get(origin.file), fits = php && satisfies(eco, php.version, target.php);
+          if (fits) result.checked++;
+          else if (php?.fixed && fits === false) say("conflict", `it needs PHP ${target.php}, but this project is set to ${php.version}`);
+          else say("unknown", php ? `it needs PHP ${target.php}, and composer.json also accepts ${php.version}: check which PHP the server runs` : `it needs PHP ${target.php}, and composer.json does not say which PHP it uses`);
         }
         if (target.python) {
           if (!python) say("unknown", `it needs Python ${target.python}, and this project does not say which Python it uses`);
