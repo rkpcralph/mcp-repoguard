@@ -46475,7 +46475,7 @@ async function tool(name) {
   return compareVersions(latest, have) > 0 ? `${name === "trivy" ? "Trivy" : "Semgrep"} ${latest} is available, this computer has ${have}. To update it: ${howTo("upgrade", name, program)}` : void 0;
 }
 var off = (name) => /^(off|0|false|no)$/i.test(process.env[name] ?? "");
-var byHand = (latest) => `repoguard ${latest} is available, this computer has ${VERSION}. In the folder it was cloned to, run: git pull && node scripts/install.mjs. Then open a new chat.`;
+var byHand = (latest) => `repoguard ${latest} is available, this computer has ${VERSION}. In the folder it was cloned to, run "git pull" and then "node scripts/install.mjs". Then open a new chat.`;
 async function own2() {
   const url2 = process.env.REPOGUARD_RELEASE_URL;
   if (url2) {

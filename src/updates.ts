@@ -27,7 +27,7 @@ async function tool(name: "trivy" | "semgrep"): Promise<string | undefined> {
 }
 
 const off = (name: string) => /^(off|0|false|no)$/i.test(process.env[name] ?? "");
-const byHand = (latest: string) => `repoguard ${latest} is available, this computer has ${VERSION}. In the folder it was cloned to, run: git pull && node scripts/install.mjs. Then open a new chat.`;
+const byHand = (latest: string) => `repoguard ${latest} is available, this computer has ${VERSION}. In the folder it was cloned to, run "git pull" and then "node scripts/install.mjs". Then open a new chat.`;
 
 /** Updates the installed copy by itself. Returns a message only when the user has to do something. */
 async function own(): Promise<string | undefined> {

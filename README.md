@@ -22,13 +22,21 @@ For everything about one package, ask for `scan_dependencies` with `detail: full
 
 ## Install
 
-Needs Node 22.18 or newer and git. The built server is in `dist/`, so `npm install` is only needed for development.
+Works on macOS, Linux and Windows. It needs git and Node 22.18 or newer (`node --version` shows yours):
+
+| System | Git and Node |
+| --- | --- |
+| macOS | `brew install git node` |
+| Windows | `winget install Git.Git` and `winget install OpenJS.NodeJS.LTS`, then open a new terminal |
+| Linux | git from your package manager, Node from [nodejs.org](https://nodejs.org/en/download), because the packaged version is often too old |
+
+Then, on every system:
 
     git clone https://github.com/rkpcralph/mcp-repoguard.git
     cd mcp-repoguard
     node scripts/install.mjs
 
-This copies the server to `~/.local/share/repoguard` and prints the `claude mcp add` command that enables it in every project. Run that command and open a new chat. It works on macOS, Linux and Windows, and updates itself from then on.
+This copies the server to `.local/share/repoguard` in your home folder and prints the `claude mcp add` command that enables it in every project. Run that command and open a new chat. repoguard updates itself from then on. The built server is in `dist/`, so `npm install` is only needed for development.
 
 Two checks need another program. Without it, that part is reported as not checked.
 
@@ -38,7 +46,12 @@ Two checks need another program. Without it, that part is reported as not checke
 | Windows | `winget install AquaSecurity.Trivy` | `pipx install semgrep` |
 | Linux | [See Trivy's instructions](https://trivy.dev/docs/latest/getting-started/installation/) | `pipx install semgrep` |
 
-If a program is installed in an unusual place, put its full path in `REPOGUARD_TRIVY` or `REPOGUARD_SEMGREP`.
+If `pipx` is missing:
+
+- **Windows**: install Python with `winget install Python.Python.3.13`, open a new terminal, then run `py -m pip install --user pipx` and `py -m pipx ensurepath`.
+- **Linux**: install it with your package manager, for example `sudo apt install pipx`, then run `pipx ensurepath`.
+
+Open a new terminal and restart your editor afterwards, so they can find the programs. If a program is installed in an unusual place, put its full path in `REPOGUARD_TRIVY` or `REPOGUARD_SEMGREP`.
 
 `scan_config` and `scan_image` need Trivy 0.72.0 or newer. `scan_dependencies` uses it as a second vulnerability database next to OSV, which misses some PHP and Ruby advisories; without Trivy, projects with those are reported as `INCOMPLETE`. Older versions are refused: 0.69.4 was a compromised release, and later ones had security flaws.
 
@@ -92,7 +105,7 @@ Vulnerability data is fetched live and reused for at most 6 hours (known exploit
 
 Once a day, during a scan in a chat, repoguard looks for newer versions of itself, Trivy and Semgrep.
 
-- **repoguard** installs its own new version, and says so in the next chat. Every release is signed with a key that is not on GitHub. A version is only used when the signature fits, the file is exactly the signed one, and it starts properly. The version before it is kept as `server.previous.mjs` in `~/.local/share/repoguard`.
+- **repoguard** installs its own new version, and says so in the next chat. Every release is signed with a key that is not on GitHub. A version is only used when the signature fits, the file is exactly the signed one, and it starts properly. The version before it is kept as `server.previous.mjs` in the same folder.
 - **Trivy and Semgrep** are never changed. A result ends with a message and the command to run, at most once a day.
 
 | Variable | Effect |
@@ -101,7 +114,7 @@ Once a day, during a scan in a chat, repoguard looks for newer versions of itsel
 | `REPOGUARD_UPDATE_CHECK=off` | Never looks for updates |
 | `REPOGUARD_RELEASE_URL` | For your own copy: its public `package.json`. Only gives a message |
 
-A copy that runs from a git folder is never replaced. To update by hand: `git pull && node scripts/install.mjs`.
+A copy that runs from a git folder is never replaced. To update by hand, run `git pull` and then `node scripts/install.mjs` in the folder you cloned.
 
 To update the packages repoguard is built from:
 
@@ -113,7 +126,8 @@ This updates repoguard's own packages, skipping versions less than a week old, a
 
 The same file also works as a command:
 
-    node ~/.local/share/repoguard/server.mjs check [folder]
+    node ~/.local/share/repoguard/server.mjs check [folder]         # macOS and Linux
+    node $HOME\.local\share\repoguard\server.mjs check [folder]     # Windows PowerShell
 
 | Option | What it does |
 | --- | --- |
@@ -124,7 +138,7 @@ The same file also works as a command:
 | `--strict` | Also fail when something could not be checked |
 | `--format sarif` | For GitHub code scanning and similar tools; `json` also exists |
 
-It exits with 0 when nothing reaches that level, 1 for findings, and 2 when a check could not run. To stop a commit that holds a secret, make `.git/hooks/pre-commit` executable with:
+It exits with 0 when nothing reaches that level, 1 for findings, and 2 when a check could not run. To stop a commit that holds a secret, create the file `.git/hooks/pre-commit` with the text below. It is the same on Windows, because git brings its own shell. On macOS and Linux also run `chmod +x .git/hooks/pre-commit`.
 
     #!/bin/sh
     exec node ~/.local/share/repoguard/server.mjs check --changed --only secrets
@@ -168,7 +182,7 @@ Packages that a lockfile shows as coming from a private registry are withheld. S
 | --- | --- |
 | `REPOGUARD_PRIVATE_PACKAGES` | `@acme/*,internal-lib` (never sent; `-`, `_`, `.` and capitals make no difference) |
 | `REPOGUARD_TRUSTED_REGISTRIES` | `npm.acme.com` (a mirror of public packages, may be sent) |
-| `REPOGUARD_CACHE_DIR` | Default `~/.cache/repoguard` |
+| `REPOGUARD_CACHE_DIR` | Default `.cache/repoguard` in your home folder |
 
 ## Scanning code you do not trust
 
