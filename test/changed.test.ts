@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -10,6 +10,7 @@ import { cli } from "../src/cli.ts";
 import { checkPlan } from "../src/compat.ts";
 import { collectDeps } from "../src/lockfiles.ts";
 import { composerSatisfies } from "../src/ranges.ts";
+import { rel } from "../src/safe.ts";
 import { changedFiles } from "../src/secrets.ts";
 import { fullCheck, scanCode, scanSecretsTool } from "../src/tools.ts";
 import { findUsage } from "../src/usage.ts";
@@ -20,7 +21,7 @@ async function put(root: string, files: Record<string, string>) { for (const [f,
 async function project(files: Record<string, string>) { const root = await realpath(await mkdtemp(join(tmpdir(), "rg-chg-"))); await put(root, files); return root; }
 const git = (dir: string, ...a: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...a], { stdio: ["ignore", "pipe", "ignore"] }).toString();
 async function repo(files: Record<string, string>) { const root = await project(files); git(root, "init", "-qb", "main"); git(root, "add", "-A"); git(root, "commit", "-qm", "one"); return root; }
-const names = async (root: string, base?: string) => { const c = await changedFiles(root, [], base ? { base } : {}); return { files: [...c.files].map((f) => relative(root, f)).sort(), staged: c.staged.map((s) => relative(root, s.path)) }; };
+const names = async (root: string, base?: string) => { const c = await changedFiles(root, [], base ? { base } : {}); return { files: [...c.files].map((f) => rel(root, f)).sort(), staged: c.staged.map((s) => rel(root, s.path)) }; };
 beforeEach(async () => { process.env.REPOGUARD_CACHE_DIR = await mkdtemp(join(tmpdir(), "rg-cache-")); process.env.REPOGUARD_TRIVY = "/nonexistent/trivy"; process.env.REPOGUARD_SEMGREP = "/nonexistent/semgrep"; globalThis.fetch = (async () => new Response("", { status: 404 })) as typeof fetch; });
 
 test("changed files: staged, unstaged, new, on a branch, in a subfolder and before the first commit", async () => {

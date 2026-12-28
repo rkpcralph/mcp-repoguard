@@ -28,3 +28,33 @@ jobs:
       # The built server is committed, because installing copies it as it is.
       - run: npm run build
       - run: git diff --exit-code -- dist THIRD-PARTY-NOTICES.md
+  real-scanners:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: pipx install semgrep
+      - if: runner.os == 'Windows'
+        run: choco install trivy -y --no-progress
+      - if: runner.os == 'Linux'
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin v0.77.0
+      - shell: bash
+        run: |
+          node scripts/install.mjs
+          mkdir -p ../p/src && cd ../p && git init -q .
+          printf '<?php\nmove_uploaded_file($_FILES["f"]["tmp_name"], "up/" . $_FILES["f"]["name"]);\n' > src/a.php
+          printf 'FROM node:18\nADD . /\n' > src/Dockerfile
+          printf 'DB_PASSWORD=aB3dE7gH9kLmN2pQrS5t\n' > src/x.env
+          printf '{"lockfileVersion":3,"packages":{"node_modules/lodash":{"version":"4.17.20"}}}' > package-lock.json
+          node ~/.local/share/repoguard/server.mjs check --fail-on never --format json > ../out.json; echo "exit $?"
+          node -e 'const r=JSON.parse(require("fs").readFileSync("../out.json"));for(const c of r.checks)console.log("CHECK",c.name,"|",c.status,"|",JSON.stringify(c.notChecked));for(const f of r.findings)console.log("FOUND",f.file,f.line??"",f.id)'
+          node ~/.local/share/repoguard/server.mjs check --changed --fail-on never | head -8
