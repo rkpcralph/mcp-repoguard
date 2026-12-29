@@ -1,4 +1,6 @@
 /** Checks for JavaScript, TypeScript and Python web code: what a visitor sends must not end up in a command, a query, a file name or a page. */
+
+import type { Carrier } from "./carry.ts";
 import { argument, each, GUARD, matches, meta } from "./php.ts";
 
 const code = String.raw;
@@ -70,30 +72,35 @@ const JS_ESCAPES = [{ pattern: "({...})" }, { patterns: [{ "pattern-either": [{ 
 const JS_PAGE = [argument("$RES.$RUN($ARG)", "$ARG", matches("$RES", code`^(res|response|reply)(\.(status|type|code)\(.*\))?$`), matches("$RUN", "^(send|write|end)$"))];
 const JS_SQL_TAG = [{ pattern: "sql`...`" }, { pattern: "SQL`...`" }, { pattern: "$O.sql`...`" }, { pattern: "$O.escape(...)" }, { pattern: "$O.escapeId(...)" }];
 
+const JS_KINDS: Kind[] = [], PY_KINDS: Kind[] = [];
+/** Kinds that are also followed through the project's own functions, into other files. */
+const followed = (list: Kind[], make: (k: Kind) => object) => (k: Kind) => { list.push(k); return make(k); };
+const jsf = followed(JS_KINDS, js), pyf = followed(PY_KINDS, (k) => py(k));
+
 const javascript = [
-  js({ id: "js-command-from-request", message: TEXT.command, about: meta("Command Injection", "HIGH"), sinks: [
+  jsf({ id: "js-command-from-request", message: TEXT.command, about: meta("Command Injection", "HIGH"), sinks: [
     ...["exec", "execSync", "execAsync", "execPromise"].map((f) => argument(`${f}($ARG, ...)`)),
     method("$CP", "exec|execSync|execAsync", code`(?i)^(cp|proc|child|child_?process|shell|shelljs|require\(.*\))$`),
     ...["spawn", "spawnSync", "$CP.spawn", "$CP.spawnSync"].map((f) => argument(`${f}($ARG, ..., {..., shell: true, ...})`)),
   ] }),
-  js({ id: "js-code-from-request", message: TEXT.code, about: meta("Code Injection", "HIGH"), sinks: [
+  jsf({ id: "js-code-from-request", message: TEXT.code, about: meta("Code Injection", "HIGH"), sinks: [
     argument("eval($ARG)"), argument("new Function(..., $ARG)"), argument("Function(..., $ARG)"), method("$VM", "runInNewContext|runInThisContext|runInContext"), argument("new vm.Script($ARG, ...)"),
   ] }),
   js({ id: "js-formula-from-request", message: "Visitor input is evaluated as a formula, query or script. Older versions of such packages let a visitor run any code. Keep the package up to date and limit what is accepted.", about: meta("Code Injection", "HIGH", "MEDIUM"), sinks: [argument("$M.eval($ARG, ...)"), argument("$M.evaluate($ARG, ...)")] }),
-  js({ id: "js-nosql-where-from-request", message: "Visitor input is part of a $where condition, which MongoDB runs as JavaScript. A visitor may read other data or stall the database. Use normal conditions such as { name: value }.", about: meta("NoSQL Injection", "HIGH"), sinks: [
+  jsf({ id: "js-nosql-where-from-request", message: "Visitor input is part of a $where condition, which MongoDB runs as JavaScript. A visitor may read other data or stall the database. Use normal conditions such as { name: value }.", about: meta("NoSQL Injection", "HIGH"), sinks: [
     argument("({..., $where: $ARG, ...})"), argument("$Q.$where($ARG)"),
   ] }),
-  js({ id: "js-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), safe: JS_SQL_TAG, sinks: [
+  jsf({ id: "js-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), safe: JS_SQL_TAG, sinks: [
     method("$DB", JS_SQL.replace("|execute|", "|")),
     method("$DB", "execute", code`(?i).*(db|pool|conn|client|sql|knex|sequelize|prisma|quer|tx|trx|transaction|pg|database)\w*(\(\))?$`),
     // Many objects have a get() or run(), so there the text itself has to look like SQL.
     argument("$DB.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(all|get|run|each|exec|prepare)$"), matches("$ARG", code`(?is)^["'\x60]\s*(select|insert|update|delete|replace|with)\s.*`)),
   ] }),
-  js({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart("^\\x60" + OWN_START), GUARDED, JS_GUARDED], sinks: [
+  jsf({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart("^\\x60" + OWN_START), GUARDED, JS_GUARDED], sinks: [
     argument("fetch($ARG, ...)"), argument("got($ARG, ...)"), argument("axios($ARG, ...)"), argument("needle($M, $ARG, ...)"), argument("axios({..., url: $ARG, ...})"),
     method("$HTTP", "get|post|put|patch|delete|head|request|stream", "^(axios|got|needle|superagent|http|https|request|undici|ky)$"),
   ] }),
-  js({ id: "js-file-name-from-request", message: TEXT.file, about: meta("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["$P.basename(...)", "basename(...)"]), sinks: [
+  jsf({ id: "js-file-name-from-request", message: TEXT.file, about: meta("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["$P.basename(...)", "basename(...)"]), sinks: [
     method("$FS", FS, code`(?i)^(fs|fsp|fse|fs_?promises|fs\.promises|promises)$`),
     ...FS.split("|").filter((f) => /File|Stream/.test(f)).map((f) => argument(`${f}($ARG, ...)`)),
     argument("$RES.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(sendFile|download)$"), { "pattern-not": "$RES.$RUN($ARG, {..., root: $ROOT, ...}, ...)" }),
@@ -133,20 +140,20 @@ const PY_ESCAPES = each(["escape(...)", "$M.escape(...)", "conditional_escape(..
 const PY_WEB = "get|post|put|patch|delete|head|request|stream";
 
 const python = [
-  py({ id: "py-command-from-request", message: TEXT.command, about: meta("Command Injection", "HIGH"), safe: each(["shlex.quote(...)", "quote(...)"]), sinks: [
+  pyf({ id: "py-command-from-request", message: TEXT.command, about: meta("Command Injection", "HIGH"), safe: each(["shlex.quote(...)", "quote(...)"]), sinks: [
     argument("os.system($ARG)"), argument("os.popen($ARG, ...)"), argument("subprocess.getoutput($ARG)"), argument("subprocess.getstatusoutput($ARG)"), argument("asyncio.create_subprocess_shell($ARG, ...)"),
     argument("subprocess.$RUN($ARG, ..., shell=True, ...)"),
   ] }),
-  py({ id: "py-code-from-request", message: TEXT.code, about: meta("Code Injection", "HIGH"), sinks: [argument("eval($ARG, ...)"), argument("exec($ARG, ...)")] }),
-  py({ id: "py-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), safe: each(["$Q.filter(...)", "$Q.where(...)", "$Q.values(...)", "$Q.in_(...)", "select(...)", "$SA.select(...)"]), sinks: [
+  pyf({ id: "py-code-from-request", message: TEXT.code, about: meta("Code Injection", "HIGH"), sinks: [argument("eval($ARG, ...)"), argument("exec($ARG, ...)")] }),
+  pyf({ id: "py-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), safe: each(["$Q.filter(...)", "$Q.where(...)", "$Q.values(...)", "$Q.in_(...)", "select(...)", "$SA.select(...)"]), sinks: [
     method("$DB", "execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql"), argument("text($ARG)"), argument("$SA.text($ARG)", "$ARG", matches("$SA", "^(sa|sqlalchemy|db)$")), argument("RawSQL($ARG, ...)"),
     { exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", code`(?is)^[\s(]*[frbu]{0,2}["']+\s*${SQL_TEXT}`)] },
   ] }),
-  py({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart(code`^[fF]["']+` + OWN_START), GUARDED, PY_GUARDED], sinks: [
+  pyf({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart(code`^[fF]["']+` + OWN_START), GUARDED, PY_GUARDED], sinks: [
     argument(`$HTTP.$RUN($ARG, ...)`, "$ARG", matches("$HTTP", code`^(requests|httpx|urllib3|(aiohttp_|http_)?(session|client))$`), matches("$RUN", `^(${PY_WEB})$`)),
     argument("urllib.request.urlopen($ARG, ...)"), argument("urlopen($ARG, ...)"), argument("urllib.request.urlretrieve($ARG, ...)"),
   ] }),
-  py({ id: "py-file-name-from-request", message: TEXT.file, about: meta("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["secure_filename(...)", "$M.secure_filename(...)", "os.path.basename(...)", "basename(...)", "safe_join(...)"]), sinks: [
+  pyf({ id: "py-file-name-from-request", message: TEXT.file, about: meta("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["secure_filename(...)", "$M.secure_filename(...)", "os.path.basename(...)", "basename(...)", "safe_join(...)"]), sinks: [
     argument("open($ARG, ...)"), argument("io.open($ARG, ...)"), argument("send_file($ARG, ...)"), argument("FileResponse($ARG, ...)"), argument("FileResponse(..., path=$ARG, ...)"),
     argument("os.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(remove|unlink|listdir|rmdir|makedirs|mkdir|open)$")), argument("shutil.rmtree($ARG, ...)"),
   ] }),
@@ -159,6 +166,29 @@ const python = [
     { exact: true, patterns: [{ "pattern-inside": "from flask import $ANY\n...\n" }, { "pattern-inside": "@$APP.$ROUTE(...)\ndef $NAME(...): ..." }, { pattern: "return $ARG" }, { "focus-metavariable": "$ARG" }] },
   ] }),
 ];
+
+// ---- Through the project's own functions, into other files
+const JS_GIVEN = [{ patterns: [{ "pattern-either": ["function $OWN(..., $GIVEN, ...) { ... }", "(..., $GIVEN, ...) => { ... }", "(..., $GIVEN, ...) => $E"].map((p) => ({ "pattern-inside": p })) }, { "focus-metavariable": "$GIVEN" }] }];
+const PY_GIVEN = [{ patterns: [{ "pattern-inside": "def $OWN(..., $GIVEN, ...): ..." }, { "focus-metavariable": "$GIVEN" }, matches("$GIVEN", "^(?!(self|cls)$).*")] }];
+const isJs = (kind: string) => kind.startsWith("js-");
+/** The functions that put one of their parameters in a dangerous place. */
+export const carrierRules = () => JSON.stringify({ rules: [...JS_KINDS.map((k) => js({ ...k, from: JS_GIVEN })), ...PY_KINDS.map((k) => py({ ...k, from: PY_GIVEN }))].map((r) => ({ ...r, severity: "INFO", message: "$GIVEN" })) });
+
+/**
+ * Calls of those functions. `given`: with a parameter of the function around it, to find the next step. Otherwise with what a visitor sends.
+ * The number at the end of the id is the place in the list of carriers.
+ */
+export const callRules = (carriers: Carrier[], given: boolean) => JSON.stringify({ rules: carriers.map((c, n) => {
+  const script = isJs(c.kind), k = (script ? JS_KINDS : PY_KINDS).find((x) => x.id === c.kind)!, before = Array.from({ length: c.at }, (_, i) => `$A${i}, `).join("");
+
+  const names = `${script ? `${JS_BACK_F}|${JS_LOOKED_FOR}` : `${PY_BACK_F}|${PY_LOOKED_FOR}`}|${c.name}`, methods = `${script ? `${JS_BACK_M}|${JS_LOOKED_FOR}` : `${PY_BACK_M}|${PY_LOOKED_FOR}|open|send_file|redirect`}|${c.name}`;
+  const make = script ? build(["javascript", "typescript"], given ? JS_GIVEN : JS_INPUT, [...JS_NUMBER, trust(names, methods)]) : build(["python"], given ? PY_GIVEN : PY_INPUT, [...PY_NUMBER, trust(names, methods)]);
+
+  return { ...make({ ...k, sinks: [
+    argument(`${c.name}(${before}$ARG, ...)`), argument(`$O.${c.name}(${before}$ARG, ...)`),
+    ...(script ? [] : [argument(`${c.name}(..., ${c.param}=$ARG, ...)`), argument(`$O.${c.name}(..., ${c.param}=$ARG, ...)`)]),
+  ] }), id: `${c.kind}-${n}`, message: given ? "$GIVEN" : `${k.message} It goes there through ${c.name}() in ${c.file}.`, metadata: { ...k.about, confidence: "MEDIUM" } };
+}) });
 
 /** These rules only find something in files that read what a visitor sends. Elsewhere, such as in a large browser library, they would only cost time. */
 export const readsVisitor = (file: string, text: string) =>

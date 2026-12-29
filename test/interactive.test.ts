@@ -56,18 +56,20 @@ test("reads where a command commits, and what goes in", () => {
   assert.deepEqual(c("git add a.txt b && git commit -m x"), [{ dir: "/p", all: false, paths: ["/p/a.txt", "/p/b"] }]);
   for (const l of ["git add -A && git commit -m x", "git commit -am x", "git commit --all -m x"]) assert.equal(c(l)[0]!.all, true, l);
   assert.deepEqual(c("cd sub && git -C deep -c a=b commit -m x"), [{ dir: "/p/sub/deep", all: false, paths: [] }]);
+  assert.deepEqual(c("git commit -m x a.txt"), [{ dir: "/p", only: true, all: false, paths: ["/p/a.txt"] }]);
   for (const l of ["git log", "git commit --dry-run", "echo git commit", "git commit-tree x"]) assert.deepEqual(c(l), [], l);
   assert.equal(c("git commit -m \"$(cat <<'EOF'\nIt's done; npm install foo\nEOF\n)\"").length, 1);
 });
 
 test("switching on and off changes only its own entry in the Claude settings", async () => {
-  const before = { model: "x", hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "mine" }] }], Stop: [] } };
+  const before = { model: "x", hooks: { PreToolUse: [{ matcher: "Edit", hooks: [{ type: "command", command: "mine" }] }], Stop: [{ hooks: [{ type: "command", command: "bell" }] }] } };
   await writeFile(settings, JSON.stringify(before));
   const a = await temp("a"), b = await temp("b"), read = async () => JSON.parse(await readFile(settings, "utf8")), program = "/x/repoguard/server.mjs";
   assert.match(await interactive({ setting: "status" }, program), /^INTERACTIVE OFF/);
   await interactive({ setting: "on" }, program); await interactive({ setting: "on" }, program);
   await mkdir(join(a, "deeper"));
   let s = await read();
+  assert.deepEqual([s.hooks.Stop.length, s.hooks.UserPromptSubmit.length, s.hooks.Stop[1].hooks[0].asyncRewake], [2, 1, true]);
   assert.equal(s.hooks.PreToolUse.length, 2); assert.deepEqual(s.hooks.PreToolUse[1].hooks[0].args, [program, "hook"]); assert.equal(s.model, "x");
   assert.equal(await isOn(a), true);
   assert.match(await interactive({ setting: "off", project: a }, program), /^INTERACTIVE OFF for /);
@@ -75,6 +77,8 @@ test("switching on and off changes only its own entry in the Claude settings", a
   assert.match(await interactive({ setting: "status" }, program), /Off only for:/);
   await interactive({ setting: "off" }, program);
   assert.deepEqual(await read(), before);
+  await interactive({ setting: "on", code: false }, program); assert.deepEqual([(await read()).hooks.Stop, "UserPromptSubmit" in (await read()).hooks], [before.hooks.Stop, false]);
+  await interactive({ setting: "off", code: true }, program); assert.deepEqual(await read(), before);
   await interactive({ setting: "on", project: b }, program);
   assert.deepEqual([await isOn(a), await isOn(b), (await read()).hooks.PreToolUse.length], [false, true, 2]);
   await interactive({ setting: "off", project: b }, program);
@@ -134,6 +138,12 @@ test("commits: a new key is stopped, old and unrelated ones are left alone", asy
   assert.match((await ask("git add loose.js && git commit -m x", dir)).systemMessage, /^🟢/);
   await mkdir(join(dir, "sub")); assert.equal((await ask("git commit -m x", join(dir, "sub"))).hookSpecificOutput.permissionDecision, "ask");
   assert.equal(await ask("git commit -m x", await temp("nogit")), undefined);
+  // A large built file is looked through too, for keys with a recognizable shape.
+  await writeFile(join(dir, "big.js"), `${"var a = 1;\n".repeat(250_000)}var password = "kJ8#mQ2$xR5v";\n`); git("add", "big.js");
+  assert.match((await ask("git commit -m x -- big.js", dir)).systemMessage, /^🟢/);
+  assert.match((await ask("git commit -m x", dir)).systemMessage, /loose\.js/);
+  await writeFile(join(dir, "big.js"), `${"var a = 1;\n".repeat(250_000)}${key("c")}`);
+  assert.match((await ask("git add big.js && git commit -m x", dir)).systemMessage, /GitHub token in big\.js:250001/);
 });
 
 test("the program itself answers a hook and never blocks on nonsense", async () => {

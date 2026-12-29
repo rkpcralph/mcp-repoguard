@@ -57,7 +57,8 @@ function credible(value: string, file: string, unquoted: boolean): boolean {
 const EXAMPLE_HOST = /@([\w-]+\.)*(example|invalid|test)(\.(com|org|net))?$/i;
 /** Generated files: full of random-looking values, so only secrets with a recognizable shape are looked for. */
 const GENERATED = /^(package-lock|npm-shrinkwrap|packages\.lock)\.json$|^(pnpm-lock\.yaml|(yarn|bun|composer|Cargo|Gemfile|poetry|uv|pdm|Pipfile|mix|pubspec|Podfile|deno|flake)\.lock|gradle\.lockfile|Package\.resolved|go\.sum|\.terraform\.lock\.hcl)$|\.min\.(js|css)$|\.map$/;
-const MAX_FILE = 2 * 1024 * 1024, MAX_GENERATED = 20 * 1024 * 1024;
+/** Above the first size a file is nearly always built by a program, so it is read like a generated one. Above the second it is skipped. */
+const LARGE = 2 * 1024 * 1024, MAX_FILE = 20 * 1024 * 1024;
 
 function entropy(s: string): number {
   const n = new Map<string, number>();
@@ -71,7 +72,7 @@ export interface Secret { file: string; line: number; rule: string; hint: string
 export function findSecrets(text: string, file: string): Secret[] {
   const out: Secret[] = [];
   const taken: [number, number][] = [];
-  const generated = GENERATED.test(basename(file)), settings = SETTINGS.test(basename(file));
+  const generated = GENERATED.test(basename(file)) || text.length > LARGE, settings = SETTINGS.test(basename(file));
   for (const [rule, re, only] of RULES) {
     if ((generated && rule === CREDENTIAL) || (only && !settings)) continue;
     let line = 1, counted = 0;
@@ -112,7 +113,7 @@ const gitEnv = (): NodeJS.ProcessEnv => {
   return { ...env, GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" };
 };
 
-export interface Change { /** Compare with the point where this branch left another one, instead of with the last commit. */ base?: string }
+export interface Change { /** Only these files, by full path. */ exactly?: Set<string>; /** Compare with the point where this branch left another one, instead of with the last commit. */ base?: string }
 export interface Changed { files: Set<string>; /** What is staged. */ index: Set<string>; since: string; /** Files whose staged version is not what is on disk: a commit would take the staged one. */ staged: { path: string; read: () => Promise<Buffer> }[] }
 
 /**
@@ -131,7 +132,8 @@ async function withoutFilters(dir: string, env: NodeJS.ProcessEnv): Promise<Node
 }
 
 /** Lists what changed, without starting anything the repository configures. */
-export async function changedFiles(root: string, nested: string[], { base }: Change): Promise<Changed> {
+export async function changedFiles(root: string, nested: string[], { base, exactly }: Change): Promise<Changed> {
+  if (exactly) return { files: exactly, index: new Set(), staged: [], since: "the last check" };
   if (base !== undefined && !/^[\w][\w./@{}~^-]*$/.test(base)) throw new Error("that is not a valid branch or commit name");
   const out: Changed = { files: new Set(), index: new Set(), staged: [], since: base ? `the split from ${base}` : "the last commit" };
   await mapLimit([root, ...nested], 4, async (dir) => {
@@ -152,7 +154,7 @@ export async function changedFiles(root: string, nested: string[], { base }: Cha
     for (const f of [...onDisk, ...staged, ...fresh]) out.files.add(f);
     for (const f of staged) out.index.add(f);
     const other = new Set(differs);
-    for (const path of staged) if (other.has(path)) out.staged.push({ path, read: async () => (await run(gitProgram(), [...SAFE_GIT, "-C", dir, "cat-file", "blob", `:./${rel(dir, path)}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 30_000, env })).stdout });
+    for (const path of staged) if (other.has(path)) out.staged.push({ path, read: async () => (await run(gitProgram(), [...SAFE_GIT, "-C", dir, "cat-file", "blob", `:./${rel(dir, path)}`], { encoding: "buffer", maxBuffer: MAX_FILE, timeout: 30_000, env })).stdout });
   });
   return out;
 }
@@ -192,19 +194,22 @@ export async function projectFiles(root: string, nested: string[]): Promise<{ fi
   return { files, outsideGit, gaps };
 }
 
+/** The last commit, or nothing when there is none yet. */
+export const lastCommit = (root: string): Promise<string | undefined> => run(gitProgram(), [...SAFE_GIT, "-C", root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeout: 15_000, env: gitEnv() }).then(({ stdout }) => stdout.trim() || undefined, () => undefined);
+/** A file as it was in a commit, normally the last one, or nothing when it was not in there. */
+export const committedText = (root: string, file: string, commit = "HEAD"): Promise<string> => run(gitProgram(), [...SAFE_GIT, "-C", root, "cat-file", "blob", `${commit}:./${file}`], { encoding: "buffer", maxBuffer: MAX_FILE, timeout: 15_000, env: gitEnv() }).then(({ stdout }) => decode(stdout), () => "");
 /**
  * Only what the next commit adds: the staged files, plus the files that the same command stages. A value that the last commit already
  * holds in the same file is left out: that is old news, and would come back at every commit.
  */
-export async function scanCommit(root: string, { all, paths }: { all: boolean; paths: string[] }): Promise<{ secrets: Secret[]; scanned: number; gaps: Gap[] }> {
+export async function scanCommit(root: string, { all, paths, only }: { all: boolean; paths: string[]; only?: boolean }): Promise<{ secrets: Secret[]; scanned: number; gaps: Gap[] }> {
   const real = await realpath(root), inside = async (p: string) => { const at = await realpath(p).catch(async () => join(await realpath(dirname(p)).catch(() => dirname(p)), basename(p))); return at === real || at.startsWith(real + sep) ? at : undefined; };
   const changed = await changedFiles(real, [], {}), added = all ? [real] : (await Promise.all(paths.map(inside))).filter((p) => p !== undefined);
   const joins = (f: string) => added.some((p) => f === p || p === real || f.startsWith(p + sep));
-  const onDisk = new Set([...changed.files].filter((f) => joins(f) || (changed.index.has(f) && !changed.staged.some((s) => s.path === f))));
-  const r = await scanSecrets(real, [], undefined, { ...changed, files: onDisk, staged: changed.staged.filter((s) => !joins(s.path)) });
+  const onDisk = new Set([...changed.files].filter((f) => joins(f) || (!only && changed.index.has(f) && !changed.staged.some((s) => s.path === f))));
+  const r = await scanSecrets(real, [], undefined, { ...changed, files: onDisk, staged: only ? [] : changed.staged.filter((s) => !joins(s.path)) });
   const old = new Map<string, Promise<Set<string>>>();
-  const before = (file: string) => old.get(file) ?? old.set(file, run(gitProgram(), [...SAFE_GIT, "-C", real, "cat-file", "blob", `HEAD:./${file}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 15_000, env: gitEnv() })
-    .then(({ stdout }) => new Set(limited(stdout.length, () => findSecrets(decode(stdout), file)).map((s) => s.mark)), () => new Set<string>())).get(file)!;
+  const before = (file: string) => old.get(file) ?? old.set(file, committedText(real, file).then((text) => new Set(limited(text.length, () => findSecrets(text, file)).map((s) => s.mark))).catch(() => new Set<string>())).get(file)!;
   const fresh = await Promise.all(r.secrets.map(async (s) => !(await before(s.file)).has(s.mark)));
   return { secrets: r.secrets.filter((s, i) => fresh[i] && !TEST_FILE.test(s.file)), scanned: r.scanned, gaps: r.gaps };
 }
@@ -215,7 +220,7 @@ export async function scanSecrets(root: string, nested: string[] = [], change?: 
   const scope = changed ? `only files changed since ${changed.since}, staged or not; git history not scanned` : outsideGit ? "all files on disk except installed packages, for folders that are not in git; tracked and untracked files that git does not ignore for the rest" : "tracked and untracked files that git does not ignore; git history not scanned";
   let scanned = 0;
   const secrets = (await mapLimit(files, 16, async (path): Promise<Secret[]> => {
-    const max = GENERATED.test(basename(path)) ? MAX_GENERATED : MAX_FILE;
+    const max = MAX_FILE;
     const file = rel(root, path);
     try {
       const info = await lstat(path);
@@ -245,7 +250,7 @@ export async function scanSecrets(root: string, nested: string[] = [], change?: 
     const file = rel(root, path);
     try {
       const buf = await read();
-      if (buf.length > MAX_FILE && !GENERATED.test(basename(path))) throw new Error("larger than 2 MB, skipped");
+
       if (buf[0] !== 0xff && buf[0] !== 0xfe && buf.subarray(0, 8000).includes(0)) return;
       if (!files.includes(path)) scanned++;
       for (const s of limited(buf.length, () => findSecrets(decode(buf), file))) if (!known.has(`${file}|${s.mark}`)) secrets.push({ ...s, hint: `${s.hint}, in the staged version` });

@@ -94,7 +94,7 @@ test("repositories inside the scanned folder are searched too, with their histor
   }
 });
 test("large media files are not a gap, large text files are", async () => {
-  const path = await project({ "big.txt": "a".repeat(3e6), "film.mp4": `\0${"a".repeat(3e6)}` });
+  const path = await project({ "big.txt": "a".repeat(21e6), "film.mp4": `\0${"a".repeat(3e6)}` });
   const out = await scanSecretsTool({ path });
   assert.match(out, /big\.txt: text file larger/);
   assert.ok(!out.includes("film.mp4"));
