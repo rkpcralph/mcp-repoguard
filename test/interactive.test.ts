@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { fakeTrivy } from "./fake.ts";
 import { planOf } from "../src/commands.ts";
 import { hook } from "../src/guard.ts";
 import { interactive, isOn } from "../src/interactive.ts";
@@ -13,6 +14,7 @@ const temp = (name: string) => mkdtemp(join(tmpdir(), `rg-${name}-`));
 process.env.REPOGUARD_CONFIG_DIR = await temp("config");
 process.env.CLAUDE_CONFIG_DIR = await temp("claude");
 process.env.REPOGUARD_CACHE_DIR = await temp("cache");
+const trivy = process.env.REPOGUARD_TRIVY = await fakeTrivy({ SchemaVersion: 2, Results: [] });
 const settings = join(process.env.CLAUDE_CONFIG_DIR, "settings.json");
 const realFetch = globalThis.fetch;
 after(() => { globalThis.fetch = realFetch; });
@@ -26,6 +28,7 @@ function world(o: { down?: boolean } = {}) {
     if (o.down) return new Response("", { status: 400 });
     const m = /^https:\/\/registry\.npmjs\.org\/([^/]+(?:\/[^/]+)?)$/.exec(url), name = m && decodeURIComponent(m[1]!);
     if (name) return ["express", "evil-thing", "brandnew-thing"].includes(name) ? Response.json({ "dist-tags": { latest: "99.1.0" }, versions: { "99.1.0": { version: "99.1.0" } }, time: { created: name === "brandnew-thing" ? new Date().toISOString() : "2015-01-01T00:00:00Z", "99.1.0": "2020-01-01T00:00:00Z" } }) : new Response("", { status: 404 });
+    if (url.startsWith("https://repo.packagist.org/p2/")) return Response.json({ packages: { "a/b": [{ version: "1.0.0", time: "2015-01-01T00:00:00Z" }] } });
     if (url.endsWith("/v1/querybatch")) return Response.json({ results: body.queries.map((q: any) => (q.package?.name === "evil-thing" ? { vulns: [{ id: "MAL-2024-1", modified: "2024-01-01T00:00:00Z" }] } : {})) });
     if (url.includes("/v1/vulns/")) return Response.json({ id: "MAL-2024-1", summary: "bad", affected: [{ package: { ecosystem: "npm", name: "evil-thing" }, versions: ["99.1.0"] }] });
     return Response.json({});
@@ -89,6 +92,12 @@ test("packages: quiet when off, one line when fine, a stop or a question when no
   assert.equal(await ask("ls -la && npm test", dir), undefined); assert.equal(asked.length, 0);
   const ok = await ask("npm i express", dir);
   assert.equal(ok.systemMessage, "🟢 repoguard OK: express 99.1.0"); assert.equal(ok.hookSpecificOutput, undefined);
+  // Without Trivy, one database is enough for npm, but not for PHP.
+  process.env.REPOGUARD_TRIVY = join(dir, "no-trivy");
+  assert.equal((await ask("npm i express", dir)).systemMessage, "🟢 repoguard OK: express 99.1.0");
+  assert.match((await ask("composer require a/b", dir)).systemMessage, /^🟡 repoguard could not check a\/b 1\.0\.0 completely/);
+  process.env.REPOGUARD_TRIVY = trivy;
+  assert.equal((await ask("composer require a/b", dir)).systemMessage, "🟢 repoguard OK: a/b 1.0.0");
   const gone = (await ask("npm i expres", dir));
   assert.equal(gone.hookSpecificOutput.permissionDecision, "deny"); assert.match(gone.systemMessage, /does not exist.*Did you mean express/);
   assert.match((await ask("npm i express@9.9.9", dir)).systemMessage, /no version 9\.9\.9/);

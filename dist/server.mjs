@@ -52520,8 +52520,8 @@ async function judge(p) {
   const info = await registryInfo(p.ecosystem, p.name, p.version), like = lookalike(p.ecosystem, p.name);
   if (!info) return { level: "stop", text: `${label} does not exist on ${p.ecosystem}, so the name is misspelled or invented${like ? `. Did you mean ${like}?` : ""}` };
   if (p.version && !info.version && (p.ecosystem === "npm" || p.ecosystem === "PyPI")) return { level: "stop", text: `${plain(p.name, 100)} has no version ${plain(p.version, 40)}; the latest is ${plain(info.latest, 40)}` };
-  const version2 = info.version ?? p.version ?? info.latest, warnings = [];
-  const [results, doubts, used] = await Promise.all([checkPackages([{ ecosystem: p.ecosystem, name: p.ecosystem === "PyPI" ? pyName(p.name) : p.name, version: version2 }], warnings), doubtfulNames([p]), alreadyUsed(p)]);
+  const version2 = info.version ?? p.version ?? info.latest, warnings = [], gaps = [];
+  const [results, doubts, used] = await Promise.all([checkPackages([{ ecosystem: p.ecosystem, name: p.ecosystem === "PyPI" ? pyName(p.name) : p.name, version: version2 }], warnings, gaps), doubtfulNames([p]), alreadyUsed(p)]);
   const r = [...results.values()][0], bad = r?.findings.find((f) => f.malicious), full = `${plain(p.name, 100)} ${plain(version2, 40)}`;
   if (bad) return { level: "stop", text: `${full} is known malware (${bad.id})` };
   const asks = [], age = info.firstPublished ? Math.floor((Date.now() - Date.parse(info.firstPublished)) / 864e5) : Infinity;
@@ -52530,8 +52530,8 @@ async function judge(p) {
   const serious = r?.findings.filter((f) => f.priority === "now" || f.priority === "soon") ?? [];
   if (serious.length) asks.push(`it has ${serious.length} serious known vulnerabilit${serious.length === 1 ? "y" : "ies"} (${serious.slice(0, 3).map((f) => f.cves[0] ?? f.id).join(", ")})${serious[0].fixed ? `; fixed in ${plain(serious[0].fixed, 40)}` : ""}`);
   if (asks.length && !used) return { level: "ask", text: `${full}: ${asks.join("; ")}` };
-  if (warnings.length && !r) return { level: "unknown", text: `${full}: ${plain(warnings[0], 200)}` };
-  const notes = [...asks, ...r && !serious.length ? [`${r.findings.length} known issue(s), none urgent`] : [], ...info.notes.filter((n) => !/^runs a script/.test(n)).map((n) => plain(n, 200))];
+  if (gaps.length && !r) return { level: "unknown", text: `${full} completely: ${plain(gaps[0].reason, 300)}` };
+  const notes = [...asks, ...warnings.filter((w) => !/^The second/.test(w)).slice(0, 1).map((w) => plain(w, 200)), ...r && !serious.length ? [`${r.findings.length} known issue(s), none urgent`] : [], ...info.notes.filter((n) => !/^runs a script/.test(n)).map((n) => plain(n, 200))];
   return { level: notes.length ? "note" : "ok", text: notes.length ? `${full}: ${notes.join("; ")}` : full };
 }
 async function secretsIn(c) {
