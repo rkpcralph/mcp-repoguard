@@ -1,6 +1,6 @@
 # repoguard
 
-A local MCP server that checks the project you are working in. It needs no API keys or account. It never changes your code: only `save_report` and `accept_risk` write a file.
+A local MCP server that checks the project you are working in. It needs no API keys or account. It checks when you ask, and in Claude Code also [by itself](#automatic-checks) if you switch that on. It never changes your code: only `save_report` and `accept_risk` write a file in the project, and `interactive` changes one entry in your Claude settings.
 
 | Tool | What it does |
 | --- | --- |
@@ -12,10 +12,12 @@ A local MCP server that checks the project you are working in. It needs no API k
 | `scan_runtimes` | Finds base images, runtimes and databases that no longer get security updates |
 | `scan_config` | Finds mistakes in Terraform, Docker and Kubernetes files, using Trivy, and sensitive files such as `.env` or `.git` that `COPY .` takes into an image |
 | `scan_code` | Finds mistakes in your own source code, such as SQL injection, cross-site scripting and unsafe uploads, using Semgrep |
+| `review_access` | Lists every page and address of a web project, with the login and role checks it can see, so your AI assistant knows which code to read for mistakes in the design |
 | `scan_ai_settings` | Checks what AI tools read from the project: MCP servers, hooks, permissions and hidden orders in files such as `CLAUDE.md` |
 | `list_outdated` | Lists packages with a newer version, and which step should not break anything |
 | `scan_licenses` | Lists packages whose license can oblige you to something, limits commercial use, or is missing |
 | `scan_image` | Finds vulnerable system and app packages in a Docker image on this machine, using Trivy |
+| `interactive` | Switches automatic checks in Claude Code on or off, for everything or for one project |
 | `accept_risk` | Records that you accept a finding until a date |
 | `save_report` | Runs every check and writes `repoguard-report.md` in the project |
 
@@ -67,7 +69,11 @@ Open a new terminal and restart your editor afterwards, so they can find the pro
 - Escaping helpers of your own, such as `h()` around `htmlspecialchars()`, are recognized automatically.
 - When you have checked a place and it is fine, use `accept_risk` with the id from the table. The id belongs to that one piece of code: it survives moved lines, and counts again when the code changes.
 - Test files, minified files and third-party folders (`vendor`, `node_modules`) are left out, and the result says how many.
-- Clean means that no known pattern matched. It cannot see mistakes in logic, such as a missing permission check.
+- Clean means that no known pattern matched. It cannot see mistakes in logic, such as a missing permission check: ask for `review_access` for those.
+
+### Mistakes in the design
+
+Ask "review who can do what in this project". `review_access` lists the ways in, with the most doubtful ones on top, and Claude then reads that code and tells you what is really wrong. It answers questions such as: can a customer open somebody else's invoice, is the admin check also done on the server, can a stranger make your site send mail, and does an AI assistant get data it should not share. It runs in seconds and needs no other program.
 
 ## Before you trust a downloaded project
 
@@ -145,6 +151,24 @@ To update the packages repoguard is built from:
 
 This updates repoguard's own packages, skipping versions less than a week old, and installs the result only if every test passes. Open a new chat afterwards: a chat keeps the version it started with, and results say so when a newer one is installed. The version in use is shown in the `full_check` overview.
 
+## Automatic checks
+
+By default repoguard only checks when you ask. In Claude Code it can also check by itself. Ask Claude to "switch repoguard interactive on", or run:
+
+    node ~/.local/share/repoguard/server.mjs interactive on         # macOS and Linux
+    node $HOME\.local\share\repoguard\server.mjs interactive on     # Windows PowerShell
+
+| When Claude wants to | repoguard looks at | What you see |
+| --- | --- | --- |
+| Install or run a package | Does it exist, is it malware, does it have serious vulnerabilities, is it brand new, does its name look like a well-known one | One line when it is fine. A question when something is wrong. A package that does not exist or is known malware is stopped |
+| Make a commit | Passwords and keys that this commit adds | One line when it is fine. A question when it finds one |
+
+A package usually takes one to five seconds, a commit less. After any other command it says nothing. When Claude Code is in auto mode or set to never ask, repoguard stops the command instead of asking. When something could not be checked, for example without internet, it says so and lets the command go on.
+
+`interactive off` switches it off again, `interactive status` shows how it is set, and a folder at the end limits it to one project: `interactive off ~/code/my-project`. Switching it on adds one entry to the Claude settings in `~/.claude/settings.json`, and keeps a copy of the old file next to it. Switch it off before you remove repoguard.
+
+It is a safety net, not a wall: it only sees commands that Claude runs itself, and it does not look inside scripts. It knows npm, pnpm, yarn, bun, npx, pip, uv, pipx, poetry, pdm, pipenv, Composer, Cargo, RubyGems and `dotnet add package`. Packages without a version are checked at the newest version, and packages that these pull in are not checked: use `scan_dependencies` for those.
+
 ## Git hooks and build servers
 
 The same file also works as a command:
@@ -187,7 +211,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.10.0
+          - uses: rkpcralph/mcp-repoguard@v0.11.0
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 
@@ -235,7 +259,7 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 
 ## What leaves your machine
 
-Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex or pub.dev, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
+Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` and the automatic check of packages also ask the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex or pub.dev, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
 
 Packages that a lockfile shows as coming from a private registry are withheld. Some formats do not record the registry (Yarn 2+, `go.mod`, and `requirements.txt` and `.venv` when the index is configured elsewhere), so list private names yourself. Packages installed straight from a git address are withheld too, and `GOPRIVATE` is respected:
 
@@ -244,6 +268,7 @@ Packages that a lockfile shows as coming from a private registry are withheld. S
 | `REPOGUARD_PRIVATE_PACKAGES` | `@acme/*,internal-lib` (never sent; `-`, `_`, `.` and capitals make no difference) |
 | `REPOGUARD_TRUSTED_REGISTRIES` | `npm.acme.com` (a mirror of public packages, may be sent) |
 | `REPOGUARD_CACHE_DIR` | Default `.cache/repoguard` in your home folder |
+| `REPOGUARD_CONFIG_DIR` | Where the choice for automatic checks is kept. Default `.config/repoguard` in your home folder |
 
 ## Scanning code you do not trust
 
@@ -257,7 +282,8 @@ A project from someone else can be scanned safely. Links to places outside the p
 - It shows where a package is imported, not whether your code calls the vulnerable part.
 - `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. The history search stops after 90 seconds and says so.
 - `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. Other routes between files are missed.
-- `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share.
+- `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share. Ask for `review_access` for that. It only says where to look: your AI assistant reads the code and judges, and can be wrong.
+- `review_access` knows PHP pages, Laravel, Symfony, Express, Fastify, Next.js, NestJS, Flask, FastAPI and Django. It can miss addresses that are made in another way, and checks done by the web server or a framework setting.
 - `scan_code` can give false alarms. Checks written as a pattern (`preg_match`, regular expressions) are not recognized as making a value safe everywhere, so a possible mistake can be a false alarm.
 - The last scan is remembered in the cache folder; clearing it resets "since the last scan".
 

@@ -74,7 +74,7 @@ export function harmless(rule: string, lines: string, text: string): boolean {
   // The own rules follow the text itself, so these need not guess when it is made safe on the same line.
   if (/raw-html-format$/.test(rule) && /\bescape\(/.test(lines)) return true;
   if (/path-join-resolve-traversal$/.test(rule) && /\bbasename\(/.test(lines)) return true;
-  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b/i.test(lines);
+  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b|\{\s*S_FORM_TOKEN|csrf_field\(|@csrf\b|wp_nonce_field|<form\b[^>]*\bmethod\s*=\s*["']?get\b/i.test(lines);
   // An HTML <select> looks like SQL to this rule. Only text with a tag and without any real SQL statement is let go.
   if (/tainted-sql-string$/.test(rule)) return /<\/?[a-z][a-z0-9]*[\s>]/i.test(lines) && !/\b(select\b(?!\s*>)[^<>]*\bfrom|insert\s+(ignore\s+)?into|replace\s+into|update\b[^<>]*\bset|delete\s+from|(create|alter|drop|truncate)\s+(table|database|view|index|user)|union\s+(all\s+)?select|where\b[^<>]*(=|\blike\b|\bin\b))/i.test(lines);
   // Only reading XML is risky; writing it is not.
@@ -258,6 +258,8 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
         message: String(r.extra?.message ?? "").replace(/\s+/g, " ").trim(), ...rate(m, String(r.extra?.severity)),
       };
       if (/mutable-action-tag$/.test(issue.rule)) Object.assign(issue, { kind: "Unpinned Workflow Action", ...(/uses:\s*["']?(actions|github)\//.test(lines.join("\n")) ? { priority: "routine", sure: "hint" } : { priority: "planned" }) });
+      // On a normal website nearly every plain link is just an old address, and thousands of those would hide the real mistakes.
+      if (/plaintext-http-link$/.test(issue.rule) || (/md5-loose-equality$/.test(issue.rule) && !/md5|sha1|hash|token|passw/i.test(lines.join("\n"))) || (/raw-html-format$/.test(issue.rule) && /\bescape\w*\(/i.test(lines.join("\n")))) Object.assign(issue, { priority: "routine", sure: "hint" });
       const key = `${issue.file}:${issue.line}:${issue.kind.replace(/^Code Injection$/, "Command Injection")}`;
       const have = best.get(key);
       if (!have || SURE.indexOf(issue.sure) < SURE.indexOf(have.sure) || (issue.sure === have.sure && issue.priority === "soon")) best.set(key, issue);

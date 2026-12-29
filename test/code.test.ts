@@ -110,6 +110,12 @@ test("accepting one place in the code hides neither its twin nor later mistakes 
   assert.match(await scanCode({ path }), /^SUSPICIOUS CODE: 1[^]*code-sql covers a kind of mistake/);
 });
 
+test("scan_code: thousands of plain links do not hide a mistake", async () => {
+  const path = await project({ "a.html": "<p>\n<a href=\"http://a.example\">a</a>\n<a href=\"http://b.example\">b</a>\n" });
+  await fakeSemgrep({ results: [hit("a.html", 2, "HIGH", {}, "x.plaintext-http-link"), hit("a.html", 3)] });
+  assert.match(await scanCode({ path }), /^SUSPICIOUS CODE: 1 likely[^]*Weak hints: 1/);
+});
+
 test("scan_code: weak hints are counted, and listed on request", async () => {
   const path = await project({ "b.py": "x = 1\n" });
   const weak = { ...hit("b.py", 1, "LOW", { subcategory: ["audit"] }), check_id: "z.weak" }; weak.extra.severity = "WARNING";

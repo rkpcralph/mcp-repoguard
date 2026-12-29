@@ -5,6 +5,7 @@ import { scanAi } from "./ai.ts";
 import { badge } from "./badge.ts";
 import { COMPARED, type Compat, type Step, checkPlan, worse } from "./compat.ts";
 import { SURE, scanSource } from "./code.ts";
+import { findEntrances, weight } from "./entrances.ts";
 import { scanConfigFiles } from "./config.ts";
 import { copiedIntoImage } from "./dockerfile.ts";
 import { fixCommand } from "./fix.ts";
@@ -19,7 +20,7 @@ import { doubtfulNames, lookalike } from "./names.ts";
 import { pepSatisfies } from "./ranges.ts";
 import { type RuntimeResult, checkRuntimes, collectRuntimes } from "./runtimes.ts";
 import { report } from "./progress.ts";
-import { type Change, type Secret, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
+import { type Change, type Secret, TEST_FILE, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
 import { compareVersions } from "./versions.ts";
 import { type Usage, findUsage } from "./usage.ts";
 import { hasControl, plain, rel } from "./safe.ts";
@@ -31,7 +32,7 @@ export const rootOf = async (path?: string) => {
   if (hasControl(root)) throw new Error("the folder has control characters in its name");
   return root;
 };
-const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|fixtures)\/|(^|\/)(test_[^/]*|[^/]*[._]test|[^/]*\.spec|conftest)\.\w+$/i;
+
 const inTest = (file: string) => (TEST_FILE.test(file) ? ", in a test file: may be a dummy value" : "");
 
 const oneLine = (s: string) => plain(s, 2000);
@@ -517,6 +518,37 @@ export async function ai(a: { path?: string; limit?: number }, remember = true):
   };
 }
 export const scanAiSettings = async (a: { path?: string; limit?: number }) => (await ai(a)).text;
+
+const QUESTIONS = [
+  "Who should be able to open this, and does the code stop everyone else before it does anything? Look at what happens after the check: a redirect without exit goes on.",
+  "Is a number, name or key from the visitor used to fetch or change a record? Then the code must also check that the record belongs to this visitor.",
+  "Is something only for administrators? Then the role must be checked on the server, for the page and for the action behind it.",
+  "Does it trust a price, role, status or user name that the browser sends, or a check that only runs in the browser?",
+  "Does it change something? Then another website must not be able to trigger it (CSRF).",
+  "Can a visitor who is not logged in make it send mail, files or messages to an address they choose, or with content they choose?",
+  "Does an AI model get data that this visitor may not see? An instruction to keep it secret does not work: do not give it the data.",
+];
+export async function reviewAccess(a: { path?: string; limit?: number; all?: boolean }): Promise<string> {
+  const root = await rootOf(a.path), r = await findEntrances(root, (f) => !!inTest(f) || /(^|\/)(e2e|cypress|playwright|__mocks__|mocks?)\//i.test(f)), n = r.entrances.length;
+  const none = r.entrances.filter((e) => !e.login.length && !e.maybe.length), unsure = r.entrances.filter((e) => !e.login.length && e.maybe.length), open = none.filter((e) => e.open).length;
+  const gaps = r.gaps.length ? ["", "Not checked:", ...gapLines(r.gaps)] : [];
+  if (!n && !r.ai.length) return [`NOTHING TO CHECK: no web pages or addresses recognized in ${r.files} PHP, JavaScript, TypeScript and Python files`, `Scanned: ${root}`, ...gaps].join("\n");
+  const out = [`REVIEW: ${n} way(s) into the project; no login check seen for ${none.length}${open ? ` (${open} of them are usually open to everyone, such as a login page)` : ""}, unclear for ${unsure.length}`, `Scanned: ${root}`];
+  if (r.included) out.push(`Not listed: ${r.included} PHP file(s) that other files include`);
+  const limit = a.limit ?? 40, rows = a.all ? r.entrances : [...none, ...unsure, ...r.entrances.filter((e) => e.login.length && (e.ids.length || e.changes))];
+  rows.sort((x, y) => weight(y) - weight(x));
+  if (rows.length) out.push("", "Read these first, from the top:", "", ...table(["", "Way in", "Place", "Login check", "Role check", "Changes something", "Chosen by the visitor"], rows.slice(0, limit).map((e) => [
+    e.login.length ? "⚪" : e.open ? "🔵" : e.maybe.length ? "🟡" : e.changes || e.ids.length ? "🟠" : "🟡",
+    cell(e.what, 90), cell(`${e.file}:${e.line}`), e.login.length ? `seen: ${cell([...e.login, ...e.maybe].slice(0, 4).join(", "), 120)}` : e.maybe.length ? `unclear: ${cell(e.maybe.join(", "), 120)}` : e.open ? "none seen, usually open" : "**none seen**",
+    e.role ? "seen" : "–", e.changes ? (e.csrf ? "yes, with CSRF check" : "yes") : "–", cell(e.ids.join(", "), 60) || "–",
+  ])));
+  if (rows.length > limit) out.push("", `${rows.length - limit} more; raise "limit" to see them.`);
+  if (!a.all && rows.length < n) out.push("", `${n - rows.length} more have a login check and only show something; ask for them with "all".`);
+  if (r.ai.length) out.push("", "Places that ask an AI model:", ...r.ai.slice(0, 20).map((x) => `  - ${cell(`${x.file}:${x.line}`)}`));
+  if (r.notes.length) out.push("", "Keep in mind:", ...r.notes.map((x) => `  - ${cell(x, 300)}`));
+  out.push("", "This list is not a verdict. A check that was seen can still be wrong, and a page without one can be meant for everyone. Read the code of each place, starting at the top, and answer:", ...QUESTIONS.map((q, i) => `${i + 1}. ${q}`), "", "Then tell the user in plain words which places are really wrong, which are fine and why, and which were not read.", ...gaps);
+  return out.join("\n");
+}
 
 export async function image(a: { image?: string; path?: string; limit?: number }, remember = true): Promise<Outcome> {
   if (!a.image) {

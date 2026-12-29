@@ -2,6 +2,7 @@ import { NO_PASSERS, type Passers, meta, phpRules } from "./php.ts";
 
 /** Semgrep's rules that the own rules replace, because those do not know a project's own functions. */
 export const REPLACED = ["php.lang.security.injection.echoed-request.echoed-request", "php.lang.security.injection.printed-request.printed-request", "php.lang.security.injection.tainted-filename.tainted-filename", "php.lang.security.injection.tainted-sql-string.tainted-sql-string", "php.lang.security.injection.tainted-exec.tainted-exec", "php.lang.security.tainted-exec.tainted-exec",
+  "javascript.express.security.audit.express-open-redirect.express-open-redirect", "python.django.security.injection.open-redirect.open-redirect", "python.flask.security.open-redirect.open-redirect",
   "python.django.security.injection.tainted-sql-string.tainted-sql-string", "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
   "javascript.express.security.audit.xss.direct-response-write.direct-response-write", "python.flask.security.audit.directly-returned-format-string.directly-returned-format-string"];
 /** Checks that Semgrep's free rules miss. JSON is valid YAML, which Semgrep accepts. */

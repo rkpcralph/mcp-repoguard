@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { badge } from "./badge.ts";
 import { PRIORITIES, type Priority } from "./intel.ts";
+import { interactive } from "./interactive.ts";
 import { withSharedListings } from "./lockfiles.ts";
 import { listener } from "./progress.ts";
 import { plain } from "./safe.ts";
@@ -12,6 +13,8 @@ import { VERSION } from "./version.ts";
 const HELP = `repoguard ${VERSION}
 
   repoguard check [folder]     run the checks and exit with a code a script can use
+  repoguard interactive on     let Claude Code check packages and commits by itself; also off and status
+  repoguard interactive off .  the same, only for this folder
   repoguard                    without arguments: start the MCP server
 
   --changed                    only secrets and own code, in files changed since the last commit
@@ -40,6 +43,11 @@ export async function cli(args: string[]): Promise<{ out: string; code: number; 
       "fail-on": { type: "string", default: "soon" }, strict: { type: "boolean" }, format: { type: "string", default: "text" }, "sarif-file": { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     } });
     if (v.version) return { out: VERSION, code: 0 };
+    if (positionals[0] === "interactive" && !v.help) {
+      const setting = positionals[1] ?? "status";
+      if (!["on", "off", "status"].includes(setting) || positionals.length > 3) throw new Error("use: repoguard interactive on|off|status [folder]");
+      return { out: badge(await interactive({ setting: setting as "on", ...(positionals[2] ? { project: positionals[2] } : {}) })), code: 0 };
+    }
     if (v.help) return { out: HELP, code: 0 };
     if (positionals[0] !== "check" || positionals.length > 2) throw new Error("use: repoguard check [folder], or --help");
     const only = v.only?.split(",").map((s) => s.trim()).filter(Boolean) as Part[] | undefined, level = v["fail-on"]!;
