@@ -124,7 +124,7 @@ Before 0.6.0 a code finding was accepted for a whole file. Those entries no long
 
 ## Staying up to date
 
-Vulnerability data is fetched live and reused for at most 6 hours (known exploited list), 12 hours (EPSS) or a day (end-of-life dates). Trivy updates its own database, and Semgrep fetches current rules on every scan.
+Vulnerability data is fetched live and reused for at most 6 hours (known exploited list), 12 hours (EPSS) or a day (end-of-life dates). Trivy updates its own database. Semgrep fetches current rules on every scan, and its results for files that did not change are reused for at most a day. Those are kept on your machine in `~/.cache/repoguard`, without any code in them.
 
 Once a day, during a scan in a chat, repoguard looks for newer versions of itself, Trivy and Semgrep.
 
@@ -160,6 +160,7 @@ The same file also works as a command:
 | `--fail-on planned` | Lowest urgency that fails: `now`, `soon` (default), `planned`, `review`, `routine` or `never` |
 | `--strict` | Also fail when something could not be checked |
 | `--format sarif` | For GitHub code scanning and similar tools; `json` also exists |
+| `--sarif-file out.sarif` | Show the normal result, and also write that file |
 
 It exits with 0 when nothing reaches that level, 1 for findings, and 2 when a check could not run. To stop a commit that holds a secret, create the file `.git/hooks/pre-commit` with the text below. It is the same on Windows, because git brings its own shell. On macOS and Linux also run `chmod +x .git/hooks/pre-commit`.
 
@@ -167,6 +168,43 @@ It exits with 0 when nothing reaches that level, 1 for findings, and 2 when a ch
     exec node ~/.local/share/repoguard/server.mjs check --changed --only secrets
 
 This also looks at the staged version of a file when that differs from the one on disk. The code check only sees the file on disk, and says so.
+
+### Check every change on GitHub
+
+Put this in your project as `.github/workflows/repoguard.yml`. From then on GitHub checks every pull request, and everything that reaches `main`. The result is on the summary page of the run, and the run fails when something has to be fixed soon.
+
+    name: repoguard
+    on:
+      pull_request:
+      push:
+        branches: [main]
+    permissions:
+      contents: read
+    jobs:
+      check:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v7
+            with:
+              persist-credentials: false
+          - uses: rkpcralph/mcp-repoguard@v0.10.0
+
+It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
+
+| Setting | What it does |
+| --- | --- |
+| `path: website` | Check only this folder |
+| `changes-only: true` | In a pull request, only secrets and own code, in the files it changes. Also put `fetch-depth: 0` under `with:` of the checkout step |
+| `only: dependencies,secrets` | Only these checks |
+| `history: true` | Also look for secrets in older versions of files. This needs `fetch-depth: 0` too |
+| `fail-on: planned` | Lowest urgency that fails, as in the table above |
+| `strict: true` | Also fail when something could not be checked |
+| `sarif-file: repoguard.sarif` | Also write a file for GitHub code scanning, which `github/codeql-action/upload-sarif` can send |
+| `install-tools: false` | Do not install Semgrep and Trivy |
+
+The part after `@` is the version. It stays the same until you change it.
+
+A pull request can also change `.repoguard.json`, the list of accepted risks. Look at that file when you review one.
 
 ## Status colors
 
@@ -218,6 +256,9 @@ A project from someone else can be scanned safely. Links to places outside the p
 - Git repositories inside the scanned folder are included in the secret scan, with their history.
 - It shows where a package is imported, not whether your code calls the vulnerable part.
 - `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. The history search stops after 90 seconds and says so.
+- `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. Other routes between files are missed.
+- `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share.
+- `scan_code` can give false alarms. Checks written as a pattern (`preg_match`, regular expressions) are not recognized as making a value safe everywhere, so a possible mistake can be a false alarm.
 - The last scan is remembered in the cache folder; clearing it resets "since the last scan".
 
 ## Development
@@ -225,6 +266,8 @@ A project from someone else can be scanned safely. Links to places outside the p
     npm install
     npm run typecheck && npm test && npm run build
     node test/live.mjs    # uses the real services
+
+Once a month, GitHub refreshes the list of popular package names, takes small package updates that are at least a week old, rebuilds and tests, and opens a pull request with the result (`.github/workflows/upkeep.yml`). It never merges or releases by itself.
 
 To release: raise the version in `package.json` and `src/version.ts`, build, merge to `main`, wait for the tests on GitHub, then run `npm run release`. This needs the signing key.
 

@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { badge } from "./badge.ts";
 import { PRIORITIES, type Priority } from "./intel.ts";
@@ -21,6 +22,7 @@ const HELP = `repoguard ${VERSION}
   --fail-on <level>            lowest urgency that fails: ${PRIORITIES.join(", ")} (default soon), or never
   --strict                     also fail when something could not be checked
   --format <text|json|sarif>   default text
+  --sarif-file <file>          also write the findings to this file as sarif
 
 Exit codes: 0 nothing at that level, 1 findings, 2 a check could not run or the command is wrong.`;
 
@@ -35,7 +37,7 @@ export async function cli(args: string[]): Promise<{ out: string; code: number; 
   try {
     const { values: v, positionals } = parseArgs({ args, allowPositionals: true, options: {
       changed: { type: "boolean" }, base: { type: "string" }, only: { type: "string" }, image: { type: "string" }, "no-history": { type: "boolean" },
-      "fail-on": { type: "string", default: "soon" }, strict: { type: "boolean" }, format: { type: "string", default: "text" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+      "fail-on": { type: "string", default: "soon" }, strict: { type: "boolean" }, format: { type: "string", default: "text" }, "sarif-file": { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     } });
     if (v.version) return { out: VERSION, code: 0 };
     if (v.help) return { out: HELP, code: 0 };
@@ -53,6 +55,7 @@ export async function cli(args: string[]): Promise<{ out: string; code: number; 
       ...(positionals[1] ? { path: positionals[1] } : {}), ...(v.image ? { image: v.image } : {}), ...(v["no-history"] ? { history: false } : {}), ...(changed ? { changed } : {}), ...(v.base !== undefined ? { base: v.base } : {}),
       ...(only ? { only: v.image && !only.includes("image") ? [...only, "image"] : only } : {}),
     }, false, false)));
+    if (v["sarif-file"]) await writeFile(v["sarif-file"], sarif(e));
     const found = level !== "never" && e.todos.some((t) => PRIORITIES.indexOf(t.priority) <= PRIORITIES.indexOf(level as Priority));
     const blind = e.results.some((r) => r.failed || /^NOT CHECKED/.test(r.o.text)) || (v.strict && e.open.length > 0);
     return { out: v.format === "sarif" ? sarif(e) : v.format === "json" ? JSON.stringify(list(e), null, 2) : badge(e.overview), code: found ? 1 : blind ? 2 : 0 };

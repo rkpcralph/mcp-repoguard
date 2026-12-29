@@ -1,0 +1,55 @@
+name: repoguard
+description: Checks a project for vulnerable packages, leaked secrets, outdated software and unsafe code or settings.
+branding:
+  icon: shield
+  color: green
+inputs:
+  path:
+    description: The folder to check.
+    default: "."
+  changes-only:
+    description: With "true", a pull request is only checked for secrets and unsafe code in the files it changes. Needs "fetch-depth 0" at the checkout step.
+    default: "false"
+  only:
+    description: Only these checks, separated by commas, for example "dependencies,secrets".
+    default: ""
+  history:
+    description: With "true", also look for secrets in older versions of the files.
+    default: "false"
+  fail-on:
+    description: The lowest urgency that fails the job (now, soon, planned, review or routine), or never.
+    default: soon
+  strict:
+    description: With "true", also fail when something could not be checked.
+    default: "false"
+  sarif-file:
+    description: Also write the findings to this file, for GitHub code scanning.
+    default: ""
+  install-tools:
+    description: With "true", Semgrep and Trivy are installed when they are missing. Without them, code and settings are not checked.
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - id: node
+      shell: bash
+      run: |
+        node -e 'const [a, b] = process.versions.node.split("."); process.exit(a > 22 || (a == 22 && b >= 18) ? 0 : 1)' && echo "ok=true" >> "$GITHUB_OUTPUT" || echo "ok=false" >> "$GITHUB_OUTPUT"
+    - if: steps.node.outputs.ok != 'true'
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: "24"
+    - if: inputs.install-tools == 'true'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/scripts/action-tools.sh"
+    # Settings go through the environment, so text in them cannot become part of a command.
+    - shell: bash
+      run: node "$GITHUB_ACTION_PATH/scripts/action.mjs"
+      env:
+        RG_PATH: ${{ inputs.path }}
+        RG_CHANGES_ONLY: ${{ inputs.changes-only }}
+        RG_ONLY: ${{ inputs.only }}
+        RG_HISTORY: ${{ inputs.history }}
+        RG_FAIL_ON: ${{ inputs.fail-on }}
+        RG_STRICT: ${{ inputs.strict }}
+        RG_SARIF_FILE: ${{ inputs.sarif-file }}

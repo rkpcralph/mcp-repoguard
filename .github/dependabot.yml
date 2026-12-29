@@ -1,5 +1,6 @@
-# GitHub opens a pull request when a package repoguard uses has a newer version.
-# The built server is committed, so an update that changes it fails the last test until someone runs "npm install" and "npm run build" on that branch.
+# Small updates of the packages repoguard uses come once a month from .github/workflows/upkeep.yml, which also rebuilds the server.
+# GitHub itself proposes the rest: big updates, security fixes, and new versions of the workflow actions.
+# The built server is committed, so an npm update that changes it fails the last test until someone runs "npm install" and "npm run build" on that branch.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -9,10 +10,9 @@ updates:
     # Most hijacked releases are found within days.
     cooldown:
       default-days: 7
-    groups:
-      packages:
-        patterns: ["*"]
-        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-minor", "version-update:semver-patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

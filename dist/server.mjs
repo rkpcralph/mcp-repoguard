@@ -68,9 +68,9 @@ var require_code = __commonJS({
     };
     exports.Name = Name;
     var _Code = class extends _CodeOrName {
-      constructor(code2) {
+      constructor(code3) {
         super();
-        this._items = typeof code2 === "string" ? [code2] : code2;
+        this._items = typeof code3 === "string" ? [code3] : code3;
       }
       toString() {
         return this.str;
@@ -97,13 +97,13 @@ var require_code = __commonJS({
     exports._Code = _Code;
     exports.nil = new _Code("");
     function _(strs, ...args) {
-      const code2 = [strs[0]];
+      const code3 = [strs[0]];
       let i = 0;
       while (i < args.length) {
-        addCodeArg(code2, args[i]);
-        code2.push(strs[++i]);
+        addCodeArg(code3, args[i]);
+        code3.push(strs[++i]);
       }
-      return new _Code(code2);
+      return new _Code(code3);
     }
     exports._ = _;
     var plus = new _Code("+");
@@ -119,13 +119,13 @@ var require_code = __commonJS({
       return new _Code(expr);
     }
     exports.str = str;
-    function addCodeArg(code2, arg) {
+    function addCodeArg(code3, arg) {
       if (arg instanceof _Code)
-        code2.push(...arg._items);
+        code3.push(...arg._items);
       else if (arg instanceof Name)
-        code2.push(arg);
+        code3.push(arg);
       else
-        code2.push(interpolate(arg));
+        code3.push(interpolate(arg));
     }
     exports.addCodeArg = addCodeArg;
     function optimize(expr) {
@@ -309,7 +309,7 @@ var require_scope = __commonJS({
         }, usedValues, getCode);
       }
       _reduceValues(values2, valueCode, usedValues = {}, getCode) {
-        let code2 = code_1.nil;
+        let code3 = code_1.nil;
         for (const prefix in values2) {
           const vs = values2[prefix];
           if (!vs)
@@ -322,16 +322,16 @@ var require_scope = __commonJS({
             let c = valueCode(name);
             if (c) {
               const def = this.opts.es5 ? exports.varKinds.var : exports.varKinds.const;
-              code2 = (0, code_1._)`${code2}${def} ${name} = ${c};${this.opts._n}`;
+              code3 = (0, code_1._)`${code3}${def} ${name} = ${c};${this.opts._n}`;
             } else if (c = getCode === null || getCode === void 0 ? void 0 : getCode(name)) {
-              code2 = (0, code_1._)`${code2}${c}${this.opts._n}`;
+              code3 = (0, code_1._)`${code3}${c}${this.opts._n}`;
             } else {
               throw new ValueError(name);
             }
             nameSet.set(name, UsedValueState.Completed);
           });
         }
-        return code2;
+        return code3;
       }
     };
     exports.ValueScope = ValueScope;
@@ -491,9 +491,9 @@ var require_codegen = __commonJS({
       }
     };
     var AnyCode = class extends Node {
-      constructor(code2) {
+      constructor(code3) {
         super();
-        this.code = code2;
+        this.code = code3;
       }
       render({ _n }) {
         return `${this.code};` + _n;
@@ -515,7 +515,7 @@ var require_codegen = __commonJS({
         this.nodes = nodes;
       }
       render(opts) {
-        return this.nodes.reduce((code2, n) => code2 + n.render(opts), "");
+        return this.nodes.reduce((code3, n) => code3 + n.render(opts), "");
       }
       optimizeNodes() {
         const { nodes } = this;
@@ -563,10 +563,10 @@ var require_codegen = __commonJS({
         this.condition = condition;
       }
       render(opts) {
-        let code2 = `if(${this.condition})` + super.render(opts);
+        let code3 = `if(${this.condition})` + super.render(opts);
         if (this.else)
-          code2 += "else " + this.else.render(opts);
-        return code2;
+          code3 += "else " + this.else.render(opts);
+        return code3;
       }
       optimizeNodes() {
         super.optimizeNodes();
@@ -687,12 +687,12 @@ var require_codegen = __commonJS({
     Return.kind = "return";
     var Try = class extends BlockNode {
       render(opts) {
-        let code2 = "try" + super.render(opts);
+        let code3 = "try" + super.render(opts);
         if (this.catch)
-          code2 += this.catch.render(opts);
+          code3 += this.catch.render(opts);
         if (this.finally)
-          code2 += this.finally.render(opts);
-        return code2;
+          code3 += this.finally.render(opts);
+        return code3;
       }
       optimizeNodes() {
         var _a3, _b;
@@ -809,18 +809,18 @@ var require_codegen = __commonJS({
       }
       // returns code for object literal for the passed argument list of key-value pairs
       object(...keyValues) {
-        const code2 = ["{"];
+        const code3 = ["{"];
         for (const [key, value] of keyValues) {
-          if (code2.length > 1)
-            code2.push(",");
-          code2.push(key);
+          if (code3.length > 1)
+            code3.push(",");
+          code3.push(key);
           if (key !== value || this.opts.es5) {
-            code2.push(":");
-            (0, code_1.addCodeArg)(code2, value);
+            code3.push(":");
+            (0, code_1.addCodeArg)(code3, value);
           }
         }
-        code2.push("}");
-        return new code_1._Code(code2);
+        code3.push("}");
+        return new code_1._Code(code3);
       }
       // `if` clause (or statement if `thenBody` and, optionally, `elseBody` are passed)
       if(condition, thenBody, elseBody) {
@@ -3139,22 +3139,22 @@ var require_utils = __commonJS({
     }
     function stringArrayToHexStripped(input2) {
       let acc = "";
-      let code2 = 0;
+      let code3 = 0;
       let i = 0;
       for (i = 0; i < input2.length; i++) {
-        code2 = input2[i].charCodeAt(0);
-        if (code2 === 48) {
+        code3 = input2[i].charCodeAt(0);
+        if (code3 === 48) {
           continue;
         }
-        if (!(code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 70 || code2 >= 97 && code2 <= 102)) {
+        if (!(code3 >= 48 && code3 <= 57 || code3 >= 65 && code3 <= 70 || code3 >= 97 && code3 <= 102)) {
           return "";
         }
         acc += input2[i];
         break;
       }
       for (i += 1; i < input2.length; i++) {
-        code2 = input2[i].charCodeAt(0);
-        if (!(code2 >= 48 && code2 <= 57 || code2 >= 65 && code2 <= 70 || code2 >= 97 && code2 <= 102)) {
+        code3 = input2[i].charCodeAt(0);
+        if (!(code3 >= 48 && code3 <= 57 || code3 >= 65 && code3 <= 70 || code3 >= 97 && code3 <= 102)) {
           return "";
         }
         acc += input2[i];
@@ -3427,15 +3427,15 @@ var require_utils = __commonJS({
         if (isPathCharacter(ch)) {
           output2 += ch;
         } else {
-          const code2 = input2.charCodeAt(i);
-          if (code2 < 128) {
-            output2 += isEscapeSafe(code2) ? ch : BYTE_HEX[code2];
-          } else if (code2 < 55296 || code2 > 57343) {
-            output2 += percentEncodeNonAscii(code2);
-          } else if (code2 <= 56319 && i + 1 < input2.length) {
+          const code3 = input2.charCodeAt(i);
+          if (code3 < 128) {
+            output2 += isEscapeSafe(code3) ? ch : BYTE_HEX[code3];
+          } else if (code3 < 55296 || code3 > 57343) {
+            output2 += percentEncodeNonAscii(code3);
+          } else if (code3 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code2 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code3 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -3466,15 +3466,15 @@ var require_utils = __commonJS({
         if (isPathCharacter(ch) && (ch !== ":" || !firstSegment)) {
           output2 += ch;
         } else {
-          const code2 = input2.charCodeAt(i);
-          if (code2 < 128) {
-            output2 += BYTE_HEX[code2];
-          } else if (code2 < 55296 || code2 > 57343) {
-            output2 += percentEncodeNonAscii(code2);
-          } else if (code2 <= 56319 && i + 1 < input2.length) {
+          const code3 = input2.charCodeAt(i);
+          if (code3 < 128) {
+            output2 += BYTE_HEX[code3];
+          } else if (code3 < 55296 || code3 > 57343) {
+            output2 += percentEncodeNonAscii(code3);
+          } else if (code3 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code2 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code3 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -3501,15 +3501,15 @@ var require_utils = __commonJS({
         if (isAllowed(ch)) {
           output2 += ch;
         } else {
-          const code2 = input2.charCodeAt(i);
-          if (code2 < 128) {
-            output2 += BYTE_HEX[code2];
-          } else if (code2 < 55296 || code2 > 57343) {
-            output2 += percentEncodeNonAscii(code2);
-          } else if (code2 <= 56319 && i + 1 < input2.length) {
+          const code3 = input2.charCodeAt(i);
+          if (code3 < 128) {
+            output2 += BYTE_HEX[code3];
+          } else if (code3 < 55296 || code3 > 57343) {
+            output2 += percentEncodeNonAscii(code3);
+          } else if (code3 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code2 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code3 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -3554,15 +3554,15 @@ var require_utils = __commonJS({
         if (isQueryFragmentCharacter(ch)) {
           output2 += ch;
         } else {
-          const code2 = input2.charCodeAt(i);
-          if (code2 < 128) {
-            output2 += isEscapeSafe(code2) ? ch : BYTE_HEX[code2];
-          } else if (code2 < 55296 || code2 > 57343) {
-            output2 += percentEncodeNonAscii(code2);
-          } else if (code2 <= 56319 && i + 1 < input2.length) {
+          const code3 = input2.charCodeAt(i);
+          if (code3 < 128) {
+            output2 += isEscapeSafe(code3) ? ch : BYTE_HEX[code3];
+          } else if (code3 < 55296 || code3 > 57343) {
+            output2 += percentEncodeNonAscii(code3);
+          } else if (code3 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code2 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code3 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -6520,8 +6520,8 @@ var require_format = __commonJS({
             }
           }
           function getFormat(fmtDef) {
-            const code2 = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema)}` : void 0;
-            const fmt = gen.scopeValue("formats", { key: schema, ref: fmtDef, code: code2 });
+            const code3 = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema)}` : void 0;
+            const fmt = gen.scopeValue("formats", { key: schema, ref: fmtDef, code: code3 });
             if (typeof fmtDef == "object" && !(fmtDef instanceof RegExp)) {
               return [fmtDef.type || "string", fmtDef.validate, (0, codegen_1._)`${fmt}.validate`];
             }
@@ -8127,8 +8127,8 @@ var require_coerce = __commonJS({
       const minor = match[3] || "0";
       const patch = match[4] || "0";
       const prerelease = options.includePrerelease && match[5] ? `-${match[5]}` : "";
-      const build = options.includePrerelease && match[6] ? `+${match[6]}` : "";
-      return parse4(`${major}.${minor}.${patch}${prerelease}${build}`, options);
+      const build2 = options.includePrerelease && match[6] ? `+${match[6]}` : "";
+      return parse4(`${major}.${minor}.${patch}${prerelease}${build2}`, options);
     };
     module.exports = coerce;
   }
@@ -10621,8 +10621,8 @@ var require_stringifyString = __commonJS({
             case "u":
               {
                 str += json2.slice(start2, i);
-                const code2 = json2.substr(i + 2, 4);
-                switch (code2) {
+                const code3 = json2.substr(i + 2, 4);
+                switch (code3) {
                   case "0000":
                     str += "\\0";
                     break;
@@ -10648,8 +10648,8 @@ var require_stringifyString = __commonJS({
                     str += "\\P";
                     break;
                   default:
-                    if (code2.substr(0, 2) === "00")
-                      str += "\\x" + code2.substr(2);
+                    if (code3.substr(0, 2) === "00")
+                      str += "\\x" + code3.substr(2);
                     else
                       str += json2.substr(i, 6);
                 }
@@ -13148,22 +13148,22 @@ var require_errors2 = __commonJS({
   "node_modules/yaml/dist/errors.js"(exports) {
     "use strict";
     var YAMLError = class extends Error {
-      constructor(name, pos, code2, message) {
+      constructor(name, pos, code3, message) {
         super();
         this.name = name;
-        this.code = code2;
+        this.code = code3;
         this.message = message;
         this.pos = pos;
       }
     };
     var YAMLParseError = class extends YAMLError {
-      constructor(pos, code2, message) {
-        super("YAMLParseError", pos, code2, message);
+      constructor(pos, code3, message) {
+        super("YAMLParseError", pos, code3, message);
       }
     };
     var YAMLWarning = class extends YAMLError {
-      constructor(pos, code2, message) {
-        super("YAMLWarning", pos, code2, message);
+      constructor(pos, code3, message) {
+        super("YAMLWarning", pos, code3, message);
       }
     };
     var prettifyError2 = (src, lc) => (error62) => {
@@ -14072,7 +14072,7 @@ var require_resolve_flow_scalar = __commonJS({
       const { offset, type, source, end } = scalar;
       let _type;
       let value;
-      const _onError = (rel2, code2, msg) => onError(offset + rel2, code2, msg);
+      const _onError = (rel2, code3, msg) => onError(offset + rel2, code3, msg);
       switch (type) {
         case "scalar":
           _type = Scalar.Scalar.PLAIN;
@@ -14270,9 +14270,9 @@ var require_resolve_flow_scalar = __commonJS({
     function parseCharCode(source, offset, length, onError) {
       const cc = source.substr(offset, length);
       const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
-      const code2 = ok ? parseInt(cc, 16) : NaN;
+      const code3 = ok ? parseInt(cc, 16) : NaN;
       try {
-        return String.fromCodePoint(code2);
+        return String.fromCodePoint(code3);
       } catch {
         const raw = source.substr(offset - 2, length + 2);
         onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
@@ -14594,12 +14594,12 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code2, message, warning) => {
+        this.onError = (source, code3, message, warning) => {
           const pos = getErrorPos(source);
           if (warning)
-            this.warnings.push(new errors.YAMLWarning(pos, code2, message));
+            this.warnings.push(new errors.YAMLWarning(pos, code3, message));
           else
-            this.errors.push(new errors.YAMLParseError(pos, code2, message));
+            this.errors.push(new errors.YAMLParseError(pos, code3, message));
         };
         this.directives = new directives.Directives({ version: options.version || "1.2" });
         this.options = options;
@@ -14761,12 +14761,12 @@ var require_cst_scalar = __commonJS({
     var stringifyString = require_stringifyString();
     function resolveAsScalar(token, strict = true, onError) {
       if (token) {
-        const _onError = (pos, code2, message) => {
+        const _onError = (pos, code3, message) => {
           const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
           if (onError)
-            onError(offset, code2, message);
+            onError(offset, code3, message);
           else
-            throw new errors.YAMLParseError([offset, offset + 1], code2, message);
+            throw new errors.YAMLParseError([offset, offset + 1], code3, message);
         };
         switch (token.type) {
           case "scalar":
@@ -23541,12 +23541,12 @@ function isIso7064Mod97(iban3) {
   let remainder = 0;
   const len = iban3.length;
   for (let i = 4; i < len; i++) {
-    const code2 = iban3.charCodeAt(i);
-    remainder = (code2 >= 65 ? remainder * 100 + (code2 - 55) : remainder * 10 + (code2 - 48)) % 97;
+    const code3 = iban3.charCodeAt(i);
+    remainder = (code3 >= 65 ? remainder * 100 + (code3 - 55) : remainder * 10 + (code3 - 48)) % 97;
   }
   for (let i = 0; i < 4; i++) {
-    const code2 = iban3.charCodeAt(i);
-    remainder = (code2 >= 65 ? remainder * 100 + (code2 - 55) : remainder * 10 + (code2 - 48)) % 97;
+    const code3 = iban3.charCodeAt(i);
+    remainder = (code3 >= 65 ? remainder * 100 + (code3 - 55) : remainder * 10 + (code3 - 48)) % 97;
   }
   return remainder === 1;
 }
@@ -33492,12 +33492,12 @@ function compileFn(schema, options) {
   doc.write(outputAccessor === null ? `return true;` : `return ${outputAccessor};`);
   const constantNames = ["INVALID", ...ctx.constants.keys()];
   const constantValues = [INVALID2, ...ctx.constants.values()];
-  const code2 = doc.content.join("\n");
+  const code3 = doc.content.join("\n");
   const fullCode = options?.debug ? constantNames.length > 0 ? `// Constants: ${constantNames.join(", ")}
-${code2}` : code2 : "";
+${code3}` : code3 : "";
   const F = Function;
   const factoryCode = `return (input) => {
-${code2}
+${code3}
 }`;
   let fn;
   try {
@@ -40651,7 +40651,7 @@ var MAX_ISSUES = 10;
 function limitIssues(schema) {
   let count = 0;
   let limited2;
-  function build() {
+  function build2() {
     const def = schema._zod.def;
     const item = def.type === "array" ? def.element : def.valueType;
     const counted = clone(item);
@@ -40668,7 +40668,7 @@ function limitIssues(schema) {
     const outer = count;
     count = 0;
     try {
-      const result = (limited2 ?? (limited2 = build()))._zod.run(payload, ctx);
+      const result = (limited2 ?? (limited2 = build2()))._zod.run(payload, ctx);
       if (count >= MAX_ISSUES) {
         if (result.issues.length === 0)
           result.issues.push({ code: "custom", input: payload.value });
@@ -42192,23 +42192,23 @@ var ServerResultSchema = union([
   CreateTaskResultSchema
 ]);
 var McpError = class _McpError extends Error {
-  constructor(code2, message, data) {
-    super(`MCP error ${code2}: ${message}`);
-    this.code = code2;
+  constructor(code3, message, data) {
+    super(`MCP error ${code3}: ${message}`);
+    this.code = code3;
     this.data = data;
     this.name = "McpError";
   }
   /**
    * Factory method to create the appropriate error type based on the error code and data
    */
-  static fromError(code2, message, data) {
-    if (code2 === ErrorCode.UrlElicitationRequired && data) {
+  static fromError(code3, message, data) {
+    if (code3 === ErrorCode.UrlElicitationRequired && data) {
       const errorData = data;
       if (errorData.elicitations) {
         return new UrlElicitationRequiredError(errorData.elicitations, message);
       }
     }
-    return new _McpError(code2, message, data);
+    return new _McpError(code3, message, data);
   }
 };
 var UrlElicitationRequiredError = class extends McpError {
@@ -44325,9 +44325,9 @@ var Protocol = class {
    * Note that this will replace any previous request handler for the same method.
    */
   setRequestHandler(requestSchema, handler) {
-    const method = getMethodLiteral(requestSchema);
-    this.assertRequestHandlerCapability(method);
-    this._requestHandlers.set(method, (request2, extra) => {
+    const method2 = getMethodLiteral(requestSchema);
+    this.assertRequestHandlerCapability(method2);
+    this._requestHandlers.set(method2, (request2, extra) => {
       const parsed = parseWithCompat(requestSchema, request2);
       return Promise.resolve(handler(parsed, extra));
     });
@@ -44335,15 +44335,15 @@ var Protocol = class {
   /**
    * Removes the request handler for the given method.
    */
-  removeRequestHandler(method) {
-    this._requestHandlers.delete(method);
+  removeRequestHandler(method2) {
+    this._requestHandlers.delete(method2);
   }
   /**
    * Asserts that a request handler has not already been set for the given method, in preparation for a new one being automatically installed.
    */
-  assertCanSetRequestHandler(method) {
-    if (this._requestHandlers.has(method)) {
-      throw new Error(`A request handler for ${method} already exists, which would be overridden`);
+  assertCanSetRequestHandler(method2) {
+    if (this._requestHandlers.has(method2)) {
+      throw new Error(`A request handler for ${method2} already exists, which would be overridden`);
     }
   }
   /**
@@ -44352,8 +44352,8 @@ var Protocol = class {
    * Note that this will replace any previous notification handler for the same method.
    */
   setNotificationHandler(notificationSchema, handler) {
-    const method = getMethodLiteral(notificationSchema);
-    this._notificationHandlers.set(method, (notification) => {
+    const method2 = getMethodLiteral(notificationSchema);
+    this._notificationHandlers.set(method2, (notification) => {
       const parsed = parseWithCompat(notificationSchema, notification);
       return Promise.resolve(handler(parsed));
     });
@@ -44361,8 +44361,8 @@ var Protocol = class {
   /**
    * Removes the notification handler for the given method.
    */
-  removeNotificationHandler(method) {
-    this._notificationHandlers.delete(method);
+  removeNotificationHandler(method2) {
+    this._notificationHandlers.delete(method2);
   }
   /**
    * Cleans up the progress handler associated with a task.
@@ -44812,33 +44812,33 @@ var ExperimentalServerTasks = class {
 };
 
 // node_modules/@modelcontextprotocol/sdk/dist/esm/experimental/tasks/helpers.js
-function assertToolsCallTaskCapability(requests, method, entityName) {
+function assertToolsCallTaskCapability(requests, method2, entityName) {
   if (!requests) {
-    throw new Error(`${entityName} does not support task creation (required for ${method})`);
+    throw new Error(`${entityName} does not support task creation (required for ${method2})`);
   }
-  switch (method) {
+  switch (method2) {
     case "tools/call":
       if (!requests.tools?.call) {
-        throw new Error(`${entityName} does not support task creation for tools/call (required for ${method})`);
+        throw new Error(`${entityName} does not support task creation for tools/call (required for ${method2})`);
       }
       break;
     default:
       break;
   }
 }
-function assertClientRequestTaskCapability(requests, method, entityName) {
+function assertClientRequestTaskCapability(requests, method2, entityName) {
   if (!requests) {
-    throw new Error(`${entityName} does not support task creation (required for ${method})`);
+    throw new Error(`${entityName} does not support task creation (required for ${method2})`);
   }
-  switch (method) {
+  switch (method2) {
     case "sampling/createMessage":
       if (!requests.sampling?.createMessage) {
-        throw new Error(`${entityName} does not support task creation for sampling/createMessage (required for ${method})`);
+        throw new Error(`${entityName} does not support task creation for sampling/createMessage (required for ${method2})`);
       }
       break;
     case "elicitation/create":
       if (!requests.elicitation?.create) {
-        throw new Error(`${entityName} does not support task creation for elicitation/create (required for ${method})`);
+        throw new Error(`${entityName} does not support task creation for elicitation/create (required for ${method2})`);
       }
       break;
     default:
@@ -44916,8 +44916,8 @@ var Server = class extends Protocol {
     if (typeof methodValue !== "string") {
       throw new Error("Schema method literal must be a string");
     }
-    const method = methodValue;
-    if (method === "tools/call") {
+    const method2 = methodValue;
+    if (method2 === "tools/call") {
       const wrappedHandler = async (request2, extra) => {
         const validatedRequest = safeParse2(CallToolRequestSchema, request2);
         if (!validatedRequest.success) {
@@ -44945,53 +44945,53 @@ var Server = class extends Protocol {
     }
     return super.setRequestHandler(requestSchema, handler);
   }
-  assertCapabilityForMethod(method) {
-    switch (method) {
+  assertCapabilityForMethod(method2) {
+    switch (method2) {
       case "sampling/createMessage":
         if (!this._clientCapabilities?.sampling) {
-          throw new Error(`Client does not support sampling (required for ${method})`);
+          throw new Error(`Client does not support sampling (required for ${method2})`);
         }
         break;
       case "elicitation/create":
         if (!this._clientCapabilities?.elicitation) {
-          throw new Error(`Client does not support elicitation (required for ${method})`);
+          throw new Error(`Client does not support elicitation (required for ${method2})`);
         }
         break;
       case "roots/list":
         if (!this._clientCapabilities?.roots) {
-          throw new Error(`Client does not support listing roots (required for ${method})`);
+          throw new Error(`Client does not support listing roots (required for ${method2})`);
         }
         break;
       case "ping":
         break;
     }
   }
-  assertNotificationCapability(method) {
-    switch (method) {
+  assertNotificationCapability(method2) {
+    switch (method2) {
       case "notifications/message":
         if (!this._capabilities.logging) {
-          throw new Error(`Server does not support logging (required for ${method})`);
+          throw new Error(`Server does not support logging (required for ${method2})`);
         }
         break;
       case "notifications/resources/updated":
       case "notifications/resources/list_changed":
         if (!this._capabilities.resources) {
-          throw new Error(`Server does not support notifying about resources (required for ${method})`);
+          throw new Error(`Server does not support notifying about resources (required for ${method2})`);
         }
         break;
       case "notifications/tools/list_changed":
         if (!this._capabilities.tools) {
-          throw new Error(`Server does not support notifying of tool list changes (required for ${method})`);
+          throw new Error(`Server does not support notifying of tool list changes (required for ${method2})`);
         }
         break;
       case "notifications/prompts/list_changed":
         if (!this._capabilities.prompts) {
-          throw new Error(`Server does not support notifying of prompt list changes (required for ${method})`);
+          throw new Error(`Server does not support notifying of prompt list changes (required for ${method2})`);
         }
         break;
       case "notifications/elicitation/complete":
         if (!this._clientCapabilities?.elicitation?.url) {
-          throw new Error(`Client does not support URL elicitation (required for ${method})`);
+          throw new Error(`Client does not support URL elicitation (required for ${method2})`);
         }
         break;
       case "notifications/cancelled":
@@ -45000,38 +45000,38 @@ var Server = class extends Protocol {
         break;
     }
   }
-  assertRequestHandlerCapability(method) {
+  assertRequestHandlerCapability(method2) {
     if (!this._capabilities) {
       return;
     }
-    switch (method) {
+    switch (method2) {
       case "completion/complete":
         if (!this._capabilities.completions) {
-          throw new Error(`Server does not support completions (required for ${method})`);
+          throw new Error(`Server does not support completions (required for ${method2})`);
         }
         break;
       case "logging/setLevel":
         if (!this._capabilities.logging) {
-          throw new Error(`Server does not support logging (required for ${method})`);
+          throw new Error(`Server does not support logging (required for ${method2})`);
         }
         break;
       case "prompts/get":
       case "prompts/list":
         if (!this._capabilities.prompts) {
-          throw new Error(`Server does not support prompts (required for ${method})`);
+          throw new Error(`Server does not support prompts (required for ${method2})`);
         }
         break;
       case "resources/list":
       case "resources/templates/list":
       case "resources/read":
         if (!this._capabilities.resources) {
-          throw new Error(`Server does not support resources (required for ${method})`);
+          throw new Error(`Server does not support resources (required for ${method2})`);
         }
         break;
       case "tools/call":
       case "tools/list":
         if (!this._capabilities.tools) {
-          throw new Error(`Server does not support tools (required for ${method})`);
+          throw new Error(`Server does not support tools (required for ${method2})`);
         }
         break;
       case "tasks/get":
@@ -45039,7 +45039,7 @@ var Server = class extends Protocol {
       case "tasks/result":
       case "tasks/cancel":
         if (!this._capabilities.tasks) {
-          throw new Error(`Server does not support tasks capability (required for ${method})`);
+          throw new Error(`Server does not support tasks capability (required for ${method2})`);
         }
         break;
       case "ping":
@@ -45047,14 +45047,14 @@ var Server = class extends Protocol {
         break;
     }
   }
-  assertTaskCapability(method) {
-    assertClientRequestTaskCapability(this._clientCapabilities?.tasks?.requests, method, "Client");
+  assertTaskCapability(method2) {
+    assertClientRequestTaskCapability(this._clientCapabilities?.tasks?.requests, method2, "Client");
   }
-  assertTaskHandlerCapability(method) {
+  assertTaskHandlerCapability(method2) {
     if (!this._capabilities) {
       return;
     }
-    assertToolsCallTaskCapability(this._capabilities.tasks?.requests, method, "Server");
+    assertToolsCallTaskCapability(this._capabilities.tasks?.requests, method2, "Server");
   }
   async _oninitialize(request2) {
     const requestedVersion = request2.params.protocolVersion;
@@ -46308,7 +46308,7 @@ async function cacheSet(key, value) {
   try {
     await mkdir(cacheDir(), { recursive: true });
     const tmp = `${file2(key)}.${process.pid}.${Math.random().toString(36).slice(2)}`;
-    await writeFile(tmp, JSON.stringify({ at: Date.now(), value }));
+    await writeFile(tmp, JSON.stringify({ at: Date.now(), value }), { mode: 384 });
     await rename(tmp, file2(key));
   } catch {
   }
@@ -46454,7 +46454,7 @@ async function install(base2, r, current, target = INSTALLED) {
 }
 
 // src/version.ts
-var VERSION = "0.9.0";
+var VERSION = "0.10.0";
 var RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 var RELEASE_KEY = "MCowBQYDK2VwAyEA69Bh14nw+KDCoNeCBKvOLk3sO/2psYoOi6DskJ9kdy4=";
 
@@ -46556,6 +46556,7 @@ function color(text) {
 }
 
 // src/cli.ts
+import { writeFile as writeFile8 } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 // src/ranges.ts
@@ -46633,14 +46634,14 @@ function satisfies(ecosystem, version2, spec) {
   if (ecosystem === "PyPI") return pepSatisfies(version2, spec);
   return import_semver.default.valid(version2) && import_semver.default.validRange(spec) !== null ? import_semver.default.satisfies(version2, spec, { includePrerelease: true }) : void 0;
 }
-function markerApplies(marker, python) {
+function markerApplies(marker, python2) {
   if (!marker?.trim()) return true;
   if (/\bextra\s*[=!]=/.test(marker)) return false;
   if (/[()]/.test(marker)) return void 0;
   const clause = (c) => {
     const m = /^\s*(python_version|python_full_version)\s*(<=|>=|==|!=|<|>|~=)\s*["']([^"']+)["']\s*$/.exec(c);
-    if (!m || !python) return void 0;
-    return pepSatisfies(m[1] === "python_version" ? python.split(".").slice(0, 2).join(".") : python, m[2] + m[3]);
+    if (!m || !python2) return void 0;
+    return pepSatisfies(m[1] === "python_version" ? python2.split(".").slice(0, 2).join(".") : python2, m[2] + m[3]);
   };
   const all = marker.split(/\s+or\s+/).map((o) => {
     const parts = o.split(/\s+and\s+/).map(clause);
@@ -47058,9 +47059,9 @@ async function registryInfo(ecosystem, name, version2) {
     throw e;
   }
 }
-async function newestAllowed(name, spec, python) {
+async function newestAllowed(name, spec, python2) {
   const { releases: releases2 } = await getJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
-  return Object.entries(releases2 ?? {}).filter(([v, files]) => !isPrerelease(v) && pepSatisfies(v, spec) && files.some((f) => !f.yanked && (!python || !f.requires_python || pepSatisfies(python, f.requires_python) !== false))).map(([v]) => v).sort(compareVersions).at(-1);
+  return Object.entries(releases2 ?? {}).filter(([v, files]) => !isPrerelease(v) && pepSatisfies(v, spec) && files.some((f) => !f.yanked && (!python2 || !f.requires_python || pepSatisfies(python2, f.requires_python) !== false))).map(([v]) => v).sort(compareVersions).at(-1);
 }
 async function cveRecord(cve) {
   try {
@@ -48171,8 +48172,8 @@ function pythonLock(manager) {
       ];
       roots.push(...names.map((n) => ids.get(n)));
     }
-    const python = /^(?:requires-python|python-versions)\s*=\s*"[^"]*?(?:>=?|\^|~=?|==)\s*(\d+\.\d+)/m.exec(manager === "uv" ? text : text.slice(Math.max(0, text.lastIndexOf("[metadata]"))))?.[1];
-    return { ...c.done(roots), ...python ? { python } : {} };
+    const python2 = /^(?:requires-python|python-versions)\s*=\s*"[^"]*?(?:>=?|\^|~=?|==)\s*(\d+\.\d+)/m.exec(manager === "uv" ? text : text.slice(Math.max(0, text.lastIndexOf("[metadata]"))))?.[1];
+    return { ...c.done(roots), ...python2 ? { python: python2 } : {} };
   };
 }
 function cargoLock(text) {
@@ -48404,8 +48405,8 @@ async function installed(venv) {
     if (p.requested) roots.push(id);
     c.add("PyPI", p.name, p.version, { id, needs: p.needs, ...p.local ? { source: "local:" } : {} });
   }
-  const python = /^version(?:_info)?\s*=\s*(\d+\.\d+(?:\.\d+)?)/m.exec(await readFile3(join6(venv, "pyvenv.cfg"), "utf8"))?.[1];
-  return found.length ? { ...c.done(roots), ...python ? { python } : {}, interpreter: await stat(join6(venv, "Scripts")).catch(() => void 0) ? "Scripts/python.exe" : "bin/python" } : void 0;
+  const python2 = /^version(?:_info)?\s*=\s*(\d+\.\d+(?:\.\d+)?)/m.exec(await readFile3(join6(venv, "pyvenv.cfg"), "utf8"))?.[1];
+  return found.length ? { ...c.done(roots), ...python2 ? { python: python2 } : {}, interpreter: await stat(join6(venv, "Scripts")).catch(() => void 0) ? "Scripts/python.exe" : "bin/python" } : void 0;
 }
 var PARSERS = {
   "package-lock.json": npmLock,
@@ -48737,7 +48738,7 @@ function sarif(e) {
 }
 
 // src/tools.ts
-import { lstat as lstat7, readFile as readFile7, realpath as realpath3, writeFile as writeFile7 } from "node:fs/promises";
+import { lstat as lstat7, readFile as readFile7, realpath as realpath4, writeFile as writeFile7 } from "node:fs/promises";
 import { basename as basename5, dirname as dirname6, join as join13, resolve as resolve4 } from "node:path";
 
 // src/accepted.ts
@@ -49064,7 +49065,7 @@ async function checkPlan(project, steps, warnings) {
       for (const origin2 of graph.length ? graph : dep.origins) {
         const members2 = project.deps.filter((d) => d.ecosystem === eco && d.origins.some((o) => o.file === origin2.file));
         const byName = Map.groupBy(members2, (d) => norm(d.name));
-        const python = project.pythons.get(origin2.file);
+        const python2 = project.pythons.get(origin2.file);
         if (origin2.manager === "pip") say("unknown", `only compared with what ${origin2.file} lists; a .venv or lockfile shows the rest`);
         else if (eco !== "PyPI" && origin2.direct === void 0 && !origin2.usedBy?.length) say("unknown", `${origin2.file} does not show what uses it`);
         const users = origin2.manager === "pip" ? members2.filter((d) => d !== dep).slice(0, 200) : origin2.usedBy ?? [];
@@ -49076,7 +49077,7 @@ async function checkPlan(project, steps, warnings) {
           if (!needs) return origin2.manager === "pip" ? void 0 : say("unknown", `${u.name} ${now} is not in the public registry`);
           const about = needs.filter((n) => norm(n.name) === norm(dep.name)), these = eco === "crates.io" ? about.filter((n) => satisfies(eco, dep.version, n.spec)) : [];
           for (const need of these.length ? these : about) {
-            const applies = markerApplies(need.marker, python);
+            const applies = markerApplies(need.marker, python2);
             if (applies === false) continue;
             result.checked++;
             const fits2 = satisfies(eco, version2, need.spec);
@@ -49094,7 +49095,7 @@ async function checkPlan(project, steps, warnings) {
           }
         });
         for (const need of target.needs) {
-          const applies = markerApplies(need.marker, python);
+          const applies = markerApplies(need.marker, python2);
           if (applies === false || eco === "crates.io" || eco === "npm" && !need.peer) continue;
           const have = byName.get(norm(need.name));
           if (!have) {
@@ -49129,10 +49130,10 @@ async function checkPlan(project, steps, warnings) {
         }
         if (target.rust) say("ok", `it needs Rust ${target.rust} or newer`);
         if (target.python) {
-          if (!python) say("unknown", `it needs Python ${target.python}, and this project does not say which Python it uses`);
+          if (!python2) say("unknown", `it needs Python ${target.python}, and this project does not say which Python it uses`);
           else {
             result.checked++;
-            if (pepSatisfies(python, target.python) === false) say("conflict", `it needs Python ${target.python}, but ${origin2.file} has ${python}`);
+            if (pepSatisfies(python2, target.python) === false) say("conflict", `it needs Python ${target.python}, but ${origin2.file} has ${python2}`);
           }
         }
       }
@@ -49145,10 +49146,36 @@ async function checkPlan(project, steps, warnings) {
 }
 
 // src/code.ts
-import { createHash as createHash5 } from "node:crypto";
+import { createHash as createHash6 } from "node:crypto";
+import { existsSync as existsSync2 } from "node:fs";
 import { lstat as lstat5, mkdtemp as mkdtemp4, rm as rm5, writeFile as writeFile6 } from "node:fs/promises";
 import { availableParallelism, tmpdir as tmpdir5 } from "node:os";
 import { join as join10 } from "node:path";
+
+// src/inline.ts
+var INLINE = ".repoguard-inline.js";
+var holdsPages = (file3) => /\.(html?|php|phtml|inc)$/i.test(file3);
+var blank = (s) => s.replace(/[^\n\r]/g, " ");
+var withoutPhp = (s) => s.replace(/<\?(=|php\s{1,20}echo\b)?(?:(?!\?>)[^])*(?:\?>|$)/g, (m, prints) => prints ? `0${blank(m.slice(1))}` : blank(m));
+function inlineScripts(text) {
+  let out = "", at = 0, found = false;
+  const open4 = /<script\b((?:<\?(?:(?!\?>)[^])*\?>|[^<>])*)>/gi;
+  for (let m; m = open4.exec(text); ) {
+    const from = m.index + m[0].length, end = text.slice(from).search(/<\/script\s*>/i);
+    if (end < 0) break;
+    const type = /\btype\s*=\s*\\?["']?([^"'\s>\\]+)/i.exec(m[1])?.[1]?.toLowerCase();
+    let body = text.slice(from, from + end);
+    open4.lastIndex = from + end;
+    if (!body.trim() || type && !/^(module|(text|application)\/(x-)?(java|ecma)script)$/.test(type)) continue;
+    if (/\\"/.test(m[1]) || /\\"/.test(body) && !/(^|[^\\])"/.test(body)) body = body.replace(/\\"/g, ' "');
+    out += blank(text.slice(at, from)) + withoutPhp(body);
+    at = from + end;
+    out += ";";
+    at++;
+    found = true;
+  }
+  return found ? out : void 0;
+}
 
 // src/php.ts
 var meta3 = (vulnerability_class, impact, confidence = "HIGH", likelihood = "HIGH") => ({ category: "security", subcategory: ["vuln"], confidence, likelihood, impact, vulnerability_class: [vulnerability_class] });
@@ -49166,6 +49193,7 @@ var PHP_INPUT = [
   // In Laravel the fields of a form are also properties of the request.
   { patterns: [{ "pattern-inside": "use Illuminate\\Http\\Request;\n...\n" }, { pattern: "$request->$FIELD" }, { "pattern-not-inside": "$request->$FIELD(...)" }, matches("$FIELD", "^(?!(query|request|cookies|headers|attributes|files|server)$).*")] }
 ];
+var PHP_HEADERS = { patterns: [{ pattern: "$_SERVER[$KEY]" }, matches("$KEY", String.raw`^["']?(HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO|PHP_SELF)["']?$`)] };
 var FILTERED = each(["VALIDATE_INT", "VALIDATE_FLOAT", "VALIDATE_BOOL", "VALIDATE_BOOLEAN", "VALIDATE_IP", "VALIDATE_MAC", "SANITIZE_NUMBER_INT", "SANITIZE_SPECIAL_CHARS", "SANITIZE_FULL_SPECIAL_CHARS"].flatMap((f) => [`filter_input($A, $B, FILTER_${f}, ...)`, `filter_var($A, FILTER_${f}, ...)`]));
 var NUMBER_OR_YES_NO = each(["(int) $X", "(float) $X", "(bool) $X", "isset($X)", "empty($X)", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y"]);
 function escapers(php) {
@@ -49190,6 +49218,8 @@ var throughOwnCode = (passers, sinks = []) => {
     ...["$O->$M(...)", "$O::$M(...)"].map((pattern) => ({ patterns: [{ pattern }, matches("$O", NOT_REQUEST), ...known.length ? [matches("$M", `(?i)^(?!(${known.join("|")})$).*`)] : []] }))
   ] };
 };
+var CHECKS = ["is_numeric", "is_int", "ctype_digit", "ctype_alnum", "in_array", "array_key_exists"];
+var CHECKED = ["is_numeric($X)", "is_int($X)", "ctype_digit($X)", "ctype_alnum($X)", "in_array($X, ...)", "array_key_exists($X, $LIST)"].map((pattern) => ({ "by-side-effect": true, patterns: [{ pattern }, { "focus-metavariable": "$X" }] }));
 var asKey = { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] };
 var SAFE_TO_PRINT = (escape2) => [
   ...calls(["htmlspecialchars", "htmlentities", "strip_tags", "intval", "floatval", "number_format", "count", "strlen", "mb_strlen", "in_array", "array_key_exists", "is_file", "preg_match", "password_hash", "hash", "md5", "sha1", "rawurlencode", "urlencode", "base64_encode", "bin2hex", "strtotime", "mktime", "round", "floor", "ceil", "abs", "is_numeric", "ctype_digit", "e", "esc_html", "esc_attr", "esc_url", "esc_js", "esc_textarea", "sanitize_text_field", "wp_kses", "wp_kses_post", "absint", ...escape2]),
@@ -49200,15 +49230,24 @@ var SAFE_TO_PRINT = (escape2) => [
   ...FILTERED,
   ...NUMBER_OR_YES_NO
 ];
+var PAGE_PATH = { patterns: [{ pattern: "$_SERVER[$KEY]" }, matches("$KEY", String.raw`^["']?(PHP_SELF|PATH_INFO|ORIG_PATH_INFO)["']?$`)] };
+var REQUEST_URI = [{ pattern: "$_SERVER['REQUEST_URI']" }, { pattern: '$_SERVER["REQUEST_URI"]' }];
+var JOINS_HTML = [
+  { exact: true, patterns: [{ "pattern-either": each(["$X .= $V;", "$X = $V;"]) }, { "focus-metavariable": "$V" }, matches("$V", String.raw`(?is)^(?!\w+\s*\().*<(/?[a-z][a-z0-9]*[\s>/]|!--).*`)] },
+  { exact: true, patterns: [{ pattern: "$X .= $V;" }, { "focus-metavariable": "$V" }, matches("$X", String.raw`(?i)^\$(\w*html|page|body|output)(\s*\[.*\])?$`)] }
+];
+var STORED = ["mysqli_fetch_assoc", "mysqli_fetch_array", "mysqli_fetch_row", "mysqli_fetch_object", "mysqli_fetch_all", "pg_fetch_assoc", "pg_fetch_array", "pg_fetch_row"];
+var STORED_METHODS = "fetch|fetchAll|fetchColumn|fetchArray|fetchObject|fetch_assoc|fetch_array|fetch_row|fetch_object|fetch_all|fetchAssociative|fetchAllAssociative";
+var NUMBER_BY_NAME = { patterns: [{ "pattern-either": each(["$ROW[$KEY]", "$ROW->$KEY"]) }, matches("$KEY", String.raw`(?i)^["']?(id|\w*_id|\w+id|\w*(count|total|sum|num|number|amount|price|date|time|_at|year|month|day|size|active|enabled|status|level|sort|order|position|width|height))["']?$`)] };
 var WRITES_PAGE = ["write", "setBody", "setContent", "response"];
-var echoRule = (escape2, id, confidence, extra) => ({
+var echoRule = (escape2, id, confidence, extra, session = []) => ({
   id,
   languages: ["php"],
   severity: "ERROR",
   mode: "taint",
   message: "Visitor input is printed in the page, apparently without escaping, so a crafted link can run a script in the visitor's browser. Use htmlspecialchars().",
   metadata: meta3("Cross-Site-Scripting (XSS)", "MEDIUM", confidence),
-  "pattern-sources": [...PHP_INPUT, { patterns: [{ pattern: "$_SERVER[$KEY]" }, matches("$KEY", String.raw`^["']?(PHP_SELF|PATH_INFO|ORIG_PATH_INFO)["']?$`)] }],
+  "pattern-sources": [...PHP_INPUT, ...session, PAGE_PATH],
   "pattern-sanitizers": [...SAFE_TO_PRINT(escape2), ...extra],
   "pattern-sinks": [
     ...each(["echo $...VARS;", "print($X)", "exit($X)", "die($X)"]),
@@ -49236,18 +49275,40 @@ var fileRule = (id, confidence, extra) => ({
 });
 var RAW_SQL = ["raw", "select", "selectOne", "statement", "unprepared", "insert", "update", "delete", "whereRaw", "orWhereRaw", "havingRaw", "orderByRaw", "groupByRaw", "selectRaw", "fromRaw"];
 var RUNS_SQL = ["query", "exec", "prepare", "executeQuery", "executeStatement", "createQuery", "multi_query", "real_query", "get_results", "get_row", "get_var", "get_col"];
-var sqlRule = (id, confidence, passers, sinks) => ({
+var SQL_SINKS = [
+  argument("$D->$RUN($ARG, ...)", "$ARG", matches("$RUN", `^(${RUNS_SQL.join("|")})$`), matches("$D", NOT_REQUEST)),
+  argument("mysqli_query($LINK, $ARG, ...)"),
+  argument("mysqli_multi_query($LINK, $ARG)"),
+  argument("pg_query($LINK, $ARG)")
+];
+var SQL_BUILT = [{ exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?is)^[\s(]*["']\s*(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s.*`)] }];
+var sqlRule = (id, confidence, passers, sinks, checks = CHECKED, session = []) => ({
   id,
   languages: ["php"],
   severity: "ERROR",
   mode: "taint",
   message: "Visitor input is part of a database command, so a visitor may read or change other data. Pass values separately, with a ? in the command.",
   metadata: meta3("SQL Injection", "HIGH", confidence),
-  "pattern-sources": PHP_INPUT,
-  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "in_array", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "mysqli_query", "mysqli_multi_query", "pg_query"])],
+  "pattern-sources": [...PHP_INPUT, ...session, PHP_HEADERS],
+  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "mysqli_query", "mysqli_multi_query", "pg_query", ...CHECKS])],
   "pattern-sinks": sinks
 });
 var COMMANDS = ["exec", "shell_exec", "system", "passthru", "popen", "proc_open"];
+var commandRule = (id, confidence, passers, checks) => ({
+  id,
+  languages: ["php"],
+  severity: "ERROR",
+  mode: "taint",
+  message: "Visitor input is part of a command that runs on the server, so a visitor may run commands of their own. Avoid the command, or use escapeshellarg().",
+  metadata: meta3("Command Injection", "HIGH", confidence),
+  "pattern-sources": [...PHP_INPUT, PHP_HEADERS],
+  "pattern-sanitizers": [...calls(["escapeshellarg", "escapeshellcmd", "intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers.prints, [...COMMANDS, ...CHECKS])],
+  "pattern-sinks": COMMANDS.map((c) => argument(`${c}($ARG, ...)`))
+});
+var BEHIND_START = [
+  { patterns: [{ pattern: "$A . $B" }, { "focus-metavariable": "$B" }, matches("$A", String.raw`(?is)^(?!["'](location:)?\s*(https?:)?(//?)?["']$).*`)] },
+  { patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?i)^"(location:)?\s*(https?://[^/$\{"]+[/?#]|/[^/$\{"]|[\w.-]+\.php|\?)`)] }
+];
 var passerRules = (escape2) => JSON.stringify({ rules: [["prints", [...SAFE_TO_PRINT(escape2)]], ["names-file", SAFE_IN_FILE_NAME]].flatMap(([use, safe]) => [["named", "function $F(..., $GIVEN, ...) { ... }"], ["held", "$F = function (..., $GIVEN, ...) { ... };"]].map(([kind, shape]) => ({
   id: `${use}-${kind}`,
   languages: ["php"],
@@ -49257,14 +49318,32 @@ var passerRules = (escape2) => JSON.stringify({ rules: [["prints", [...SAFE_TO_P
   "pattern-sources": [{ patterns: [{ "focus-metavariable": "$GIVEN" }, { "pattern-inside": shape }] }],
   "pattern-sanitizers": [...safe, throughOwnCode([]), asKey],
   "pattern-sinks": [{ pattern: "return $RESULT;" }]
+}))).concat([
+  // Where visitor input is put away under a name, for use in another file.
+  ["session", "$_SESSION[$NAME] = $V", []],
+  ["global", "$NAME = $V", [{ "pattern-not-inside": "function $F(...) { ... }" }, { "pattern-not-inside": "class $C { ... }" }, matches("$NAME", String.raw`^\$\w+$`)]]
+].map(([id, shape, more]) => ({
+  id,
+  languages: ["php"],
+  severity: "INFO",
+  mode: "taint",
+  message: "$NAME",
+  "pattern-sources": PHP_INPUT,
+  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "password_hash", "bin2hex", "basename", "htmlspecialchars", "htmlentities"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, asKey, throughOwnCode([], CHECKS)],
+  "pattern-sinks": [{ exact: true, patterns: [{ pattern: shape }, ...more, { "focus-metavariable": "$V" }] }]
 }))) });
-var NO_PASSERS = { prints: [], namesFile: [] };
+var NO_PASSERS = { prints: [], namesFile: [], session: [], included: [] };
+var fromSession = (p) => p.session.length ? [{ patterns: [{ pattern: "$_SESSION[$KEY]" }, matches("$KEY", `^["']?(${p.session.join("|")})["']?$`)] }] : [];
+function includesUnknown(php) {
+  const names = [...php.matchAll(/\b(?:include|require)(?:_once)?\s{0,20}\(?\s{0,20}\$([a-z_]\w{0,60})\s{0,20}\)?\s{0,20};/gi)].map((m) => m[1]);
+  return [...new Set(names)].filter((n) => !new RegExp(String.raw`\$${n}\s{0,20}(?:\?\?|\.)?=(?!=)|\bas\s[^;{]{0,80}\$${n}\b|\bfunction\b[^{;]{0,300}\$${n}\b|\bfn\b[^;]{0,100}\$${n}\b|\blist\s{0,9}\([^)]{0,100}\$${n}\b`).test(php));
+}
 function shortPassers(php) {
   const start2 = new RegExp(String.raw`(\$[a-z_]\w{0,100})\s{0,20}=\s{0,20}(?:static\s{1,20})?fn\s{0,20}\(([^()]{0,300})\)\s{0,20}(?::\s{0,20}\??\w{1,50}\s{0,20})?=>\s{0,20}(?:(?:${HANDS_BACK})\s{0,5}\(\s{0,20})*(?:\(string\)\s{0,5})?(\$\w{1,100})\s{0,20}(?:[;,).]|\?[?:])`, "gi");
   return [...php.matchAll(start2)].filter((m) => /[a-z]/.test(m[1]) && m[2].split(/[\s,&=]+/).includes(m[3])).map((m) => m[1]);
 }
 var phpRules = (escape2, passers) => [
-  echoRule(escape2, "echo-from-request", "MEDIUM", [throughOwnCode(passers.prints, WRITES_PAGE), asKey]),
+  echoRule(escape2, "echo-from-request", "MEDIUM", [throughOwnCode(passers.prints, WRITES_PAGE), asKey], fromSession(passers)),
   // The same without that exception. It mostly finds stored data that was looked up with a visitor's id, so it is only a weak hint.
   echoRule(escape2, "echo-after-own-function", "LOW", []),
   {
@@ -49283,22 +49362,107 @@ var phpRules = (escape2, passers) => [
     argument("$Q->$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|fromRaw)$"))
   ]),
   // Other objects have a query() too, so these ask for a look.
-  sqlRule("sql-from-request", "MEDIUM", passers.prints, [
-    argument("$D->$RUN($ARG, ...)", "$ARG", matches("$RUN", `^(${RUNS_SQL.join("|")})$`), matches("$D", NOT_REQUEST)),
-    argument("mysqli_query($LINK, $ARG, ...)"),
-    argument("mysqli_multi_query($LINK, $ARG)"),
-    argument("pg_query($LINK, $ARG)")
-  ]),
+  sqlRule("sql-from-request", "MEDIUM", passers.prints, SQL_SINKS, CHECKED, fromSession(passers)),
+  // A command that is put together here may run somewhere else, for example in a function of the project.
+  sqlRule("sql-text-from-request", "MEDIUM", passers.prints, SQL_BUILT, CHECKED, fromSession(passers)),
+  sqlRule("sql-after-check", "LOW", passers.prints, [...SQL_SINKS, ...SQL_BUILT], []),
   {
-    id: "command-from-request",
+    id: "sql-escaped-without-quotes",
     languages: ["php"],
     severity: "ERROR",
     mode: "taint",
-    message: "Visitor input is part of a command that runs on the server, so a visitor may run commands of their own. Avoid the command, or use escapeshellarg().",
-    metadata: meta3("Command Injection", "HIGH"),
+    message: "Escaping only helps between quotes. This value stands in the database command without quotes, so a visitor may still change the command. Pass it separately, with a ? in the command.",
+    metadata: meta3("SQL Injection", "HIGH", "MEDIUM"),
+    "pattern-sources": [...calls(["mysqli_real_escape_string", "esc_sql", "addslashes"]), { pattern: "$D->real_escape_string(...)" }],
+    "pattern-sanitizers": [...calls(["intval", "absint"]), ...NUMBER_OR_YES_NO, ...CHECKED, asKey],
+    // Only commands without a single quote in them, because which value stands between which quotes is not known here.
+    "pattern-sinks": [{ exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?is)^"\s*(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+into)\b[^']*$`)] }]
+  },
+  commandRule("command-from-request", "HIGH", passers, CHECKED),
+  commandRule("command-after-check", "LOW", passers, []),
+  {
+    id: "html-from-request",
+    languages: ["php"],
+    severity: "ERROR",
+    mode: "taint",
+    message: "Visitor input is joined with HTML, apparently without escaping, so a crafted link can run a script in the visitor's browser. Use htmlspecialchars().",
+    metadata: meta3("Cross-Site-Scripting (XSS)", "MEDIUM", "MEDIUM"),
+    "pattern-sources": [...PHP_INPUT, ...fromSession(passers), PAGE_PATH, ...REQUEST_URI],
+    "pattern-sanitizers": [...SAFE_TO_PRINT(escape2), throughOwnCode(passers.prints), asKey],
+    "pattern-sinks": JOINS_HTML
+  },
+  {
+    id: "stored-text-in-page",
+    languages: ["php"],
+    severity: "WARNING",
+    mode: "taint",
+    message: "Text from the database is placed in the page, apparently without escaping. If a visitor could store it, a script in it runs for everyone who opens the page. Use htmlspecialchars().",
+    metadata: meta3("Cross-Site-Scripting (XSS)", "MEDIUM", "MEDIUM"),
+    "pattern-sources": [...STORED.map((f) => ({ exact: true, pattern: `${f}(...)` })), { exact: true, patterns: [{ pattern: "$R->$FETCH(...)" }, matches("$FETCH", `^(${STORED_METHODS})$`)] }],
+    "pattern-sanitizers": [...SAFE_TO_PRINT(escape2), NUMBER_BY_NAME, asKey, throughOwnCode(passers.prints, [...STORED, ...STORED_METHODS.split("|")])],
+    "pattern-sinks": [...JOINS_HTML, ...each(["echo $...VARS;", "print($X)"])]
+  },
+  ...passers.included.length ? [{
+    id: "include-from-other-file",
+    languages: ["php"],
+    severity: "ERROR",
+    message: "This includes a file whose name another file of the project takes from visitor input, so a visitor may read or run other files on the server. Choose from a fixed list instead.",
+    metadata: meta3("Path Traversal", "HIGH", "MEDIUM"),
+    patterns: [{ "pattern-either": each(["include($X)", "include_once($X)", "require($X)", "require_once($X)"]) }, matches("$X", String.raw`^\$(${passers.included.join("|")})$`)]
+  }] : [],
+  {
+    id: "session-id-predictable",
+    languages: ["php"],
+    severity: "ERROR",
+    mode: "taint",
+    message: "This session or login cookie holds a value that can be guessed, such as a counter or the time, so someone can take over the session of another visitor. Use session_start(), or bin2hex(random_bytes(32)).",
+    metadata: meta3("Predictable Session", "HIGH", "MEDIUM"),
+    "pattern-sources": [...calls(["time", "microtime", "uniqid", "rand", "mt_rand", "hrtime", "date"]), { "by-side-effect": true, patterns: [{ "pattern-either": each(["$N++", "++$N"]) }, { "focus-metavariable": "$N" }] }],
+    "pattern-sanitizers": calls(["random_bytes", "openssl_random_pseudo_bytes", "hash_hmac", "random_int"]),
+    "pattern-sinks": [{ patterns: [{ pattern: "setcookie($NAME, $V, ...)" }, { "focus-metavariable": "$V" }, matches("$NAME", "(?i).*(sess|token|auth|login|remember).*")] }]
+  },
+  {
+    id: "encryption-ecb",
+    languages: ["php"],
+    severity: "ERROR",
+    message: "ECB encrypts equal pieces of text to equal results, so parts can be recognized and swapped without knowing the key. Use aes-256-gcm with a new random nonce each time.",
+    metadata: meta3("Weak Encryption", "MEDIUM"),
+    patterns: [{ "pattern-either": each(["openssl_encrypt($D, $ALGO, ...)", "openssl_decrypt($D, $ALGO, ...)"]) }, matches("$ALGO", "(?i).*-ecb.*")]
+  },
+  {
+    id: "encryption-key-in-code",
+    languages: ["regex"],
+    severity: "ERROR",
+    paths: { include: ["*.php", "*.inc"] },
+    message: "The encryption key is written in the code, so everyone who can read the code can decrypt the data. Keep it in a setting outside the project.",
+    metadata: meta3("Hard-coded Key", "HIGH", "MEDIUM"),
+    "pattern-regex": String.raw`(?i)define\s{0,9}\(\s{0,9}["'](\w{0,40}KEY\w{0,40})["']\s{0,9},\s{0,9}["'][^"'\n]{6,200}["'](?=[\s\S]{0,20000}openssl_(?:en|de)crypt\s{0,9}\([^;]{0,300}\b\1\b)`
+  },
+  {
+    id: "password-in-code",
+    languages: ["php"],
+    severity: "ERROR",
+    message: "A password is compared with one that is written in the code, so everyone who can read the code can log in. Store a password_hash() outside the code and use password_verify().",
+    metadata: meta3("Hard-coded Password", "HIGH", "MEDIUM"),
+    patterns: [{ "pattern-either": each(['$P == "$TEXT"', '$P === "$TEXT"', '"$TEXT" == $P', '"$TEXT" === $P']) }, matches("$P", String.raw`(?i)^\$\w*(passw|pwd)\w*$|^\$_(POST|GET|REQUEST)\[["']\w*(passw|pwd)\w*["']\]$`), matches("$TEXT", String.raw`^.{3,}$`)]
+  },
+  {
+    id: "redirect-from-request",
+    languages: ["php"],
+    severity: "WARNING",
+    mode: "taint",
+    message: "Visitor input decides where the visitor is sent, so a link to this site can lead to a fake one. Allow only addresses within the site.",
+    metadata: meta3("Open Redirect", "MEDIUM", "MEDIUM"),
     "pattern-sources": PHP_INPUT,
-    "pattern-sanitizers": [...calls(["escapeshellarg", "escapeshellcmd", "intval", "floatval", "count", "strlen", "in_array", "md5", "sha1", "hash", "bin2hex"]), ...FILTERED, ...NUMBER_OR_YES_NO, asKey, throughOwnCode(passers.prints, COMMANDS)],
-    "pattern-sinks": COMMANDS.map((c) => argument(`${c}($ARG, ...)`))
+    "pattern-sanitizers": [...calls(["intval", "urlencode", "rawurlencode", "http_build_query", "wp_validate_redirect", "basename", "md5"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, ...BEHIND_START, asKey, throughOwnCode(passers.prints, ["header", "redirect", "wp_redirect", "away", "to", ...CHECKS])],
+    "pattern-sinks": [
+      { patterns: [{ pattern: "header($ARG, ...)" }, { "focus-metavariable": "$ARG" }, matches("$ARG", String.raw`(?is)^["']\s*location\s*:.*`)] },
+      argument("redirect($ARG, ...)"),
+      argument("wp_redirect($ARG, ...)"),
+      argument("redirect()->$TO($ARG, ...)", "$ARG", matches("$TO", "^(to|away)$")),
+      argument("$THIS->redirect($ARG, ...)", "$ARG", matches("$THIS", String.raw`^\$(this|response|res)$`)),
+      argument("new RedirectResponse($ARG, ...)")
+    ]
   },
   {
     id: "include-from-request",
@@ -49330,13 +49494,24 @@ var phpRules = (escape2, passers) => [
     metadata: meta3("Weak Password Storage", "HIGH"),
     patterns: [
       { "pattern-either": [{ pattern: "md5($X)" }, { pattern: "sha1($X)" }, { pattern: 'hash("$ALG", $X)' }] },
-      { "metavariable-regex": { metavariable: "$X", regex: "(?i)^(?!.*hash).*(passw|\\bpwd\\b).*" } }
+      { "metavariable-regex": { metavariable: "$X", regex: "(?i)^(?!.*hash).*(passw|\\bpwd\\b|\\$pass(_\\w+)?\\b).*" } }
     ]
   }
 ];
 
 // src/rules.ts
-var REPLACED = ["php.lang.security.injection.echoed-request.echoed-request", "php.lang.security.injection.printed-request.printed-request", "php.lang.security.injection.tainted-filename.tainted-filename"];
+var REPLACED = [
+  "php.lang.security.injection.echoed-request.echoed-request",
+  "php.lang.security.injection.printed-request.printed-request",
+  "php.lang.security.injection.tainted-filename.tainted-filename",
+  "php.lang.security.injection.tainted-sql-string.tainted-sql-string",
+  "php.lang.security.injection.tainted-exec.tainted-exec",
+  "php.lang.security.tainted-exec.tainted-exec",
+  "python.django.security.injection.tainted-sql-string.tainted-sql-string",
+  "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
+  "javascript.express.security.audit.xss.direct-response-write.direct-response-write",
+  "python.flask.security.audit.directly-returned-format-string.directly-returned-format-string"
+];
 var ownRules = (escape2, passers = NO_PASSERS) => JSON.stringify({ rules: [
   ...phpRules(escape2, passers),
   {
@@ -49346,7 +49521,7 @@ var ownRules = (escape2, passers = NO_PASSERS) => JSON.stringify({ rules: [
     mode: "taint",
     message: "Text from the page address is placed in the page as HTML, so a crafted link can run a script in the visitor's browser. Use textContent, or clean it first.",
     metadata: meta3("Cross-Site-Scripting (XSS)", "MEDIUM"),
-    "pattern-sources": [{ pattern: "location.hash" }, { pattern: "location.search" }, { pattern: "location.href" }, { pattern: "window.location.hash" }, { pattern: "window.location.search" }, { pattern: "document.URL" }, { pattern: "document.referrer" }],
+    "pattern-sources": [{ pattern: "location.hash" }, { pattern: "location.search" }, { pattern: "location.href" }, { pattern: "window.location.hash" }, { pattern: "window.location.search" }, { pattern: "document.URL" }, { pattern: "document.location.hash" }, { pattern: "document.location.search" }, { pattern: "document.location.href" }, { pattern: "window.location.href" }, { pattern: "document.referrer" }],
     "pattern-sanitizers": [{ pattern: "DOMPurify.sanitize(...)" }, { pattern: "encodeURIComponent(...)" }, { pattern: "parseInt(...)" }, { pattern: "Number(...)" }],
     "pattern-sinks": [{ patterns: [{ "pattern-either": [{ pattern: "$E.innerHTML = $V" }, { pattern: "$E.outerHTML = $V" }] }, { "focus-metavariable": "$V" }] }, { pattern: "document.write(...)" }, { pattern: "$E.insertAdjacentHTML(...)" }]
   }
@@ -49556,8 +49731,8 @@ async function scanSecrets(root, nested = [], change) {
       scanned++;
       return limited(buf.length, () => findSecrets(decode3(buf), file3));
     } catch (e) {
-      const code2 = e.code;
-      if (code2 !== "ENOENT") gaps.push({ file: file3, reason: code2 ? `unreadable (${code2})` : e.message });
+      const code3 = e.code;
+      if (code3 !== "ENOENT") gaps.push({ file: file3, reason: code3 ? `unreadable (${code3})` : e.message });
       return [];
     }
   })).flat();
@@ -49662,20 +49837,51 @@ async function scanHistory(root, timeoutMs = 9e4) {
       lines.forEach(onLine);
     }
   })();
-  const [code2] = await Promise.all([closed, read]).finally(() => clearTimeout(timer));
+  const [code3] = await Promise.all([closed, read]).finally(() => clearTimeout(timer));
   if (hidden) gaps.push({ file: "git history", reason: `${hidden} change(s) to text files are stored as binary and were not searched` });
   if (timedOut) gaps.push({ file: "git history", reason: `stopped after ${timeoutMs / 1e3} seconds and ${commits} commits; older commits not scanned` });
-  else if (code2 !== 0) throw new Error(`git history could not be read: ${stderr.trim() || `git exited with ${code2}`}`);
+  else if (code3 !== 0) throw new Error(`git history could not be read: ${stderr.trim() || `git exited with ${code3}`}`);
   return { secrets: [...found.values()].sort((a, b) => b.date.localeCompare(a.date)), commits, gaps };
+}
+
+// src/remember.ts
+import { createHash as createHash5 } from "node:crypto";
+import { realpath as realpath2, stat as stat2 } from "node:fs/promises";
+var DAY2 = 24 * 36e5;
+var digest = (...parts) => createHash5("sha256").update(JSON.stringify(parts)).digest("hex");
+var META = ["category", "subcategory", "confidence", "likelihood", "impact", "vulnerability_class"];
+var short = (r) => ({ check_id: r.check_id, path: r.path, start: r.start, end: r.end, extra: { message: r.extra?.message, severity: r.extra?.severity, metadata: Object.fromEntries(META.filter((k) => k in (r.extra?.metadata ?? {})).map((k) => [k, r.extra.metadata[k]])) } });
+async function programStamp(program) {
+  try {
+    const path2 = await realpath2(program), s = await stat2(path2);
+    return `${path2}:${s.size}:${s.mtimeMs}`;
+  } catch {
+    return program;
+  }
+}
+async function recall(name, key, hashes) {
+  const book = (await cacheGet(name))?.value, out = /* @__PURE__ */ new Map();
+  if (book?.key !== key || !book.files) return out;
+  for (const [file3, hash3] of hashes) {
+    const e = Object.hasOwn(book.files, file3) ? book.files[file3] : void 0, age = e ? Date.now() - e.at : -1;
+    if (e && e.hash === hash3 && age >= 0 && age < DAY2 && Array.isArray(e.results) && Array.isArray(e.errors)) out.set(file3, e);
+  }
+  return out;
+}
+async function remember(name, key, fresh) {
+  if (!fresh.size) return;
+  const book = (await cacheGet(name))?.value, now = Date.now();
+  const kept = book?.key === key && book.files ? Object.entries(book.files).filter(([, e]) => now - e.at < DAY2) : [];
+  await cacheSet(name, { key, files: Object.fromEntries([...kept, ...[...fresh].map(([file3, a]) => [file3, { hash: a.hash, at: now, results: a.results.map(short), errors: a.errors }])]) });
 }
 
 // src/stage.ts
 import { constants as constants2 } from "node:fs";
-import { copyFile as copyFile2, lstat as lstat4, mkdir as mkdir2, mkdtemp as mkdtemp3, readFile as readFile6, realpath as realpath2, rm as rm4, writeFile as writeFile5 } from "node:fs/promises";
+import { copyFile as copyFile2, lstat as lstat4, mkdir as mkdir2, mkdtemp as mkdtemp3, readFile as readFile6, realpath as realpath3, rm as rm4, writeFile as writeFile5 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
 import { dirname as dirname3, join as join9, relative as relative2 } from "node:path";
 async function withLocalCopy(root, files, use, change) {
-  const dir = await realpath2(await mkdtemp3(join9(tmpdir4(), "repoguard-copy-")));
+  const dir = await realpath3(await mkdtemp3(join9(tmpdir4(), "repoguard-copy-")));
   try {
     await mapLimit(files, 16, async (path2) => {
       const to = join9(dir, relative2(root, path2));
@@ -49689,6 +49895,189 @@ async function withLocalCopy(root, files, use, change) {
     await rm4(dir, { recursive: true, force: true });
   }
 }
+
+// src/web.ts
+var code = String.raw;
+var trust = (functions, methods) => ({ exact: true, "pattern-either": [
+  { patterns: [{ pattern: "$F(...)" }, matches("$F", `^(?!(${functions})$)[A-Za-z_$][\\w$]*$`)] },
+  { patterns: [{ pattern: "$O.$M(...)" }, matches("$M", `^(?!(${methods})$).*`)] }
+] });
+var FIXED_LIST = code`(?i)^[\w.$]*(allow|valid|permit|known|safe|white|trusted|supported)[\w.$]*$|(?-i:^[A-Z][A-Z0-9_]+$)`;
+var behindStart = (template) => [
+  { patterns: [{ pattern: "$A + $B" }, { "focus-metavariable": "$B" }, matches("$A", code`(?s)^(?!["'\x60](https?:)?(//)?["'\x60]$).*`)] },
+  { patterns: [{ pattern: "$TEXT" }, matches("$TEXT", template)] }
+];
+var OWN_START = code`(https?://[^/$\{"'\x60]+[/?#]|/[^/\\$\{"'\x60]|\$?\{(process\.env|os\.environ|settings\.|config\.|this\.|self\.|[A-Z][A-Z0-9_]*\}|\w*(base|api|origin|endpoint)\w*\}))`;
+var SQL_TEXT = code`(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s.*`;
+var build = (languages, sources, safe) => (k) => ({
+  id: k.id,
+  languages,
+  severity: k.severity ?? "ERROR",
+  mode: "taint",
+  message: k.message,
+  metadata: k.about,
+  "pattern-sources": k.from ?? sources,
+  "pattern-sanitizers": [...safe, ...k.safe ?? []],
+  "pattern-sinks": k.sinks
+});
+var TEXT = {
+  command: "Visitor input is part of a command that runs on the server, so a visitor may run commands of their own. Avoid the command, or pass the values as a separate list without a shell.",
+  code: "Visitor input is run as program code, so a visitor may take over the server. Do not evaluate it.",
+  sql: "Visitor input is part of a database command, so a visitor may read or change other data. Pass values separately, with placeholders in the command.",
+  request: "Visitor input decides which address the server connects to, so a visitor may reach internal systems. Check the host against a fixed list.",
+  file: "Visitor input is part of a file name, so a visitor may reach other files on the server. Keep only the base name, or choose from a fixed list.",
+  redirect: "Visitor input decides where the visitor is sent, so a link to this site can lead to a fake one. Allow only addresses within the site.",
+  page: "Visitor input is placed in the page, apparently without escaping, so a crafted link can run a script in the visitor's browser. Escape it, or use a template."
+};
+var XSS = "Cross-Site-Scripting (XSS)";
+var SSRF = "Server-Side Request Forgery (SSRF)";
+var JS_REQUEST = code`^(this\.)?(req|request|ctx|context|c)(\.(req|request))?$`;
+var JS_INPUT = [
+  // request.query("SELECT ...") is a database call in some packages, so a call does not count here.
+  { patterns: [{ pattern: "$REQ.$PART" }, { "pattern-not-inside": "$REQ.$PART(...)" }, matches("$REQ", JS_REQUEST), matches("$PART", "^(query|body|params|cookies|headers|files|file|payload)$")] },
+  { patterns: [{ pattern: "$REQ.$READ(...)" }, matches("$REQ", JS_REQUEST), matches("$READ", "^(json|formData|text|param|header)$")] },
+  { patterns: [{ pattern: "$REQ.query($KEY)" }, matches("$REQ", code`^(c|ctx|context)\.req$`)] },
+  { patterns: [{ "pattern-either": [{ pattern: "$REQ.nextUrl.searchParams" }, { pattern: "$REQ.url" }, { pattern: "$REQ.originalUrl" }] }, matches("$REQ", JS_REQUEST)] }
+];
+var JS_BACK_F = "String|decodeURIComponent|decodeURI|unescape|join|resolve|normalize|format|require|eval|exec|execSync|fetch|spawn|spawnSync|got|axios|request|needle|redirect";
+var JS_BACK_M = "trim|trimStart|trimEnd|toString|valueOf|replace|replaceAll|concat|slice|substring|substr|toLowerCase|toUpperCase|split|join|resolve|normalize|padStart|padEnd|repeat|map|filter|flat|flatMap|reverse|at|pop|shift|find|reduce|format|parse|stringify|assign|entries|values|keys|from|get|getAll|json|formData|text|param|header|query|raw|then";
+var JS_NUMBER = [
+  ...each(["Number(...)", "parseInt(...)", "parseFloat(...)", "Number.parseInt(...)", "Number.parseFloat(...)", "Boolean(...)", "Math.$M(...)", "encodeURIComponent(...)", "typeof $X", "+$X", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y", "$X.length"]),
+  { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] },
+  { "by-side-effect": true, patterns: [{ "pattern-either": [{ pattern: "$LIST.includes($X)" }, { pattern: "$LIST.has($X)" }] }, matches("$LIST", FIXED_LIST), { "focus-metavariable": "$X" }] }
+];
+var FS = "readFile|readFileSync|createReadStream|writeFile|writeFileSync|createWriteStream|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|readdir|readdirSync|open|openSync";
+var JS_SQL = code`query|execute|raw|whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe`;
+var JS_LOOKED_FOR = `${FS}|${JS_SQL}|exec|execSync|execAsync|execPromise|spawn|spawnSync|eval|evaluate|runInNewContext|runInThisContext|runInContext|\\$where|all|run|each|prepare|post|put|patch|delete|head|request|stream|sendFile|download|redirect|send|write|end|includes|has`;
+var js = build(["javascript", "typescript"], JS_INPUT, [...JS_NUMBER, trust(`${JS_BACK_F}|${JS_LOOKED_FOR}`, `${JS_BACK_M}|${JS_LOOKED_FOR}`)]);
+var jsUntrusting = build(["javascript", "typescript"], JS_INPUT, JS_NUMBER);
+var method = (object3, names, regex = "") => argument(`${object3}.$RUN($ARG, ...)`, "$ARG", matches("$RUN", `^(${names})$`), ...regex ? [matches(object3, regex)] : []);
+var JS_ESCAPES = [{ pattern: "({...})" }, { patterns: [{ "pattern-either": [{ pattern: "$F(...)" }, { pattern: "$O.$F(...)" }] }, matches("$F", "(?i)^(escape.*|.*escape(html|xml)?|sanitize.*|purify|encode.*|stringify)$")] }];
+var JS_PAGE = [argument("$RES.$RUN($ARG)", "$ARG", matches("$RES", code`^(res|response|reply)(\.(status|type|code)\(.*\))?$`), matches("$RUN", "^(send|write|end)$"))];
+var JS_SQL_TAG = [{ pattern: "sql`...`" }, { pattern: "SQL`...`" }, { pattern: "$O.sql`...`" }, { pattern: "$O.escape(...)" }, { pattern: "$O.escapeId(...)" }];
+var javascript = [
+  js({ id: "js-command-from-request", message: TEXT.command, about: meta3("Command Injection", "HIGH"), sinks: [
+    ...["exec", "execSync", "execAsync", "execPromise"].map((f) => argument(`${f}($ARG, ...)`)),
+    method("$CP", "exec|execSync|execAsync", code`(?i)^(cp|proc|child|child_?process|shell|shelljs|require\(.*\))$`),
+    ...["spawn", "spawnSync", "$CP.spawn", "$CP.spawnSync"].map((f) => argument(`${f}($ARG, ..., {..., shell: true, ...})`))
+  ] }),
+  js({ id: "js-code-from-request", message: TEXT.code, about: meta3("Code Injection", "HIGH"), sinks: [
+    argument("eval($ARG)"),
+    argument("new Function(..., $ARG)"),
+    argument("Function(..., $ARG)"),
+    method("$VM", "runInNewContext|runInThisContext|runInContext"),
+    argument("new vm.Script($ARG, ...)")
+  ] }),
+  js({ id: "js-formula-from-request", message: "Visitor input is evaluated as a formula, query or script. Older versions of such packages let a visitor run any code. Keep the package up to date and limit what is accepted.", about: meta3("Code Injection", "HIGH", "MEDIUM"), sinks: [argument("$M.eval($ARG, ...)"), argument("$M.evaluate($ARG, ...)")] }),
+  js({ id: "js-nosql-where-from-request", message: "Visitor input is part of a $where condition, which MongoDB runs as JavaScript. A visitor may read other data or stall the database. Use normal conditions such as { name: value }.", about: meta3("NoSQL Injection", "HIGH"), sinks: [
+    argument("({..., $where: $ARG, ...})"),
+    argument("$Q.$where($ARG)")
+  ] }),
+  js({ id: "js-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), safe: JS_SQL_TAG, sinks: [
+    method("$DB", JS_SQL),
+    // Many objects have a get() or run(), so there the text itself has to look like SQL.
+    argument("$DB.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(all|get|run|each|exec|prepare)$"), matches("$ARG", code`(?is)^["'\x60]\s*(select|insert|update|delete|replace|with)\s.*`))
+  ] }),
+  js({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart("^\\x60" + OWN_START), sinks: [
+    argument("fetch($ARG, ...)"),
+    argument("got($ARG, ...)"),
+    argument("axios($ARG, ...)"),
+    argument("needle($M, $ARG, ...)"),
+    argument("axios({..., url: $ARG, ...})"),
+    method("$HTTP", "get|post|put|patch|delete|head|request|stream", "^(axios|got|needle|superagent|http|https|request|undici|ky)$")
+  ] }),
+  js({ id: "js-file-name-from-request", message: TEXT.file, about: meta3("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["$P.basename(...)", "basename(...)"]), sinks: [
+    method("$FS", FS, code`(?i)^(fs|fsp|fse|fs_?promises|fs\.promises|promises)$`),
+    ...FS.split("|").filter((f) => /File|Stream/.test(f)).map((f) => argument(`${f}($ARG, ...)`)),
+    argument("$RES.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(sendFile|download)$"), { "pattern-not": "$RES.$RUN($ARG, {..., root: $ROOT, ...}, ...)" })
+  ] }),
+  js({ id: "js-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart("^\\x60" + OWN_START), sinks: [
+    argument("$RES.redirect($ARG)"),
+    argument("$RES.redirect($STATUS, $ARG)"),
+    argument("redirect($ARG, ...)")
+  ] }),
+  js({ id: "js-page-from-request", message: TEXT.page, about: meta3(XSS, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: JS_ESCAPES, sinks: JS_PAGE }),
+  // The same for everything the project's own functions return: mostly stored data, so only a weak hint.
+  jsUntrusting({ id: "js-page-after-own-function", message: TEXT.page, about: meta3(XSS, "MEDIUM", "LOW"), severity: "WARNING", safe: JS_ESCAPES, sinks: JS_PAGE })
+];
+var PY_REQUEST = code`^(self\.)?(flask\.)?request$`;
+var HANDLER = ["def", "async def"];
+var PY_INPUT = [
+  { patterns: [{ pattern: "$REQ.$PART" }, matches("$REQ", PY_REQUEST), matches("$PART", "^(args|form|values|data|json|cookies|headers|files|query_string|GET|POST|COOKIES|META|FILES|body|query_params|path_params)$")] },
+  { patterns: [{ pattern: "$REQ.$READ(...)" }, matches("$REQ", PY_REQUEST), matches("$READ", "^(get_json|get_data|json|form|body)$")] },
+  // Text and models that FastAPI and Flask pass to the function of a page. Numbers and the application's own objects are not visitor text.
+  ...HANDLER.flatMap((def) => ["$P: $T", "$P: $T = $D"].map((p) => ({ patterns: [
+    { "pattern-inside": `@$APP.$VERB(...)
+${def} $NAME(..., ${p}, ...): ...` },
+    { "focus-metavariable": "$P" },
+    matches("$VERB", "^(get|post|put|patch|delete|route|api_route)$"),
+    matches("$T", code`^(?!(int|float|bool|UUID|date|datetime|Decimal)\b)(?!(?i:.*(session|dep\b|depends|database|\bdb\b|service|request|response|current|client|settings|tasks|repo|engine|int\b|float|bool|uuid))).*`),
+    ...p.includes("$D") ? [matches("$D", code`(?s)^(?!(Depends|Security)\b).*`)] : []
+  ] }))),
+  { patterns: [{ "pattern-inside": "@$APP.route($PATH, ...)\ndef $NAME(..., $P, ...): ..." }, { "focus-metavariable": "$P" }, matches("$PATH", code`(?s)^(?!.*<(int|float|uuid):).*<.*`)] }
+];
+var PY_BACK_F = "str|repr|format|list|tuple|dict|set|sorted|reversed|bytes|bytearray|map|filter|next|iter|max|min|unquote|unquote_plus|text|Markup|mark_safe|open|eval|exec|compile|system|popen|urlopen|redirect|HttpResponse|HTMLResponse|make_response|send_file|Path|join";
+var PY_BACK_M = "get|getlist|getvalue|pop|items|values|keys|to_dict|dict|model_dump|copy|format|join|strip|lstrip|rstrip|lower|upper|title|capitalize|replace|split|rsplit|splitlines|partition|rpartition|removeprefix|removesuffix|encode|decode|read|loads|dumps|unquote|unquote_plus|get_json|get_data|json|form|body|joinpath|normpath|abspath|text|Path|mark_safe|Markup|b64decode";
+var PY_NUMBER = [
+  ...each(["int(...)", "float(...)", "bool(...)", "len(...)", "uuid.UUID(...)", "UUID(...)", "isinstance(...)", "$X == $Y", "$X != $Y", "quote(...)", "quote_plus(...)", "urllib.parse.quote(...)", "urlencode(...)", "$X.isdigit()"]),
+  { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] },
+  { "by-side-effect": true, patterns: [{ "pattern-either": [{ pattern: "$X in $LIST" }, { pattern: "$X not in $LIST" }] }, matches("$LIST", FIXED_LIST), { "focus-metavariable": "$X" }] }
+];
+var PY_LOOKED_FOR = "system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql|RawSQL|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|FileResponse|RedirectResponse|HttpResponseRedirect|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree";
+var py = build(["python"], PY_INPUT, [...PY_NUMBER, trust(`${PY_BACK_F}|${PY_LOOKED_FOR}`, `${PY_BACK_M}|${PY_LOOKED_FOR}|open|send_file|redirect`)]);
+var PY_ESCAPES = each(["escape(...)", "$M.escape(...)", "conditional_escape(...)", "format_html(...)", "bleach.clean(...)", "nh3.clean(...)", "json.dumps(...)", "jsonify(...)"]);
+var PY_WEB = "get|post|put|patch|delete|head|request|stream";
+var python = [
+  py({ id: "py-command-from-request", message: TEXT.command, about: meta3("Command Injection", "HIGH"), safe: each(["shlex.quote(...)", "quote(...)"]), sinks: [
+    argument("os.system($ARG)"),
+    argument("os.popen($ARG, ...)"),
+    argument("subprocess.getoutput($ARG)"),
+    argument("subprocess.getstatusoutput($ARG)"),
+    argument("asyncio.create_subprocess_shell($ARG, ...)"),
+    argument("subprocess.$RUN($ARG, ..., shell=True, ...)")
+  ] }),
+  py({ id: "py-code-from-request", message: TEXT.code, about: meta3("Code Injection", "HIGH"), sinks: [argument("eval($ARG, ...)"), argument("exec($ARG, ...)")] }),
+  py({ id: "py-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), sinks: [
+    method("$DB", "execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql"),
+    argument("text($ARG)"),
+    argument("$SA.text($ARG)", "$ARG", matches("$SA", "^(sa|sqlalchemy|db)$")),
+    argument("RawSQL($ARG, ...)"),
+    { exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", code`(?is)^[\s(]*[frbu]{0,2}["']+\s*${SQL_TEXT}`)] }
+  ] }),
+  py({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart(code`^[fF]["']+` + OWN_START), sinks: [
+    argument(`$HTTP.$RUN($ARG, ...)`, "$ARG", matches("$HTTP", code`^(requests|httpx|urllib3|(aiohttp_|http_)?(session|client))$`), matches("$RUN", `^(${PY_WEB})$`)),
+    argument("urllib.request.urlopen($ARG, ...)"),
+    argument("urlopen($ARG, ...)"),
+    argument("urllib.request.urlretrieve($ARG, ...)")
+  ] }),
+  py({ id: "py-file-name-from-request", message: TEXT.file, about: meta3("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["secure_filename(...)", "$M.secure_filename(...)", "os.path.basename(...)", "basename(...)", "safe_join(...)"]), sinks: [
+    argument("open($ARG, ...)"),
+    argument("io.open($ARG, ...)"),
+    argument("send_file($ARG, ...)"),
+    argument("FileResponse($ARG, ...)"),
+    argument("FileResponse(..., path=$ARG, ...)"),
+    argument("os.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(remove|unlink|listdir|rmdir|makedirs|mkdir|open)$")),
+    argument("shutil.rmtree($ARG, ...)")
+  ] }),
+  py({ id: "py-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart(code`^[fF]["']+` + OWN_START), sinks: [
+    argument("redirect($ARG, ...)"),
+    argument("RedirectResponse($ARG, ...)"),
+    argument("RedirectResponse(..., url=$ARG, ...)"),
+    argument("HttpResponseRedirect($ARG, ...)")
+  ] }),
+  py({ id: "py-page-from-request", message: TEXT.page, about: meta3(XSS, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...PY_ESCAPES, ...each(["{...}", "subprocess.$RUN(...)", "requests.$RUN(...)", "httpx.$RUN(...)", "open(...)"])], sinks: [
+    argument("HttpResponse($ARG, ...)"),
+    argument("HTMLResponse($ARG, ...)"),
+    argument("HTMLResponse(..., content=$ARG, ...)"),
+    argument("make_response($ARG, ...)"),
+    argument("mark_safe($ARG)"),
+    argument("Markup($ARG)"),
+    // Flask sends returned text as a page; FastAPI sends it as JSON.
+    { exact: true, patterns: [{ "pattern-inside": "from flask import $ANY\n...\n" }, { "pattern-inside": "@$APP.$ROUTE(...)\ndef $NAME(...): ..." }, { pattern: "return $ARG" }, { "focus-metavariable": "$ARG" }] }
+  ] })
+];
+var readsVisitor = (file3, text) => /\.([cm]?[jt]s|[jt]sx|vue)$/i.test(file3) ? /\b(?:req|request|ctx|context|c)\s{0,9}\??\.\s{0,9}(?:query|body|params?|cookies|headers?|files?|payload|json|formData|text|nextUrl|url|originalUrl)\b/.test(text) : /\.py$/i.test(file3) && /\brequest\s{0,9}\.\s{0,9}\w|@[\w.]{1,100}\.(?:get|post|put|patch|delete|route|api_route)\s{0,9}\(/.test(text);
+var webRules = () => JSON.stringify({ rules: [...javascript, ...python] });
 
 // src/code.ts
 var CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|h|hpp|html?)$/i;
@@ -49726,7 +50115,9 @@ function harmless(rule, lines, text) {
     const tag = /<(script|link)\b[^>]*/i.exec(lines);
     return !!tag && tag[1].toLowerCase() === "link" && !/\brel\s*=\s*["']?[^"'>]*(stylesheet|preload)/i.test(tag[0]);
   }
-  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}/.test(lines);
+  if (/raw-html-format$/.test(rule) && /\bescape\(/.test(lines)) return true;
+  if (/path-join-resolve-traversal$/.test(rule) && /\bbasename\(/.test(lines)) return true;
+  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b/i.test(lines);
   if (/tainted-sql-string$/.test(rule)) return /<\/?[a-z][a-z0-9]*[\s>]/i.test(lines) && !/\b(select\b(?!\s*>)[^<>]*\bfrom|insert\s+(ignore\s+)?into|replace\s+into|update\b[^<>]*\bset|delete\s+from|(create|alter|drop|truncate)\s+(table|database|view|index|user)|union\s+(all\s+)?select|where\b[^<>]*(=|\blike\b|\bin\b))/i.test(lines);
   if (/use-defused-xml$/.test(rule)) return !/\b(fromstring|fromstringlist|parse|parseString|iterparse|XML|XMLID|XMLParser|XMLPullParser|make_parser)\s*\(/.test(text);
   return false;
@@ -49737,7 +50128,8 @@ async function scanSource(root, isTest, change) {
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed2] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   for (const { path: path2 } of changed2?.staged ?? []) if (CODE.test(path2)) gaps.push({ file: rel(root, path2), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
-  const helpers = /* @__PURE__ */ new Set(), short = /* @__PURE__ */ new Set(), takers = [];
+  const helpers = /* @__PURE__ */ new Set(), short2 = /* @__PURE__ */ new Set(), takers = [], visited = [], hashes = /* @__PURE__ */ new Map();
+  const unknown2 = /* @__PURE__ */ new Map(), keepers = [];
   let input2 = false;
   let generated = 0, thirdParty = 0, tests = 0;
   const picked = (await mapLimit(all, 16, async (path2) => {
@@ -49775,12 +50167,19 @@ async function scanSource(root, isTest, change) {
         gaps.push({ file: file3, reason: "larger than 1 MB, skipped" });
         return [];
       }
+      if (limited(text.length, () => readsVisitor(file3, text))) visited.push(path2);
       if (/\.(php|phtml|inc)$/i.test(file3)) limited(text.length, () => {
         for (const name of escapers(text)) helpers.add(name);
-        for (const name of shortPassers(text)) short.add(name);
-        if (HAS_INPUT.test(text)) input2 = true;
-        if (/\bfunction\b[^(){}]{0,100}\([^()]{0,300}\$/.test(text) && /\breturn\b/.test(text)) takers.push(file3);
+        for (const name of shortPassers(text)) short2.add(name);
+        const open4 = includesUnknown(text);
+        if (open4.length) unknown2.set(file3, open4);
+        if (HAS_INPUT.test(text)) {
+          input2 = true;
+          keepers.push({ path: path2, session: /\$_SESSION\s{0,9}\[[^\]\n]{1,100}\]\s{0,9}=(?!=)/.test(text), names: new Set([...text.matchAll(/\$([a-z_]\w{0,60})\s{0,20}=(?!=)/gi)].map((m) => m[1])) });
+        }
+        if (/\bfunction\b[^(){}]{0,100}\([^()]{0,300}\$/.test(text) && /\breturn\b/.test(text)) takers.push(path2);
       });
+      hashes.set(path2, digest(text));
       return text.trim() ? [path2] : [];
     } catch (e) {
       if (e.code !== "ENOENT") gaps.push({ file: file3, reason: e.code ? `unreadable (${e.code})` : e.message });
@@ -49788,81 +50187,120 @@ async function scanSource(root, isTest, change) {
     }
   })).flat();
   if (!input2) takers.length = 0;
-  if (!picked.length) return { issues: [], files: 0, generated, thirdParty, tests, partly: 0, gaps };
+  const wanted = new Set([...unknown2.values()].flat());
+  const helping = [.../* @__PURE__ */ new Set([...takers, ...keepers.filter((k) => k.session || [...k.names].some((n) => wanted.has(n))).map((k) => k.path)])];
+  if (!picked.length) return { issues: [], files: 0, generated, thirdParty, tests, partly: 0, reused: 0, gaps };
   const extra = await mkdtemp4(join10(tmpdir5(), "repoguard-rules-"));
   try {
-    const own3 = join10(extra, "own.yml"), helping = join10(extra, "helping.yml"), texts = /* @__PURE__ */ new Map();
+    const texts = /* @__PURE__ */ new Map();
     const textOf = (file3) => {
       if (!texts.has(file3)) texts.set(file3, readProjectFile(join10(root, file3)).catch(() => ""));
       return texts.get(file3);
     };
-    const report2 = await withLocalCopy(root, picked, async (dir) => {
-      await writeFile6(join10(dir, ".semgrepignore"), "# nothing: repoguard already chose the files\n");
-      const { SEMGREP_APP_TOKEN: _, ...env } = process.env;
-      const scan = async (jobs2, targets, configs = [...RULESETS, own3]) => {
-        const args = [
-          "scan",
-          "--json",
-          "--time",
-          "--quiet",
-          "--metrics=off",
-          "--disable-version-check",
-          "--disable-nosem",
-          "--no-git-ignore",
-          "--timeout",
-          "20",
-          "--jobs",
-          String(jobs2),
-          ...REPLACED.flatMap((r) => ["--exclude-rule", r]),
-          ...configs.flatMap((c) => ["--config", c]),
-          "--",
-          ...targets
-        ];
-        const opts = { cwd: dir, timeout: 24e4, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
-        const out = await start(program, args, opts).catch((e) => {
-          if (e.killed) throw new Error("Semgrep did not finish within 240 seconds; scan a subfolder instead");
-          if (!e.stdout) throw new Error(`Semgrep failed: ${e.message.split("\n")[0].slice(0, 200)}`);
-          return { stdout: e.stdout };
-        });
-        const report3 = JSON.parse(out.stdout);
-        if (!Array.isArray(report3?.results) || !Array.isArray(report3.paths?.scanned)) throw new Error("Semgrep gave an unexpected answer");
-        const fatal = (report3.errors ?? []).find((e) => e.level === "error" && !e.path);
-        if (fatal) throw new Error(`Semgrep failed: ${String(fatal.message).slice(0, 250)}`);
-        return report3;
-      };
-      const jobs = Math.max(1, Math.min(4, availableParallelism() >> 1));
-      let passers = { ...NO_PASSERS, prints: [...short], namesFile: [...short] };
-      if (takers.length) {
-        await writeFile6(helping, passerRules([...helpers]));
-        const found = await scan(jobs, takers.map((f) => `./${f}`), [helping]).catch(() => void 0);
-        if (!found) gaps.push({ file: "own code", reason: "could not find out which of the project's own functions hand visitor input back unchanged; mistakes behind those only show as weak hints" });
-        const names = (use) => [.../* @__PURE__ */ new Set([...short, ...(found?.results ?? []).filter((r) => String(r.check_id).split(".").at(-1).startsWith(use)).map((r) => String(r.extra?.message))])].filter((n) => /^\$?\w{1,100}$/.test(n) && !TOO_COMMON.test(n)).slice(0, 2e3);
-        passers = { prints: names("prints"), namesFile: names("names-file") };
+    const { SEMGREP_APP_TOKEN: _, ...env } = process.env;
+    const scan = async (dir, jobs2, targets, configs) => {
+      const args = [
+        "scan",
+        "--json",
+        "--time",
+        "--quiet",
+        "--metrics=off",
+        "--disable-version-check",
+        "--disable-nosem",
+        "--no-git-ignore",
+        "--timeout",
+        "20",
+        "--jobs",
+        String(jobs2),
+        ...REPLACED.flatMap((r) => ["--exclude-rule", r]),
+        ...configs.flatMap((c) => ["--config", c]),
+        "--",
+        ...targets
+      ];
+      const opts = { cwd: dir, timeout: 24e4, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
+      const out = await start(program, args, opts).catch((e) => {
+        if (e.killed) throw new Error("Semgrep did not finish within 240 seconds; scan a subfolder instead");
+        if (!e.stdout) throw new Error(`Semgrep failed: ${e.message.split("\n")[0].slice(0, 200)}`);
+        return { stdout: e.stdout };
+      });
+      const report3 = JSON.parse(out.stdout);
+      const page = (p) => String(p).replace(INLINE, "");
+      for (const r of report3?.results ?? []) r.path = page(r.path);
+      for (const e of report3?.errors ?? []) if (e.path) {
+        if (String(e.path).endsWith(INLINE) && [e.type].flat()[0] === "PartialParsing") e.inline = true;
+        e.path = page(e.path);
       }
-      await writeFile6(own3, ownRules([...helpers], passers));
-      const first = await scan(jobs, ["."]);
-      const open4 = async (report3) => {
-        const list3 = outOfTime(report3), can = await Promise.all(list3.map(async (u) => !u.rule || !cannotMatch(u.rule, await textOf(u.file))));
-        return list3.filter((_2, i) => can[i]);
-      };
-      const early = await open4(first), rushed = [...new Set(early.map((u) => u.file))].slice(0, 40);
+      for (const t of report3?.time?.fixpoint_timeouts ?? []) if (t.location?.path) t.location.path = page(t.location.path);
+      if (Array.isArray(report3?.paths?.scanned)) report3.paths.scanned = report3.paths.scanned.filter((p) => !p.endsWith(INLINE));
+      if (!Array.isArray(report3?.results) || !Array.isArray(report3.paths?.scanned)) throw new Error("Semgrep gave an unexpected answer");
+      const fatal = (report3.errors ?? []).find((e) => e.level === "error" && !e.path);
+      if (fatal) throw new Error(`Semgrep failed: ${String(fatal.message).slice(0, 250)}`);
+      return report3;
+    };
+    const open4 = async (report3) => {
+      const list3 = outOfTime(report3), can = await Promise.all(list3.map(async (u) => !u.rule || !cannotMatch(u.rule, await textOf(u.file))));
+      return list3.filter((_2, i) => can[i]);
+    };
+    const jobs = Math.max(1, Math.min(4, availableParallelism() >> 1));
+    const thorough = async (dir, configs, retry) => {
+      const first = await scan(dir, jobs, ["."], configs), early = await open4(first), rushed = retry ? [...new Set(early.map((u) => u.file))].slice(0, 40) : [];
+      const scanned = new Set(first.paths.scanned.map((p) => clean(p)));
       if (rushed.length) report(`own code: second try for ${rushed.length} file(s)`);
-      const again = rushed.length ? await scan(1, rushed.map((f) => `./${f}`)).catch(() => void 0) : void 0;
-      if (!again) return { ...first, unfinished: early };
+      const again = rushed.length ? await scan(dir, 1, rushed.flatMap((f) => [`./${f}`, ...existsSync2(join10(dir, f + INLINE)) ? [`./${f}${INLINE}`] : []]), configs).catch(() => void 0) : void 0;
+      if (!again) return { scanned, results: first.results, errors: first.errors ?? [], unfinished: early };
       const redone = new Set(rushed);
       return {
+        scanned,
         results: [...first.results, ...again.results],
-        paths: first.paths,
         errors: [...(first.errors ?? []).filter((e) => !e.path || !redone.has(clean(String(e.path)))), ...again.errors ?? []],
         unfinished: [...early.filter((u) => !redone.has(u.file)), ...await open4(again)]
       };
-    });
-    const seen = new Set(report2.paths.scanned.map(clean));
+    };
+    const stamp = await programStamp(program), reused = /* @__PURE__ */ new Set();
+    const round = async (name, paths, rules, sets, retry = true) => {
+      const file3 = join10(extra, `${name}.yml`), book = `code:${change ? "changed" : "all"}:${name}:${root}`, key = digest(VERSION, stamp, rules, ...sets, ...REPLACED);
+      await writeFile6(file3, rules);
+      const known = await recall(book, key, new Map(paths.map((p) => [rel(root, p), hashes.get(p)])));
+      if (name === "own") for (const f of known.keys()) reused.add(f);
+      const todo = paths.filter((p) => !known.has(rel(root, p)));
+      const { fresh, answers } = !todo.length ? { fresh: { scanned: /* @__PURE__ */ new Set(), results: [], errors: [], unfinished: [] }, answers: /* @__PURE__ */ new Map() } : await withLocalCopy(root, todo, async (dir) => {
+        await writeFile6(join10(dir, ".semgrepignore"), "# nothing: repoguard already chose the files\n");
+        if (name === "own") await mapLimit(todo.map((p) => rel(root, p)).filter(holdsPages), 16, async (f) => {
+          const text = await readProjectFile(join10(dir, f), MAX_FILE2).catch(() => ""), scripts = /<script/i.test(text) ? limited(text.length, () => inlineScripts(text)) : void 0;
+          if (scripts) await writeFile6(join10(dir, f + INLINE), scripts, { flag: "wx" });
+        });
+        const fresh2 = await thorough(dir, [...sets, file3], retry);
+        const troubled2 = /* @__PURE__ */ new Set([...fresh2.unfinished.map((u) => u.file), ...fresh2.errors.filter((e) => e.path && [e.type].flat()[0] !== "PartialParsing").map((e) => clean(String(e.path)))]);
+        const of = (list3) => Map.groupBy(list3.filter((x) => x.path), (x) => clean(String(x.path))), results = of(fresh2.results), errors = of(fresh2.errors);
+        const whole = fresh2.errors.every((e) => e.path) ? todo.map((p) => rel(root, p)).filter((f) => fresh2.scanned.has(f) && !troubled2.has(f)) : [];
+        const answers2 = new Map(await Promise.all(whole.map(async (f) => [f, { hash: digest(await readProjectFile(join10(dir, f), MAX_FILE2)), results: results.get(f) ?? [], errors: errors.get(f) ?? [] }])));
+        return { fresh: fresh2, answers: answers2 };
+      });
+      await remember(book, key, answers);
+      return {
+        scanned: /* @__PURE__ */ new Set([...fresh.scanned, ...known.keys()]),
+        unfinished: fresh.unfinished,
+        results: [...fresh.results, ...[...known.values()].flatMap((a) => a.results)],
+        errors: [...fresh.errors, ...[...known.values()].flatMap((a) => a.errors)]
+      };
+    };
+    const findPassers = async () => {
+      if (!helping.length) return { ...NO_PASSERS, prints: [...short2], namesFile: [...short2] };
+      const found = await round("helping", helping, passerRules([...helpers].sort()), [], false).catch(() => void 0);
+      if (!found) gaps.push({ file: "own code", reason: "could not find out which of the project's own functions hand visitor input back unchanged; mistakes behind those only show as weak hints" });
+      const names = (use) => [.../* @__PURE__ */ new Set([...short2, ...(found?.results ?? []).filter((r) => String(r.check_id).split(".").at(-1).startsWith(use)).map((r) => String(r.extra?.message))])].filter((n) => /^\$?\w{1,100}$/.test(n) && !TOO_COMMON.test(n)).sort().slice(0, 2e3);
+      const kept = (id) => [...new Set((found?.results ?? []).filter((r) => String(r.check_id).split(".").at(-1) === id).map((r) => String(r.extra?.message).replace(/["'$]/g, "")))].filter((n) => /^\w{1,60}$/.test(n)).sort().slice(0, 500);
+      return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
+    };
+    const [visitor, passers] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : void 0, findPassers()]);
+    const main = await round("own", picked, ownRules([...helpers].sort(), passers), RULESETS);
+    const report2 = { results: [...main.results, ...visitor?.results ?? []], errors: [...main.errors, ...visitor?.errors ?? []], unfinished: [...main.unfinished, ...visitor?.unfinished ?? []] };
     for (const path2 of picked) {
       const file3 = rel(root, path2);
-      if (!seen.has(file3)) gaps.push({ file: file3, reason: "not read by Semgrep" });
+      if (!main.scanned.has(file3)) gaps.push({ file: file3, reason: "not read by Semgrep" });
     }
-    const troubled = (partial3) => new Set((report2.errors ?? []).filter((e) => e.path && [e.type].flat()[0] === "PartialParsing" === partial3).map((e) => clean(String(e.path))));
+    const inlinePartly = report2.errors.filter((e) => e.inline).map((e) => clean(String(e.path)));
+    const troubled = (partial3) => new Set((report2.errors ?? []).filter((e) => e.path && !e.inline && [e.type].flat()[0] === "PartialParsing" === partial3).map((e) => clean(String(e.path))));
     const unfinished = Map.groupBy(report2.unfinished, (u) => u.file);
     for (const [file3, all2] of unfinished) {
       const places = [...new Set(all2.map((u) => u.line && u.rule ? `line ${u.line} (${u.rule.split(".").at(-1)})` : ""))];
@@ -49872,18 +50310,19 @@ async function scanSource(root, isTest, change) {
     for (const f of failed) if (!unfinished.has(f)) gaps.push({ file: f, reason: "not fully checked: Semgrep could not read all of it" });
     const partial2 = [...troubled(true)].filter((f) => !failed.has(f));
     for (const f of partial2.filter((f2) => !TEMPLATE.test(f2))) gaps.push({ file: f, reason: "partly checked: Semgrep did not understand some lines" });
-    const partly = partial2.filter((f) => TEMPLATE.test(f)).length;
+    const partly = (/* @__PURE__ */ new Set([...partial2.filter((f) => TEMPLATE.test(f)), ...inlinePartly])).size;
     const best = /* @__PURE__ */ new Map();
     for (const r of report2.results) {
       const m = r.extra?.metadata ?? {};
       if (m.category && m.category !== "security") continue;
       const text = await textOf(clean(String(r.path))), lines = text.split("\n").slice((r.start?.line ?? 1) - 1, r.end?.line ?? 1);
-      const code2 = lines.join(" ").replace(/\s+/g, " ").trim() || `line ${r.start?.line}`;
+      const code3 = lines.join(" ").replace(/\s+/g, " ").trim() || `line ${r.start?.line}`;
       if (lines[0] && r.start?.line === r.end?.line) lines[0] = lines[0].slice(Math.max(0, (r.start?.col ?? 1) - 1));
       if (harmless(String(r.check_id), lines.join("\n"), text)) continue;
+      if (/include-from-other-file$/.test(r.check_id) && !unknown2.get(clean(String(r.path)))?.length) continue;
       const issue2 = {
         id: "",
-        code: code2,
+        code: code3,
         rule: String(r.check_id).split(".").at(-1),
         kind: String([m.vulnerability_class ?? "Other"].flat()[0]),
         file: clean(String(r.path)),
@@ -49897,20 +50336,20 @@ async function scanSource(root, isTest, change) {
       if (!have || SURE.indexOf(issue2.sure) < SURE.indexOf(have.sure) || issue2.sure === have.sure && issue2.priority === "soon") best.set(key, issue2);
     }
     const times = /* @__PURE__ */ new Map();
-    const issues = [...best.values()].sort((x, y) => x.file.localeCompare(y.file) || x.line - y.line).map(({ code: code2, ...i }) => {
-      const id = `code-${i.rule}-${createHash5("sha256").update(`${i.file}\0${code2}`).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
+    const issues = [...best.values()].sort((x, y) => x.file.localeCompare(y.file) || x.line - y.line).map(({ code: code3, ...i }) => {
+      const id = `code-${i.rule}-${createHash6("sha256").update(`${i.file}\0${code3}`).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
       times.set(id, n);
       return { ...i, id: n > 1 ? `${id}-${n}` : id };
     });
-    return { issues, files: picked.length, generated, thirdParty, tests, partly, gaps };
+    return { issues, files: picked.length, generated, thirdParty, tests, partly, reused: reused.size, gaps };
   } finally {
     await rm5(extra, { recursive: true, force: true });
   }
 }
 
 // src/config.ts
-import { createHash as createHash6 } from "node:crypto";
-import { stat as stat2 } from "node:fs/promises";
+import { createHash as createHash7 } from "node:crypto";
+import { stat as stat3 } from "node:fs/promises";
 var CONFIG_FILE = /(Dockerfile|Containerfile)|\.(tf|tofu|tfvars|hcl|ya?ml|json|tpl)$/;
 var NOT_CONFIG = /^(package(-lock)?|composer|tsconfig.*|.*\.lock)\.json$|^pnpm-lock\.yaml$/;
 async function scanConfigFiles(root) {
@@ -49919,7 +50358,7 @@ async function scanConfigFiles(root) {
     if (CONFIG_FILE.test(name) && !NOT_CONFIG.test(name)) files.push(path2);
   });
   const small = (await mapLimit(files, 16, async (path2) => {
-    if ((await stat2(path2)).size <= 2 * 1024 * 1024) return [path2];
+    if ((await stat3(path2)).size <= 2 * 1024 * 1024) return [path2];
     if (!path2.endsWith(".json")) gaps.push({ file: rel(root, path2), reason: "larger than 2 MB, skipped" });
     return [];
   })).flat();
@@ -49935,8 +50374,8 @@ async function scanConfigFiles(root) {
   const times = /* @__PURE__ */ new Map();
   const target = (r) => String(r.Target).replaceAll("\\", "/");
   const markOf = (r, m) => {
-    const cause = m.CauseMetadata ?? {}, code2 = (cause.Code?.Lines ?? []).filter((l) => l.IsCause).map((l) => String(l.Content).trim()).join(" ");
-    const id = `${m.ID ?? m.AVDID}-${createHash6("sha256").update([target(r), cause.Resource ?? "", code2 || m.Message || ""].join("\0")).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
+    const cause = m.CauseMetadata ?? {}, code3 = (cause.Code?.Lines ?? []).filter((l) => l.IsCause).map((l) => String(l.Content).trim()).join(" ");
+    const id = `${m.ID ?? m.AVDID}-${createHash7("sha256").update([target(r), cause.Resource ?? "", code3 || m.Message || ""].join("\0")).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
     times.set(id, n);
     return n > 1 ? `${id}-${n}` : id;
   };
@@ -50535,9 +50974,9 @@ async function findUsage(root, pkgs, venvs = []) {
     usage.set(key, { supported: langs.has(ecosystem) && (ecosystem !== "Packagist" || !!namespaces), places: [], total: 0 });
     if (langs.has(ecosystem)) wanted.set(ecosystem, [...wanted.get(ecosystem) ?? [], name]);
   }
-  const python = new Set((wanted.get("PyPI") ?? []).map(pyName));
-  if (python.size) {
-    for (const venv of venvs) for (const [name, modules] of await importNames(root, venv, python))
+  const python2 = new Set((wanted.get("PyPI") ?? []).map(pyName));
+  if (python2.size) {
+    for (const venv of venvs) for (const [name, modules] of await importNames(root, venv, python2))
       for (const p of wanted.get("PyPI")) if (pyName(p) === name && !spaces.get(p)?.length) spaces.set(p, modules);
   }
   const files = [];
@@ -50614,7 +51053,7 @@ function gapLines(gaps, max = 15) {
 
 // src/tools.ts
 var rootOf = async (path2) => {
-  const root = await realpath3(resolve4(path2 ?? process.cwd()));
+  const root = await realpath4(resolve4(path2 ?? process.cwd()));
   if (hasControl(root)) throw new Error("the folder has control characters in its name");
   return root;
 };
@@ -50684,9 +51123,9 @@ function usageLine(u, indirect) {
   if (u.total) return `  Used in: ${u.places.join(", ")}${u.total > u.places.length ? ` and ${u.total - u.places.length} more files` : ""}`;
   return `  Used in: no direct import found in this folder's code${indirect ? "; it can still run through the package that pulls it in" : ""}`;
 }
-async function sinceLast(kind, root, ids, remember) {
+async function sinceLast(kind, root, ids, remember2) {
   const key = `last:${kind}:${root}`, now = new Set(ids), last = (await cacheGet(key))?.value;
-  if (remember) await cacheSet(key, { at: (/* @__PURE__ */ new Date()).toISOString(), ids: [...now] });
+  if (remember2) await cacheSet(key, { at: (/* @__PURE__ */ new Date()).toISOString(), ids: [...now] });
   if (!last) return { isNew: () => false };
   const before = new Set(last.ids), added = [...now].filter((i) => !before.has(i)).length, gone = [...before].filter((i) => !now.has(i)).length;
   const change = added || gone ? `${added} new, ${gone} no longer found` : void 0;
@@ -50694,15 +51133,15 @@ async function sinceLast(kind, root, ids, remember) {
 }
 var mark = (isNew) => isNew ? "NEW " : "";
 var changeOf = (a) => a.changed || a.base ? { ...a.base ? { base: a.base } : {} } : void 0;
-async function dependencies(a, remember = true) {
+async function dependencies(a, remember2 = true) {
   const root = await rootOf(a.path);
   const [project, accepted] = await Promise.all([collectDeps(root), AcceptedRisks.load(root)]);
   const { deps: all, gaps, files } = project;
   const warnings = [...accepted.warnings];
-  const python = [...project.pythons.values()][0];
+  const python2 = [...project.pythons.values()][0];
   await Promise.all(project.unresolved.map(async ({ file: file3, name, spec, gap }) => {
     try {
-      const version2 = await newestAllowed(name, spec, python);
+      const version2 = await newestAllowed(name, spec, python2);
       if (!version2) return;
       gap.reason = `${name}: not pinned or installed here, so ${version2} was checked, the version a new install gets today`;
       const same2 = all.find((d) => d.ecosystem === "PyPI" && pyName(d.name) === pyName(name) && d.version === version2);
@@ -50732,7 +51171,7 @@ async function dependencies(a, remember = true) {
   const out = [status, `Scanned: ${root}`, `Files: ${files.slice(0, 20).join(", ") || "none"}${files.length > 20 ? ` and ${files.length - 20} more` : ""}`];
   if (project.skipped.length) out.push(`Left out, filled by a tool: ${project.skipped.slice(0, 10).join(", ")}${project.skipped.length > 10 ? ` and ${project.skipped.length - 10} more` : ""}`);
   if (a.include_dev === false && all.length > deps.length) out.push(`Left out on request: ${all.length - deps.length} development packages`);
-  const since = await sinceLast(`dependencies:${a.include_dev !== false}`, root, now, remember && deps.length > 0);
+  const since = await sinceLast(`dependencies:${a.include_dev !== false}`, root, now, remember2 && deps.length > 0);
   if (since.line) out.push(since.line);
   const matching = a.package ? sorted.filter((r) => r.name.toLowerCase() === a.package.toLowerCase()) : sorted;
   if (a.package && !matching.length) out.push("", all.some((d) => d.name.toLowerCase() === a.package.toLowerCase()) ? `${a.package}: no open vulnerabilities in the installed version` : `${a.package}: not found among this project's packages`);
@@ -50790,7 +51229,7 @@ async function dependencies(a, remember = true) {
   return { text: out.join("\n"), places, ...since.change ? { since: since.change } : {}, todos: [...sorted.map(todoOf), ...doubts.map((d) => ({ priority: "review", what: `Name of ${cell(d.dep.name)}`, why: `Looks like the well-known ${cell(d.like)}`, fix: "Check that this is the package you meant", safe: "\u2013" }))], accepted: accepted.used, gaps, warnings, notes: deps.length || gaps.length ? [] : ["Dependencies: no dependency files were found. Libraries that were copied into the project by hand, or loaded from another website, are not checked."] };
 }
 var COMPAT_NOTE = "Compatibility is judged from the requirements packages publish, with all upgrades applied together. It does not show changed behaviour: run the tests after each upgrade.";
-var scanDependencies = async (a, remember = true) => (await dependencies(a, remember)).text;
+var scanDependencies = async (a, remember2 = true) => (await dependencies(a, remember2)).text;
 async function checkPackage(a) {
   const { ecosystem, name } = a;
   if (isPrivateName(name)) throw new Error(`${name} is listed in REPOGUARD_PRIVATE_PACKAGES, so nothing was sent to public services`);
@@ -50890,7 +51329,7 @@ async function explainVulnerability(a) {
   if (warnings.length) out.push("Warnings:", ...warnings.map((w) => `  - ${plain(w, 500)}`));
   return out.join("\n");
 }
-async function secrets(a, remember = true) {
+async function secrets(a, remember2 = true) {
   const change = changeOf(a);
   if (change) {
     if (a.history === true) throw new Error("choose either changed files or the git history, not both");
@@ -50923,7 +51362,7 @@ async function secrets(a, remember = true) {
   const found = open4(scan.secrets);
   if (past) gaps.push(...past.gaps);
   const spot = (s) => `${idOf(s)}|${s.file}`;
-  const since = change ? void 0 : await sinceLast(`secrets:${!!past}`, root, [...scan.secrets, ...past?.secrets.filter((s) => !current.has(s.mark)) ?? []].map(spot), remember);
+  const since = change ? void 0 : await sinceLast(`secrets:${!!past}`, root, [...scan.secrets, ...past?.secrets.filter((s) => !current.has(s.mark)) ?? []].map(spot), remember2);
   const total = found.length + deleted.length;
   const limit = a.limit ?? 50;
   const where2 = `${scanned} ${change ? "changed " : ""}files${past ? ` and ${past.commits} commits` : ""}`;
@@ -50964,13 +51403,13 @@ async function secrets(a, remember = true) {
   return { text: out.join("\n"), places, ...since?.change ? { since: since.change } : {}, todos, accepted: accepted.used, gaps, warnings: accepted.warnings };
 }
 var scanSecretsTool = async (a) => (await secrets(a)).text;
-async function runtimes(a, remember = true) {
+async function runtimes(a, remember2 = true) {
   const root = await rootOf(a.path);
   const accepted = await AcceptedRisks.load(root);
   const { runtimes: list3, gaps } = await collectRuntimes(root);
   const idOf = (r) => `eol-${r.product}-${r.release}`;
   const judged = await checkRuntimes(list3, gaps), spot = (r) => `${idOf(r)}|${r.state}|${r.file}`;
-  const since = await sinceLast("runtimes", root, judged.filter((r) => r.state !== "supported").map(spot), remember && judged.length > 0);
+  const since = await sinceLast("runtimes", root, judged.filter((r) => r.state !== "supported").map(spot), remember2 && judged.length > 0);
   const results = judged.filter((r) => r.state === "supported" || !accepted.covers([idOf(r)], r.file, `${r.product} ${r.release} in ${r.file}`));
   const ended = results.filter((r) => r.state === "ended"), ending = results.filter((r) => r.state === "ending");
   const also = gaps.length ? " (and part was not checked)" : "";
@@ -50989,11 +51428,11 @@ async function runtimes(a, remember = true) {
   return { text: out.join("\n"), places, ...since.change ? { since: since.change } : {}, todos, accepted: accepted.used, gaps };
 }
 var scanRuntimes = async (a) => (await runtimes(a)).text;
-async function config2(a, remember = true) {
+async function config2(a, remember2 = true) {
   const root = await rootOf(a.path);
   const [r, copied, accepted] = await Promise.all([scanConfigFiles(root), copiedIntoImage(root), AcceptedRisks.load(root)]);
   const prio = (s) => ({ critical: "soon", high: "planned", unknown: "review" })[s] ?? "routine";
-  const since = await sinceLast("config", root, typeof r === "string" ? [] : [...r.issues.map((i) => `${i.mark}|${i.file}`), ...copied.found.map((c) => `copy-${c.name}|${c.dockerfile}`)], remember && typeof r !== "string");
+  const since = await sinceLast("config", root, typeof r === "string" ? [] : [...r.issues.map((i) => `${i.mark}|${i.file}`), ...copied.found.map((c) => `copy-${c.name}|${c.dockerfile}`)], remember2 && typeof r !== "string");
   const fresh = (id, file3) => typeof r !== "string" && since.isNew(`${id}|${file3}`);
   const wide = /* @__PURE__ */ new Set();
   const trivyIssues = typeof r === "string" ? [] : r.issues.filter((i) => {
@@ -51029,12 +51468,12 @@ async function config2(a, remember = true) {
 }
 var scanConfig = async (a) => (await config2(a)).text;
 var CODE_NOTE = "These are suspicious patterns, not proven mistakes. Read the code at each place, and judge whether a visitor can really reach it, before changing anything.";
-async function code(a, remember = true) {
+async function code2(a, remember2 = true) {
   const root = await rootOf(a.path);
   const change = changeOf(a);
   const [r, accepted] = await Promise.all([scanSource(root, (f) => !!inTest(f), change), AcceptedRisks.load(root)]);
   if (typeof r === "string") return { text: `NOT CHECKED: ${r}`, todos: [], accepted: [], gaps: [{ file: "own code", reason: r }] };
-  const since = change ? void 0 : await sinceLast("code", root, r.issues.filter((i) => i.sure !== "hint").map((i) => i.id), remember && r.files > 0);
+  const since = change ? void 0 : await sinceLast("code", root, r.issues.filter((i) => i.sure !== "hint").map((i) => i.id), remember2 && r.files > 0);
   const open4 = r.issues.filter((i) => !accepted.covers([i.id], i.file, `${i.kind} in ${i.file}:${i.line}`)).sort((x, y) => SURE.indexOf(x.sure) - SURE.indexOf(y.sure) || PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority) || x.file.localeCompare(y.file) || x.line - y.line);
   const likely = open4.filter((i) => i.sure === "likely").length, possible = open4.filter((i) => i.sure === "possible").length, hints = open4.length - likely - possible;
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
@@ -51043,6 +51482,7 @@ async function code(a, remember = true) {
   const left2 = [r.thirdParty && `${r.thirdParty} third-party file(s) in vendor or node_modules`, r.generated && `${r.generated} generated or minified file(s)`, r.tests && `${r.tests} test file(s)`].filter(Boolean);
   if (left2.length) out.push(`Left out: ${left2.join(", ")}`);
   if (r.partly) out.push(`Read partly: ${r.partly} template file(s) in which Semgrep skipped some lines`);
+  if (r.reused) out.push(`Unchanged: ${r.reused} of ${r.files} files are the same as in a scan less than a day ago, so that result was used`);
   if (hints && !a.weak) out.push(`Weak hints: ${hints}, usually harmless and not listed; ask for them with "weak"`);
   const issues = a.weak ? open4 : open4.filter((i) => i.sure !== "hint");
   const limit = a.limit ?? 30;
@@ -51071,11 +51511,11 @@ async function code(a, remember = true) {
   const places = open4.filter((i) => i.sure !== "hint").map((i) => ({ rule: `code-${i.rule}`, id: i.id, file: i.file, line: i.line, message: `${i.sure === "likely" ? "" : "Possible "}${i.kind}: ${i.message}`, priority: i.priority }));
   return { text: out.join("\n"), places, ...since?.change ? { since: since.change } : {}, todos, accepted: accepted.used, gaps: r.gaps, warnings: accepted.warnings };
 }
-var scanCode = async (a) => (await code(a)).text;
-async function ai(a, remember = true) {
+var scanCode = async (a) => (await code2(a)).text;
+async function ai(a, remember2 = true) {
   const root = await rootOf(a.path);
   const [r, accepted] = await Promise.all([scanAi(root), AcceptedRisks.load(root)]);
-  const since = await sinceLast("ai", root, r.issues.map((i) => i.id), remember && r.files > 0);
+  const since = await sinceLast("ai", root, r.issues.map((i) => i.id), remember2 && r.files > 0);
   const open4 = r.issues.filter((i) => !accepted.covers([i.id], i.file, `${i.title} in ${i.file}:${i.line}`)).sort((x, y) => PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority));
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
   const status = !r.files ? r.gaps.length ? "NOT CHECKED: AI settings exist but could not be read" : "NOTHING TO CHECK: no AI settings or instructions found" : open4.length ? `RISKY AI SETTINGS: ${open4.length} item(s) in ${new Set(open4.map((i) => i.file)).size} of ${r.files} files${besides}` : r.gaps.length ? `INCOMPLETE: nothing risky in ${r.files} files${besides}, but part was not checked` : `CLEAN: nothing risky in ${r.files} file(s) with AI settings or instructions${besides}`;
@@ -51097,7 +51537,7 @@ async function ai(a, remember = true) {
   };
 }
 var scanAiSettings = async (a) => (await ai(a)).text;
-async function image(a, remember = true) {
+async function image(a, remember2 = true) {
   if (!a.image) {
     const images = await localImages();
     return { text: [`NOT CHECKED: say which image to scan`, images.length ? "On this machine:" : "There are no images on this machine. Build or pull one first.", ...images.slice(0, 40).map((i) => `  - ${i}`)].join("\n"), todos: [], accepted: [], gaps: [] };
@@ -51108,7 +51548,7 @@ async function image(a, remember = true) {
   if (typeof r === "string") return { text: `NOT CHECKED: ${r}`, todos: [], accepted: [], gaps: [{ file: "Docker image", reason: r }] };
   warnings.push(...accepted.warnings);
   const spot = (p, i) => `${p.name}|${i.id}`;
-  const since = await sinceLast(`image:${a.image}`, root, r.packages.flatMap((p) => p.issues.map((i) => spot(p, i))), remember);
+  const since = await sinceLast(`image:${a.image}`, root, r.packages.flatMap((p) => p.issues.map((i) => spot(p, i))), remember2);
   const declared = (await collectDeps(root).catch(() => void 0))?.declared ?? [];
   for (const p of r.packages) p.issues = p.issues.map((i) => p.bundled && i.priority !== "now" ? { ...i, priority: "review", reason: "found without its own location, usually code bundled inside pip; update pip" } : i).filter((i) => i.priority === "now" || !accepted.covers([i.id], p.name, `${p.name} ${i.id}`));
   const open4 = r.packages.filter((p) => p.issues.length);
@@ -51159,18 +51599,18 @@ async function image(a, remember = true) {
 }
 var scanImage = async (a) => (await image(a)).text;
 var PARTS = ["dependencies", "secrets", "runtimes", "code", "config", "ai", "image"];
-async function everything(a, detail, remember = !detail) {
+async function everything(a, detail, remember2 = !detail) {
   const root = await rootOf(a.path);
   const more = detail ? { limit: 200 } : {};
   const change = changeOf(a) ? { changed: true, ...a.base ? { base: a.base } : {} } : void 0;
   const all = [
-    ["dependencies", "Dependencies", () => dependencies({ path: root, ...more, ...detail ? { detail: "full" } : {} }, remember)],
-    ["secrets", "Secrets", () => secrets({ path: root, ...change ?? { history: a.history ?? "auto" }, ...more }, remember)],
-    ["runtimes", "Outdated software", () => runtimes({ path: root }, remember)],
-    ["code", "Your own code", () => code({ path: root, ...change, ...more }, remember)],
-    ["config", "Configuration", () => config2({ path: root, ...more }, remember)],
-    ["ai", "AI settings", () => ai({ path: root, ...more }, remember)],
-    ["image", "Docker image", () => image({ path: root, image: a.image, ...more }, remember)]
+    ["dependencies", "Dependencies", () => dependencies({ path: root, ...more, ...detail ? { detail: "full" } : {} }, remember2)],
+    ["secrets", "Secrets", () => secrets({ path: root, ...change ?? { history: a.history ?? "auto" }, ...more }, remember2)],
+    ["runtimes", "Outdated software", () => runtimes({ path: root }, remember2)],
+    ["code", "Your own code", () => code2({ path: root, ...change, ...more }, remember2)],
+    ["config", "Configuration", () => config2({ path: root, ...more }, remember2)],
+    ["ai", "AI settings", () => ai({ path: root, ...more }, remember2)],
+    ["image", "Docker image", () => image({ path: root, image: a.image, ...more }, remember2)]
   ];
   const wanted = a.only ?? (change ? ["secrets", "code"] : PARTS.filter((p) => p !== "image" || a.image));
   const parts = all.filter(([key]) => wanted.includes(key));
@@ -51259,6 +51699,7 @@ var HELP = `repoguard ${VERSION}
   --fail-on <level>            lowest urgency that fails: ${PRIORITIES.join(", ")} (default soon), or never
   --strict                     also fail when something could not be checked
   --format <text|json|sarif>   default text
+  --sarif-file <file>          also write the findings to this file as sarif
 
 Exit codes: 0 nothing at that level, 1 findings, 2 a check could not run or the command is wrong.`;
 var list2 = (e) => ({
@@ -51280,6 +51721,7 @@ async function cli(args) {
       "fail-on": { type: "string", default: "soon" },
       strict: { type: "boolean" },
       format: { type: "string", default: "text" },
+      "sarif-file": { type: "string" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" }
     } });
@@ -51307,6 +51749,7 @@ async function cli(args) {
       ...v.base !== void 0 ? { base: v.base } : {},
       ...only ? { only: v.image && !only.includes("image") ? [...only, "image"] : only } : {}
     }, false, false)));
+    if (v["sarif-file"]) await writeFile8(v["sarif-file"], sarif(e));
     const found = level !== "never" && e.todos.some((t) => PRIORITIES.indexOf(t.priority) <= PRIORITIES.indexOf(level));
     const blind = e.results.some((r) => r.failed || /^NOT CHECKED/.test(r.o.text)) || v.strict && e.open.length > 0;
     return { out: v.format === "sarif" ? sarif(e) : v.format === "json" ? JSON.stringify(list2(e), null, 2) : badge(e.overview), code: found ? 1 : blind ? 2 : 0 };
@@ -51635,9 +52078,9 @@ server.registerTool("save_report", {
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true }
 }, guard(saveReport));
 if (process.argv.length > 2) {
-  const { out, code: code2, error: error62 } = await cli(process.argv.slice(2));
+  const { out, code: code3, error: error62 } = await cli(process.argv.slice(2));
   (error62 ? process.stderr : process.stdout).write(`${out}
-`, () => process.exit(code2));
+`, () => process.exit(code3));
 } else await server.connect(new StdioServerTransport());
 /*! Bundled license information:
 

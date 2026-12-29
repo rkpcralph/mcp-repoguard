@@ -1,17 +1,22 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { lstat, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { mapLimit } from "./http.ts";
 import type { Priority } from "./intel.ts";
 import type { Gap } from "./lockfiles.ts";
-import { NO_PASSERS, type Passers, escapers, passerRules, shortPassers } from "./php.ts";
+import { holdsPages, INLINE, inlineScripts } from "./inline.ts";
+import { NO_PASSERS, type Passers, escapers, includesUnknown, passerRules, shortPassers } from "./php.ts";
 import { ownRules, REPLACED } from "./rules.ts";
 import { limited, readProjectFile, rel } from "./safe.ts";
 import { findProgram, howTo, start } from "./programs.ts";
 import { report as progress } from "./progress.ts";
 import { type Change, changedFiles, nestedRepos, projectFiles } from "./secrets.ts";
+import { digest, programStamp, recall, remember } from "./remember.ts";
 import { withLocalCopy } from "./stage.ts";
+import { VERSION } from "./version.ts";
+import { readsVisitor, webRules } from "./web.ts";
 
 const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|h|hpp|html?)$/i;
 const TEMPLATE = /\.(html?|phtml|vue)$/i;
@@ -24,7 +29,7 @@ const RULESETS = ["p/default", "p/php", "p/security-audit", "p/owasp-top-ten"];
 
 export type Sure = "likely" | "possible" | "hint";
 export interface CodeIssue { /** Names this one place by its code, so it survives moved lines but not changed code. */ id: string; rule: string; kind: string; file: string; line: number; message: string; priority: Priority; /** How sure Semgrep is: a likely mistake, a possible one, or only a weak hint. */ sure: Sure }
-export interface CodeScan { issues: CodeIssue[]; files: number; generated: number; thirdParty: number; tests: number; /** Files of which a small part, such as template tags, was not understood. */ partly: number; gaps: Gap[] }
+export interface CodeScan { issues: CodeIssue[]; files: number; generated: number; thirdParty: number; tests: number; /** Files of which a small part, such as template tags, was not understood. */ partly: number; /** Files that did not change since a scan less than a day ago, so its result was used. */ reused: number; gaps: Gap[] }
 
 export const SURE: Sure[] = ["likely", "possible", "hint"];
 const LEVEL = ["LOW", "MEDIUM", "HIGH"];
@@ -66,7 +71,10 @@ export function harmless(rule: string, lines: string, text: string): boolean {
     const tag = /<(script|link)\b[^>]*/i.exec(lines);
     return !!tag && tag[1]!.toLowerCase() === "link" && !/\brel\s*=\s*["']?[^"'>]*(stylesheet|preload)/i.test(tag[0]);
   }
-  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}/.test(lines);
+  // The own rules follow the text itself, so these need not guess when it is made safe on the same line.
+  if (/raw-html-format$/.test(rule) && /\bescape\(/.test(lines)) return true;
+  if (/path-join-resolve-traversal$/.test(rule) && /\bbasename\(/.test(lines)) return true;
+  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b/i.test(lines);
   // An HTML <select> looks like SQL to this rule. Only text with a tag and without any real SQL statement is let go.
   if (/tainted-sql-string$/.test(rule)) return /<\/?[a-z][a-z0-9]*[\s>]/i.test(lines) && !/\b(select\b(?!\s*>)[^<>]*\bfrom|insert\s+(ignore\s+)?into|replace\s+into|update\b[^<>]*\bset|delete\s+from|(create|alter|drop|truncate)\s+(table|database|view|index|user)|union\s+(all\s+)?select|where\b[^<>]*(=|\blike\b|\bin\b))/i.test(lines);
   // Only reading XML is risky; writing it is not.
@@ -81,7 +89,9 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   for (const { path } of changed?.staged ?? []) if (CODE.test(path)) gaps.push({ file: rel(root, path), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
-  const helpers = new Set<string>(), short = new Set<string>(), takers: string[] = [];
+  const helpers = new Set<string>(), short = new Set<string>(), takers: string[] = [], visited: string[] = [], hashes = new Map<string, string>();
+  /** Files that include a variable they do not fill, and files that keep something under a name for another file. */
+  const unknown = new Map<string, string[]>(), keepers: { path: string; session: boolean; names: Set<string> }[] = [];
   let input = false;
   let generated = 0, thirdParty = 0, tests = 0;
   const picked = (await mapLimit(all, 16, async (path): Promise<string[]> => {
@@ -102,12 +112,19 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       // Bundled scripts have enormous lines; their source is what should be judged.
       if (/\.[cm]?js$/.test(file) && (text === undefined || text.length / text.split("\n").length > 400)) { generated++; return []; }
       if (text === undefined) { gaps.push({ file, reason: "larger than 1 MB, skipped" }); return []; }
+      if (limited(text.length, () => readsVisitor(file, text))) visited.push(path);
       if (/\.(php|phtml|inc)$/i.test(file)) limited(text.length, () => {
         for (const name of escapers(text)) helpers.add(name);
         for (const name of shortPassers(text)) short.add(name);
-        if (HAS_INPUT.test(text)) input = true;
-        if (/\bfunction\b[^(){}]{0,100}\([^()]{0,300}\$/.test(text) && /\breturn\b/.test(text)) takers.push(file);
+        const open = includesUnknown(text);
+        if (open.length) unknown.set(file, open);
+        if (HAS_INPUT.test(text)) {
+          input = true;
+          keepers.push({ path, session: /\$_SESSION\s{0,9}\[[^\]\n]{1,100}\]\s{0,9}=(?!=)/.test(text), names: new Set([...text.matchAll(/\$([a-z_]\w{0,60})\s{0,20}=(?!=)/gi)].map((m) => m[1]!)) });
+        }
+        if (/\bfunction\b[^(){}]{0,100}\([^()]{0,300}\$/.test(text) && /\breturn\b/.test(text)) takers.push(path);
       });
+      hashes.set(path, digest(text));
       return text.trim() ? [path] : [];
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") gaps.push({ file, reason: (e as NodeJS.ErrnoException).code ? `unreadable (${(e as NodeJS.ErrnoException).code})` : (e as Error).message });
@@ -116,66 +133,104 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
   })).flat();
   // Which functions hand their input back only matters when there is visitor input to hand back.
   if (!input) takers.length = 0;
-  if (!picked.length) return { issues: [], files: 0, generated, thirdParty, tests, partly: 0, gaps };
+  const wanted = new Set([...unknown.values()].flat());
+  const helping = [...new Set([...takers, ...keepers.filter((k) => k.session || [...k.names].some((n) => wanted.has(n))).map((k) => k.path)])];
+  if (!picked.length) return { issues: [], files: 0, generated, thirdParty, tests, partly: 0, reused: 0, gaps };
 
   const extra = await mkdtemp(join(tmpdir(), "repoguard-rules-"));
   try {
-    const own = join(extra, "own.yml"), helping = join(extra, "helping.yml"), texts = new Map<string, Promise<string>>();
+    const texts = new Map<string, Promise<string>>();
     const textOf = (file: string) => { if (!texts.has(file)) texts.set(file, readProjectFile(join(root, file)).catch(() => "")); return texts.get(file)!; };
-    const report = await withLocalCopy(root, picked, async (dir) => {
-      // Semgrep's built-in ignore list leaves out folders such as build and vendor. An ignore file of our own replaces that list.
-      await writeFile(join(dir, ".semgrepignore"), "# nothing: repoguard already chose the files\n");
-      const { SEMGREP_APP_TOKEN: _, ...env } = process.env;
-      const scan = async (jobs: number, targets: string[], configs = [...RULESETS, own]): Promise<any> => {
-        const args = ["scan", "--json", "--time", "--quiet", "--metrics=off", "--disable-version-check", "--disable-nosem", "--no-git-ignore", "--timeout", "20", "--jobs", String(jobs),
-          ...REPLACED.flatMap((r) => ["--exclude-rule", r]), ...configs.flatMap((c) => ["--config", c]), "--", ...targets];
-        const opts = { cwd: dir, timeout: 240_000, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
-        // Semgrep also exits with an error code when only some files failed, so judge by what it printed.
-        const out = await start(program, args, opts).catch((e: Error & { stdout?: string; killed?: boolean }) => {
-          if (e.killed) throw new Error("Semgrep did not finish within 240 seconds; scan a subfolder instead");
-          if (!e.stdout) throw new Error(`Semgrep failed: ${e.message.split("\n")[0]!.slice(0, 200)}`);
-          return { stdout: e.stdout };
-        });
-        const report = JSON.parse(out.stdout);
-        if (!Array.isArray(report?.results) || !Array.isArray(report.paths?.scanned)) throw new Error("Semgrep gave an unexpected answer");
-        const fatal = (report.errors ?? []).find((e: any) => e.level === "error" && !e.path);
-        if (fatal) throw new Error(`Semgrep failed: ${String(fatal.message).slice(0, 250)}`);
-        return report;
-      };
-      const jobs = Math.max(1, Math.min(4, availableParallelism() >> 1));
-      let passers: Passers = { ...NO_PASSERS, prints: [...short], namesFile: [...short] };
-      if (takers.length) {
-        await writeFile(helping, passerRules([...helpers]));
-        // Without this step the scan still works, but it trusts every function of the project.
-        const found = await scan(jobs, takers.map((f) => `./${f}`), [helping]).catch(() => undefined);
-        if (!found) gaps.push({ file: "own code", reason: "could not find out which of the project's own functions hand visitor input back unchanged; mistakes behind those only show as weak hints" });
-        const names = (use: string) => [...new Set<string>([...short, ...(found?.results ?? []).filter((r: any) => String(r.check_id).split(".").at(-1)!.startsWith(use)).map((r: any) => String(r.extra?.message))])].filter((n) => /^\$?\w{1,100}$/.test(n) && !TOO_COMMON.test(n)).slice(0, 2000);
-        passers = { prints: names("prints"), namesFile: names("names-file") };
-      }
-      await writeFile(own, ownRules([...helpers], passers));
-      const first = await scan(jobs, ["."]);
-      // On a busy computer Semgrep gives up on parts of a file and then finds less, without an error. Those files get a second, calmer try.
-      const open = async (report: any) => {
-        const list = outOfTime(report), can = await Promise.all(list.map(async (u) => !u.rule || !cannotMatch(u.rule, await textOf(u.file))));
-        return list.filter((_, i) => can[i]);
-      };
-      const early = await open(first), rushed = [...new Set(early.map((u) => u.file))].slice(0, 40);
+    const { SEMGREP_APP_TOKEN: _, ...env } = process.env;
+    const scan = async (dir: string, jobs: number, targets: string[], configs: string[]): Promise<any> => {
+      const args = ["scan", "--json", "--time", "--quiet", "--metrics=off", "--disable-version-check", "--disable-nosem", "--no-git-ignore", "--timeout", "20", "--jobs", String(jobs),
+        ...REPLACED.flatMap((r) => ["--exclude-rule", r]), ...configs.flatMap((c) => ["--config", c]), "--", ...targets];
+      const opts = { cwd: dir, timeout: 240_000, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
+      // Semgrep also exits with an error code when only some files failed, so judge by what it printed.
+      const out = await start(program, args, opts).catch((e: Error & { stdout?: string; killed?: boolean }) => {
+        if (e.killed) throw new Error("Semgrep did not finish within 240 seconds; scan a subfolder instead");
+        if (!e.stdout) throw new Error(`Semgrep failed: ${e.message.split("\n")[0]!.slice(0, 200)}`);
+        return { stdout: e.stdout };
+      });
+      const report = JSON.parse(out.stdout);
+      // Scripts out of a page count as the page itself: they stand on the same lines.
+      const page = (p: unknown) => String(p).replace(INLINE, "");
+      for (const r of report?.results ?? []) r.path = page(r.path);
+      for (const e of report?.errors ?? []) if (e.path) { if (String(e.path).endsWith(INLINE) && [e.type].flat()[0] === "PartialParsing") e.inline = true; e.path = page(e.path); }
+      for (const t of report?.time?.fixpoint_timeouts ?? []) if (t.location?.path) t.location.path = page(t.location.path);
+      if (Array.isArray(report?.paths?.scanned)) report.paths.scanned = report.paths.scanned.filter((p: string) => !p.endsWith(INLINE));
+      if (!Array.isArray(report?.results) || !Array.isArray(report.paths?.scanned)) throw new Error("Semgrep gave an unexpected answer");
+      const fatal = (report.errors ?? []).find((e: any) => e.level === "error" && !e.path);
+      if (fatal) throw new Error(`Semgrep failed: ${String(fatal.message).slice(0, 250)}`);
+      return report;
+    };
+    // On a busy computer Semgrep gives up on parts of a file and then finds less, without an error. Those files get a second, calmer try.
+    const open = async (report: any) => {
+      const list = outOfTime(report), can = await Promise.all(list.map(async (u) => !u.rule || !cannotMatch(u.rule, await textOf(u.file))));
+      return list.filter((_, i) => can[i]);
+    };
+    const jobs = Math.max(1, Math.min(4, availableParallelism() >> 1));
+    interface Report { scanned: Set<string>; results: any[]; errors: any[]; unfinished: Unfinished[] }
+    const thorough = async (dir: string, configs: string[], retry: boolean): Promise<Report> => {
+      const first = await scan(dir, jobs, ["."], configs), early = await open(first), rushed = retry ? [...new Set(early.map((u) => u.file))].slice(0, 40) : [];
+      const scanned = new Set<string>(first.paths.scanned.map((p: string) => clean(p)));
       if (rushed.length) progress(`own code: second try for ${rushed.length} file(s)`);
-      const again = rushed.length ? await scan(1, rushed.map((f) => `./${f}`)).catch(() => undefined) : undefined;
-      if (!again) return { ...first, unfinished: early };
+      const again = rushed.length ? await scan(dir, 1, rushed.flatMap((f) => [`./${f}`, ...(existsSync(join(dir, f + INLINE)) ? [`./${f}${INLINE}`] : [])]), configs).catch(() => undefined) : undefined;
+      if (!again) return { scanned, results: first.results, errors: first.errors ?? [], unfinished: early };
       const redone = new Set(rushed);
       return {
-        results: [...first.results, ...again.results], paths: first.paths,
+        scanned, results: [...first.results, ...again.results],
         errors: [...(first.errors ?? []).filter((e: any) => !e.path || !redone.has(clean(String(e.path)))), ...(again.errors ?? [])],
         unfinished: [...early.filter((u) => !redone.has(u.file)), ...(await open(again))],
       };
-    });
-    const seen = new Set<string>(report.paths.scanned.map(clean));
+    };
+    const stamp = await programStamp(program), reused = new Set<string>();
+    /** One round of rules over some files. Files that did not change since a recent scan are not read again. */
+    const round = async (name: string, paths: string[], rules: string, sets: string[], retry = true): Promise<Report> => {
+      const file = join(extra, `${name}.yml`), book = `code:${change ? "changed" : "all"}:${name}:${root}`, key = digest(VERSION, stamp, rules, ...sets, ...REPLACED);
+      await writeFile(file, rules);
+      const known = await recall(book, key, new Map(paths.map((p) => [rel(root, p), hashes.get(p)!])));
+      if (name === "own") for (const f of known.keys()) reused.add(f);
+      const todo = paths.filter((p) => !known.has(rel(root, p)));
+      const { fresh, answers } = !todo.length ? { fresh: { scanned: new Set<string>(), results: [], errors: [], unfinished: [] } as Report, answers: new Map() } : await withLocalCopy(root, todo, async (dir) => {
+        // Semgrep's built-in ignore list leaves out folders such as build and vendor. An ignore file of our own replaces that list.
+        await writeFile(join(dir, ".semgrepignore"), "# nothing: repoguard already chose the files\n");
+        if (name === "own") await mapLimit(todo.map((p) => rel(root, p)).filter(holdsPages), 16, async (f) => {
+          const text = await readProjectFile(join(dir, f), MAX_FILE).catch(() => ""), scripts = /<script/i.test(text) ? limited(text.length, () => inlineScripts(text)) : undefined;
+          if (scripts) await writeFile(join(dir, f + INLINE), scripts, { flag: "wx" });
+        });
+        const fresh = await thorough(dir, [...sets, file], retry);
+        // Only complete answers are kept, and under the content that Semgrep really read.
+        const troubled = new Set([...fresh.unfinished.map((u) => u.file), ...fresh.errors.filter((e) => e.path && [e.type].flat()[0] !== "PartialParsing").map((e) => clean(String(e.path)))]);
+        const of = (list: any[]) => Map.groupBy(list.filter((x) => x.path), (x) => clean(String(x.path))), results = of(fresh.results), errors = of(fresh.errors);
+        const whole = fresh.errors.every((e) => e.path) ? todo.map((p) => rel(root, p)).filter((f) => fresh.scanned.has(f) && !troubled.has(f)) : [];
+        const answers = new Map(await Promise.all(whole.map(async (f) => [f, { hash: digest(await readProjectFile(join(dir, f), MAX_FILE)), results: results.get(f) ?? [], errors: errors.get(f) ?? [] }] as const)));
+        return { fresh, answers };
+      });
+      await remember(book, key, answers);
+      return {
+        scanned: new Set([...fresh.scanned, ...known.keys()]), unfinished: fresh.unfinished,
+        results: [...fresh.results, ...[...known.values()].flatMap((a) => a.results)], errors: [...fresh.errors, ...[...known.values()].flatMap((a) => a.errors)],
+      };
+    };
+    const findPassers = async (): Promise<Passers> => {
+      if (!helping.length) return { ...NO_PASSERS, prints: [...short], namesFile: [...short] };
+      // Without this step the scan still works, but it trusts every function of the project.
+      const found = await round("helping", helping, passerRules([...helpers].sort()), [], false).catch(() => undefined);
+      if (!found) gaps.push({ file: "own code", reason: "could not find out which of the project's own functions hand visitor input back unchanged; mistakes behind those only show as weak hints" });
+      const names = (use: string) => [...new Set<string>([...short, ...(found?.results ?? []).filter((r: any) => String(r.check_id).split(".").at(-1)!.startsWith(use)).map((r: any) => String(r.extra?.message))])].filter((n) => /^\$?\w{1,100}$/.test(n) && !TOO_COMMON.test(n)).sort().slice(0, 2000);
+      const kept = (id: string) => [...new Set<string>((found?.results ?? []).filter((r: any) => String(r.check_id).split(".").at(-1) === id).map((r: any) => String(r.extra?.message).replace(/["'$]/g, "")))].filter((n) => /^\w{1,60}$/.test(n)).sort().slice(0, 500);
+      return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
+    };
+    const [visitor, passers] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : undefined, findPassers()]);
+    const main = await round("own", picked, ownRules([...helpers].sort(), passers), RULESETS);
+    const report = { results: [...main.results, ...(visitor?.results ?? [])], errors: [...main.errors, ...(visitor?.errors ?? [])], unfinished: [...main.unfinished, ...(visitor?.unfinished ?? [])] };
     for (const path of picked) {
       const file = rel(root, path);
-      if (!seen.has(file)) gaps.push({ file, reason: "not read by Semgrep" });
+      if (!main.scanned.has(file)) gaps.push({ file, reason: "not read by Semgrep" });
     }
-    const troubled = (partial: boolean) => new Set<string>((report.errors ?? []).filter((e: any) => e.path && [e.type].flat()[0] === "PartialParsing" === partial).map((e: any) => clean(String(e.path))));
+    const inlinePartly = report.errors.filter((e: any) => e.inline).map((e: any) => clean(String(e.path)));
+    const troubled = (partial: boolean) => new Set<string>((report.errors ?? []).filter((e: any) => e.path && !e.inline && [e.type].flat()[0] === "PartialParsing" === partial).map((e: any) => clean(String(e.path))));
     const unfinished = Map.groupBy(report.unfinished as Unfinished[], (u) => u.file);
     for (const [file, all] of unfinished) {
       const places = [...new Set(all.map((u) => (u.line && u.rule ? `line ${u.line} (${u.rule.split(".").at(-1)})` : "")))];
@@ -186,7 +241,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
     // Skipping a few lines is normal for templates; in a program file it can hide a mistake.
     const partial = [...troubled(true)].filter((f) => !failed.has(f));
     for (const f of partial.filter((f) => !TEMPLATE.test(f))) gaps.push({ file: f, reason: "partly checked: Semgrep did not understand some lines" });
-    const partly = partial.filter((f) => TEMPLATE.test(f)).length;
+    const partly = new Set([...partial.filter((f) => TEMPLATE.test(f)), ...inlinePartly]).size;
 
     // Several rules often fire on the same spot: keep the strongest one per kind of mistake.
     const best = new Map<string, CodeIssue & { code: string }>();
@@ -197,6 +252,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       const code = lines.join(" ").replace(/\s+/g, " ").trim() || `line ${r.start?.line}`;
       if (lines[0] && r.start?.line === r.end?.line) lines[0] = lines[0].slice(Math.max(0, (r.start?.col ?? 1) - 1));
       if (harmless(String(r.check_id), lines.join("\n"), text)) continue;
+      if (/include-from-other-file$/.test(r.check_id) && !unknown.get(clean(String(r.path)))?.length) continue;
       const issue: CodeIssue & { code: string } = {
         id: "", code, rule: String(r.check_id).split(".").at(-1)!, kind: String([m.vulnerability_class ?? "Other"].flat()[0]), file: clean(String(r.path)), line: r.start?.line ?? 0,
         message: String(r.extra?.message ?? "").replace(/\s+/g, " ").trim(), ...rate(m, String(r.extra?.severity)),
@@ -213,7 +269,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       times.set(id, n);
       return { ...i, id: n > 1 ? `${id}-${n}` : id };
     });
-    return { issues, files: picked.length, generated, thirdParty, tests, partly, gaps };
+    return { issues, files: picked.length, generated, thirdParty, tests, partly, reused: reused.size, gaps };
   } finally {
     await rm(extra, { recursive: true, force: true });
   }

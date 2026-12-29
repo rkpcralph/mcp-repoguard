@@ -59,7 +59,8 @@ export async function cacheSet(key: string, value: unknown): Promise<void> {
   try {
     await mkdir(cacheDir(), { recursive: true });
     const tmp = `${file(key)}.${process.pid}.${Math.random().toString(36).slice(2)}`;
-    await writeFile(tmp, JSON.stringify({ at: Date.now(), value }));
+    // Only for this user: it can say where a project has a mistake.
+    await writeFile(tmp, JSON.stringify({ at: Date.now(), value }), { mode: 0o600 });
     await rename(tmp, file(key));
   } catch {
     // The cache is an optimisation: an unwritable disk must not break a scan.
