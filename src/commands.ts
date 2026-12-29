@@ -5,7 +5,7 @@ import { posix, win32 } from "node:path";
  * What it does not understand is left out: this is a safety net, not a wall.
  */
 export interface Wanted { ecosystem: string; name: string; /** Only an exact version. */ version?: string; dir: string; /** Runs a package without installing it, such as npx. */ runs?: boolean }
-export interface Commit { dir: string; /** Everything that changed goes in, not only what is staged. */ all: boolean; /** Files and folders added in the same command. */ paths: string[] }
+export interface Commit { dir: string; /** Only the named files go in, whatever else is staged. */ only?: boolean; /** Everything that changed goes in, not only what is staged. */ all: boolean; /** Files and folders added in the same command. */ paths: string[] }
 export interface Plan { packages: Wanted[]; commits: Commit[] }
 
 /** Cuts a command line into simple commands of words. Text in quotes stays one word. */
@@ -103,7 +103,8 @@ export function planOf(line: string, cwd: string): Plan {
           else if (!a.startsWith("-")) paths.push(at(where, a));
         }
         const before = added.filter((x) => x.dir === where || x.paths.length);
-        out.commits.push({ dir: where, all: all || before.some((x) => x.all), paths: [...before.flatMap((x) => x.paths), ...paths] });
+        if (paths.length && !all && !rest.some((a) => /^(-i|--include|--pathspec-from-file.*)$/.test(a))) out.commits.push({ dir: where, only: true, all: paths.some((p) => /[*?$`]/.test(p)), paths });
+        else out.commits.push({ dir: where, all: all || before.some((x) => x.all), paths: [...before.flatMap((x) => x.paths), ...paths] });
       }
       continue;
     }

@@ -12,11 +12,12 @@ import { ownRules, REPLACED } from "./rules.ts";
 import { limited, readProjectFile, rel } from "./safe.ts";
 import { findProgram, howTo, start } from "./programs.ts";
 import { report as progress } from "./progress.ts";
+import { type Carrier, canCarry, carriersFrom, importsOf, mayCarry, rightObject } from "./carry.ts";
 import { type Change, changedFiles, nestedRepos, projectFiles } from "./secrets.ts";
 import { digest, programStamp, recall, remember } from "./remember.ts";
 import { withLocalCopy } from "./stage.ts";
 import { VERSION } from "./version.ts";
-import { readsVisitor, webRules } from "./web.ts";
+import { callRules, carrierRules, readsVisitor, webRules } from "./web.ts";
 
 const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|h|hpp|html?)$/i;
 const TEMPLATE = /\.(html?|phtml|vue)$/i;
@@ -222,9 +223,48 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       const kept = (id: string) => [...new Set<string>((found?.results ?? []).filter((r: any) => String(r.check_id).split(".").at(-1) === id).map((r: any) => String(r.extra?.message).replace(/["'$]/g, "")))].filter((n) => /^\w{1,60}$/.test(n)).sort().slice(0, 500);
       return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
     };
-    const [visitor, passers] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : undefined, findPassers()]);
+    /** Visitor input that goes through one or two of the project's own functions, mostly in other files, to a dangerous place. */
+    const followed = async (): Promise<any[]> => {
+      const start = visited.filter((p) => canCarry(p)).map((p) => rel(root, p));
+      if (!start.length) return [];
+      const files = new Set(all.map((p) => rel(root, p)).filter((f) => canCarry(f) && !/(^|\/)(node_modules|vendor|\.venv|venv|site-packages)\//.test(f) && !/\.min\.\w+$|\.d\.ts$/.test(f) && !isTest(f)));
+      const ends = Map.groupBy(files, (f) => f.slice(f.lastIndexOf("/") + 1)), loads = new Map<string, string[]>();
+      const loadsOf = async (f: string) => {
+        if (!loads.has(f)) { const text = await textOf(f); hashes.set(join(root, f), digest(text)); loads.set(f, text.length > MAX_FILE || text.length / text.split("\n").length > 400 ? [] : limited(text.length, () => importsOf(f, text, files, ends))); }
+        return loads.get(f)!;
+      };
+      // From the files that read visitor input: what they load, and what those load.
+      const reach = new Map<string, Set<string>>();
+      const reachOf = async (f: string) => { if (!reach.has(f)) { const out = new Set([f]); for (let step = 0; step < 2; step++) for (const x of [...out]) for (const y of await loadsOf(x)) out.add(y); reach.set(f, out); } return reach.get(f)!; };
+      const near = new Set<string>(); for (const f of start.slice(0, 2000)) for (const x of await reachOf(f)) near.add(x);
+      const far = new Set(near); for (const f of near) for (const x of await loadsOf(f)) far.add(x);
+      const path = (f: string) => join(root, f), where = (r: any) => clean(String(r.path));
+      const which = (r: any, list: Carrier[]) => list[Number(/-(\d+)$/.exec(String(r.check_id))?.[1] ?? -1)];
+      const carriers = async (results: any[], kind: (r: any) => string | undefined) => {
+        const out: Carrier[] = [];
+        for (const [f, list] of [...Map.groupBy(results, where)].sort(([a], [b]) => (a < b ? -1 : 1))) { const text = await textOf(f); out.push(...limited(text.length, () => carriersFrom(f, text, list.flatMap((r) => { const k = kind(r); return k ? [{ kind: k, given: String(r.extra?.message), line: r.start.line, col: r.start.col }] : []; })))); }
+        return out;
+      };
+      const may = (await mapLimit([...far], 16, async (f) => { await loadsOf(f); return mayCarry(f, await textOf(f)) ? [f] : []; })).flat();
+      if (!may.length) return [];
+      const direct = await carriers((await round("carry", may.map(path), carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
+      if (!direct.length) return [];
+      const first = direct.slice(0, 150), calls = async (f: string, list: Carrier[]) => { const text = await textOf(f), near = await reachOf(f); return list.some((c) => near.has(c.file) && text.includes(c.name)); };
+      const between = (await mapLimit([...near], 16, async (f) => ((await calls(f, first)) ? [f] : []))).flat();
+      const fits = async (list: Carrier[], results: any[]) => (await Promise.all(results.map(async (r) => { const c = which(r, list); return c && (await reachOf(where(r))).has(c.file) && rightObject(await textOf(where(r)), r.start.line, c) ? [r] : []; }))).flat();
+      const second = between.length ? await carriers(await fits(first, (await round("carry-on", between.map(path), callRules(first, true), [], false)).results), (r) => which(r, first)?.kind) : [];
+      const known = new Set(first.map((c) => `${c.kind}|${c.name}|${c.at}|${c.file}`)), both = [...first, ...second.filter((c) => !known.has(`${c.kind}|${c.name}|${c.at}|${c.file}`))].slice(0, 300);
+      const readers = (await mapLimit(start, 16, async (f) => ((await calls(f, both)) ? [f] : []))).flat();
+      if (!readers.length) return [];
+      const found = await fits(both, (await round("carried", readers.map(path), callRules(both, false), [], false)).results);
+      return found.map((r) => ({ ...r, check_id: `${which(r, both)!.kind}-through-function` }));
+    };
+    const [visitor, passers, beyond] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : undefined, findPassers(), followed().catch((e) => {
+      gaps.push({ file: "own code", reason: `could not follow visitor input into other JavaScript and Python files: ${String((e as Error).message).slice(0, 200)}` });
+      return [] as any[];
+    })]);
     const main = await round("own", picked, ownRules([...helpers].sort(), passers), RULESETS);
-    const report = { results: [...main.results, ...(visitor?.results ?? [])], errors: [...main.errors, ...(visitor?.errors ?? [])], unfinished: [...main.unfinished, ...(visitor?.unfinished ?? [])] };
+    const report = { results: [...main.results, ...(visitor?.results ?? []), ...beyond], errors: [...main.errors, ...(visitor?.errors ?? [])], unfinished: [...main.unfinished, ...(visitor?.unfinished ?? [])] };
     for (const path of picked) {
       const file = rel(root, path);
       if (!main.scanned.has(file)) gaps.push({ file, reason: "not read by Semgrep" });

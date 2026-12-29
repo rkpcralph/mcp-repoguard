@@ -84,10 +84,21 @@ export function closing(text: string, from: number, max = 60_000): number {
   return Math.min(text.length, from + max);
 }
 
-interface Source { file: string; kind: Kind; code: string }
+export interface Source { file: string; kind: Kind; code: string }
+/** Where the body of a short function such as x => f(x) ends. */
+function expressionEnd(code: string, from: number): number {
+  for (let i = from; i < Math.min(code.length, from + 5000); i++) {
+    const c = code[i]!;
+    if ("([{".includes(c)) { i = closing(code, i, 5000) - 1; continue; }
+    if (c === '"' || c === "'" || c === "`") { for (i++; i < code.length && code[i] !== c; i++) if (code[i] === "\\") i++; continue; }
+    if (";,)]}".includes(c)) return i;
+    if (c === "\n" && /[\w$)\]}"'`]\s*$/.test(code.slice(Math.max(from, i - 40), i)) && !/^\s*[.?:&|+*/=<>-]/.test(code.slice(i, i + 200))) return i;
+  }
+  return Math.min(code.length, from + 5000);
+}
 interface Fn { name: string; owner: string; start: number; end: number; text: string; file: string; /** Lines above it, such as decorators. */ above: string }
 /** The functions and methods of a file, with their text. */
-function functionsOf({ file, kind, code }: Source): Fn[] {
+export function functionsOf({ file, kind, code }: Source): Fn[] {
   const out: Fn[] = [], classes: { name: string; start: number; end: number; head: string }[] = [];
   if (kind === "py") {
     const all = [...code.matchAll(/^([ \t]*)(?:async[ \t]+)?(def|class)[ \t]+(\w+)([^\n]*)/gm)];
@@ -105,7 +116,7 @@ function functionsOf({ file, kind, code }: Source): Fn[] {
   }
   for (const m of code.matchAll(/\bclass\s+(\w+)[^{;]{0,300}\{/g)) classes.push({ name: m[1]!, start: m.index, end: closing(code, m.index + m[0].length - 1, 400_000), head: m[0] });
   const shapes = kind === "php" ? [/\bfunction\s+&?\s*(\w+)\s*\(/g]
-    : [/\bfunction\s*\*?\s+(\w+)\s*(?:<[^>()]{0,100}>)?\(/g, /\b(?:const|let|var|exports\.|module\.exports\.)\s*(\w+)\s*(?::[^=\n]{1,100})?=\s*(?:async\s*)?(?:function\s*\w*\s*)?(?:\(|\w+\s*=>)/g, /^[ \t]+(?:(?:public|private|protected|static|async)\s+)*(\w+)\s*(?:=\s*(?:async\s*)?|:\s*(?:async\s*)?(?:function\s*)?)?\(/gm];
+    : [/\bfunction\s*\*?\s+(\w+)\s*(?:<[^>()]{0,100}>)?\(/g, /\b(?:const\s|let\s|var\s|exports\.|this\.|prototype\.)\s*(\w+)\s*(?::[^=\n]{1,100})?=\s*(?:async\s*)?(?:function\s*\w*\s*)?(?:\(|\w+\s*=>)/g, /^[ \t]+(?:(?:public|private|protected|static|async)\s+)*(\w+)\s*(?:=\s*(?:async\s*)?|:\s*(?:async\s*)?(?:function\s*)?)?\(/gm];
   const seen = new Set<number>();
   for (const re of shapes) for (const m of code.matchAll(re)) {
     if (seen.has(m.index) || /^(if|for|while|switch|catch|return|function|await|new|typeof|super)$/.test(m[1]!)) continue;
@@ -113,7 +124,7 @@ function functionsOf({ file, kind, code }: Source): Fn[] {
     if (code[at] === "(") at = closing(code, at, 3000);
     const gap = /^[^;{}()]{0,200}(?:=>\s*)?/.exec(code.slice(at, at + 220))![0], arrow = /=>/.test(m[0] + gap), body = at + gap.length;
     if (code[body] !== "{" && !arrow) continue;
-    const end = code[body] === "{" ? closing(code, body, 200_000) : Math.min(code.length, body + 400);
+    const end = code[body] === "{" ? closing(code, body, 200_000) : expressionEnd(code, body);
     seen.add(m.index);
     const from = Math.max(code.lastIndexOf("}", m.index), code.lastIndexOf(";", m.index), code.lastIndexOf("{", m.index)) + 1;
     out.push({ name: m[1]!, owner: classes.findLast((c) => c.start < m.index && m.index < c.end)?.name ?? "", start: m.index, end, text: code.slice(m.index, end), file, above: code.slice(Math.max(from, m.index - 1500), m.index) });

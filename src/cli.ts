@@ -15,6 +15,7 @@ const HELP = `repoguard ${VERSION}
   repoguard check [folder]     run the checks and exit with a code a script can use
   repoguard interactive on     let Claude Code check packages and commits by itself; also off and status
   repoguard interactive off .  the same, only for this folder
+                               (on --without-code leaves out the check of code Claude just wrote)
   repoguard                    without arguments: start the MCP server
 
   --changed                    only secrets and own code, in files changed since the last commit
@@ -40,13 +41,13 @@ export async function cli(args: string[]): Promise<{ out: string; code: number; 
   try {
     const { values: v, positionals } = parseArgs({ args, allowPositionals: true, options: {
       changed: { type: "boolean" }, base: { type: "string" }, only: { type: "string" }, image: { type: "string" }, "no-history": { type: "boolean" },
-      "fail-on": { type: "string", default: "soon" }, strict: { type: "boolean" }, format: { type: "string", default: "text" }, "sarif-file": { type: "string" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
+      "fail-on": { type: "string", default: "soon" }, strict: { type: "boolean" }, format: { type: "string", default: "text" }, "sarif-file": { type: "string" }, "without-code": { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" },
     } });
     if (v.version) return { out: VERSION, code: 0 };
     if (positionals[0] === "interactive" && !v.help) {
       const setting = positionals[1] ?? "status";
       if (!["on", "off", "status"].includes(setting) || positionals.length > 3) throw new Error("use: repoguard interactive on|off|status [folder]");
-      return { out: badge(await interactive({ setting: setting as "on", ...(positionals[2] ? { project: positionals[2] } : {}) })), code: 0 };
+      return { out: badge(await interactive({ setting: setting as "on", ...(v["without-code"] ? { code: false } : setting === "on" && !positionals[2] ? { code: true } : {}), ...(positionals[2] ? { project: positionals[2] } : {}) })), code: 0 };
     }
     if (v.help) return { out: HELP, code: 0 };
     if (positionals[0] !== "check" || positionals.length > 2) throw new Error("use: repoguard check [folder], or --help");

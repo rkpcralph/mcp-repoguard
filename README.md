@@ -1,6 +1,6 @@
 # repoguard
 
-A local MCP server that checks the project you are working in. It needs no API keys or account. It checks when you ask, and in Claude Code also [by itself](#automatic-checks) if you switch that on. It never changes your code: only `save_report` and `accept_risk` write a file in the project, and `interactive` changes one entry in your Claude settings.
+A local MCP server that checks the project you are working in. It needs no API keys or account. It checks when you ask, and in Claude Code also [by itself](#automatic-checks) if you switch that on. It never changes your code: only `save_report` and `accept_risk` write a file in the project, and `interactive` adds or removes repoguard's own entries in your Claude settings.
 
 | Tool | What it does |
 | --- | --- |
@@ -162,10 +162,15 @@ By default repoguard only checks when you ask. In Claude Code it can also check 
 | --- | --- | --- |
 | Install or run a package | Does it exist, is it malware, does it have serious vulnerabilities, is it brand new, does its name look like a well-known one | One line when it is fine. A question when something is wrong. A package that does not exist or is known malware is stopped |
 | Make a commit | Passwords and keys that this commit adds | One line when it is fine. A question when it finds one |
+| End its answer | Mistakes in the code that just changed, such as visitor input that ends up in a database query | One line at your next message. When something is wrong, Claude is asked to look at it right away |
 
 A package usually takes one to five seconds, a commit less. After any other command it says nothing. When Claude Code is in auto mode or set to never ask, repoguard stops the command instead of asking. When something could not be checked, for example without internet, it says so and lets the command go on.
 
-`interactive off` switches it off again, `interactive status` shows how it is set, and a folder at the end limits it to one project: `interactive off ~/code/my-project`. Switching it on adds one entry to the Claude settings in `~/.claude/settings.json`, and keeps a copy of the old file next to it. Switch it off before you remove repoguard.
+`interactive off` switches it off again, `interactive status` shows how it is set, and a folder at the end limits it to one project: `interactive off ~/code/my-project`. Switching it on adds three entries to the Claude settings in `~/.claude/settings.json`, and keeps a copy of the old file next to it. Switch it off before you remove repoguard.
+
+The check of new code runs in the background, so you do not wait for it. It needs [Semgrep](#install) and a project that uses git. It reports each place once, leaves out lines that were already in the last commit, and asks Claude to look at most three times in 15 minutes. After that it only tells you. To leave this part out, use `interactive on --without-code`. Did you switch automatic checks on with version 0.11.0? Then run `interactive on` once more to add this part.
+
+The checks cost few tokens: the lines that say all is well are only shown to you and not sent to Claude. Claude only uses tokens when something is found, and then for reading and fixing that place.
 
 It is a safety net, not a wall: it only sees commands that Claude runs itself, and it does not look inside scripts. It knows npm, pnpm, yarn, bun, npx, pip, uv, pipx, poetry, pdm, pipenv, Composer, Cargo, RubyGems and `dotnet add package`. Packages without a version are checked at the newest version, and packages that these pull in are not checked: use `scan_dependencies` for those.
 
@@ -211,7 +216,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.11.0
+          - uses: rkpcralph/mcp-repoguard@v0.11.1
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 
@@ -280,8 +285,8 @@ A project from someone else can be scanned safely. Links to places outside the p
 - Libraries copied into a project by hand, or loaded from another website, are not checked for vulnerabilities.
 - Git repositories inside the scanned folder are included in the secret scan, with their history.
 - It shows where a package is imported, not whether your code calls the vulnerable part.
-- `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. The history search stops after 90 seconds and says so.
-- `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. Other routes between files are missed.
+- `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. In files over 2 MB, which are nearly always built by a program, only keys with a recognizable shape are found; files over 20 MB are reported as not checked. The history search stops after 90 seconds and says so.
+- `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. In JavaScript, TypeScript and Python it follows visitor input that is passed to a function in another file, through at most two functions of your own. It shows those places as "possible". Other routes between files are missed.
 - `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share. Ask for `review_access` for that. It only says where to look: your AI assistant reads the code and judges, and can be wrong.
 - `review_access` knows PHP pages, Laravel, Symfony, Express, Fastify, Next.js, NestJS, Flask, FastAPI and Django. It can miss addresses that are made in another way, and checks done by the web server or a framework setting.
 - `scan_code` can give false alarms. Checks written as a pattern (`preg_match`, regular expressions) are not recognized as making a value safe everywhere, so a possible mistake can be a false alarm.
