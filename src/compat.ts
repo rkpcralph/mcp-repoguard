@@ -1,10 +1,12 @@
-import { NotFound, cacheGet, cacheSet, getJson, mapLimit } from "./http.ts";
-import { registryInfo, resultKey } from "./intel.ts";
+import { NotFound, cacheGet, cacheSet, getJson, getText, mapLimit } from "./http.ts";
+import { registryInfo, releaseLine, resultKey } from "./intel.ts";
 import { type Collected, type Dep, type User, pyName } from "./lockfiles.ts";
 import { markerApplies, pepSatisfies, satisfies } from "./ranges.ts";
 
 interface Need { name: string; spec: string; peer?: boolean; optional?: boolean; marker?: string }
-interface Meta { needs: Need[]; python?: string; php?: string; refuses?: Record<string, string> }
+interface Meta { needs: Need[]; python?: string; php?: string; ruby?: string; rust?: string; refuses?: Record<string, string> }
+/** The ecosystems whose packages publish what they need in a way that can be compared. */
+export const COMPARED = ["npm", "PyPI", "Packagist", "RubyGems", "crates.io"];
 
 /**
  * ok        everything that uses it, and everything it uses, accepts the new version
@@ -46,6 +48,22 @@ export async function packageMeta(ecosystem: string, name: string, version: stri
       const needs = Object.entries<any>(hit.require ?? {});
       const php = needs.find(([n]) => n === "php")?.[1], refuses = Array.isArray(hit.conflict) ? undefined : hit.conflict;
       meta = { needs: needs.filter(([n]) => n.includes("/")).map(([n, spec]) => ({ name: n, spec: String(spec) })), ...(php ? { php: String(php) } : {}), ...(refuses ? { refuses } : {}) };
+    } else if (ecosystem === "RubyGems") {
+      if (!/^[\w.-]+$/.test(name)) return undefined;
+      // One line per version, such as "1.4.0 racc:~> 1.4,x:>= 1&< 3|checksum:…,ruby:>= 2.7". Ready-built ones have the system behind the version.
+      const lines = (await getText(`https://index.rubygems.org/info/${name}`)).split("\n");
+      const line = lines.findLast((l) => l.startsWith(`${version} `)) ?? lines.findLast((l) => l.startsWith(`${version}-`));
+      if (!line) return undefined;
+      const [needs = "", extra = ""] = line.slice(line.indexOf(" ") + 1).split("|");
+      const read = (s: string) => s.split(",").flatMap((p): Need[] => { const i = p.indexOf(":"); return i > 0 ? [{ name: p.slice(0, i), spec: p.slice(i + 1).split("&").join(", ") }] : []; });
+      const ruby = read(extra).find((n) => n.name === "ruby")?.spec;
+      meta = { needs: read(needs).filter((n) => n.name !== "bundler"), ...(ruby ? { ruby } : {}) };
+    } else if (ecosystem === "crates.io") {
+      if (!/^[\w-]+$/.test(name)) return undefined;
+      const n = name.toLowerCase(), folder = n.length < 3 ? n.length : n.length === 3 ? `3/${n[0]}` : `${n.slice(0, 2)}/${n.slice(2, 4)}`;
+      const line = (await getText(`https://index.crates.io/${folder}/${n}`)).split("\n").filter(Boolean).map((l): any => JSON.parse(l)).find((v) => v.vers === version);
+      if (!line) return undefined;
+      meta = { needs: (line.deps ?? []).filter((d: any) => d.kind !== "dev").map((d: any) => ({ name: d.package ?? d.name, spec: d.req, ...(d.optional ? { optional: true } : {}) })), ...(line.rust_version ? { rust: line.rust_version } : {}) };
     } else {
       const { info } = await getJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/${encodeURIComponent(version)}/json`);
       meta = { ...(info.requires_python ? { python: info.requires_python } : {}), needs: (info.requires_dist ?? []).flatMap((r: string): Need[] => {
@@ -77,7 +95,7 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
       if (worse(state, result.state) > 0) result.state = state;
       if (!result.notes.includes(note)) result.notes.push(note);
     };
-    if (eco !== "npm" && eco !== "PyPI" && eco !== "Packagist") return say("unknown", `the ${eco} tool itself reports conflicts when you upgrade`);
+    if (!COMPARED.includes(eco)) return say("unknown", `the ${eco} tool itself reports conflicts when you upgrade`);
     const norm = (n: string) => (eco === "PyPI" ? pyName(n) : eco === "Packagist" ? n.toLowerCase() : n);
     try {
       const target = await packageMeta(eco, dep.name, version);
@@ -85,7 +103,9 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
 
       for (const d of project.declared) {
         if (d.ecosystem !== eco || norm(d.name) !== norm(dep.name) || /^===?[^,*]+$/.test(d.spec)) continue; // an exact pin is replaced by the upgrade itself
-        if (satisfies(eco, version, d.spec) === false) say("limit", `${d.file} only allows ${d.name}${d.spec}: change that limit first`);
+        // Rust projects can hold several versions of one package, each with its own limit.
+        if (eco === "crates.io" && satisfies(eco, dep.version, d.spec) !== true) continue;
+        if (satisfies(eco, version, d.spec) === false) say("limit", `${d.file} only allows ${d.name}${eco === "PyPI" ? "" : " "}${d.spec}: change that limit first`);
       }
 
       // With an environment or lockfile in the picture, a plain requirements file adds nothing.
@@ -106,8 +126,8 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
           const now = self ? at(self) : u.version;
           const needs = (await packageMeta(eco, u.name, now))?.needs;
           if (!needs) return origin.manager === "pip" ? undefined : say("unknown", `${u.name} ${now} is not in the public registry`);
-          for (const need of needs) {
-            if (norm(need.name) !== norm(dep.name)) continue;
+          const about = needs.filter((n) => norm(n.name) === norm(dep.name)), these = eco === "crates.io" ? about.filter((n) => satisfies(eco, dep.version, n.spec)) : [];
+          for (const need of these.length ? these : about) {
             const applies = markerApplies(need.marker, python);
             if (applies === false) continue;
             result.checked++;
@@ -119,7 +139,7 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
             const newer = latest && latest.latest !== now ? (await packageMeta(eco, u.name, latest.latest).catch(() => undefined))?.needs.find((n) => norm(n.name) === norm(dep.name)) : undefined;
             const way = !latest || latest.latest === now ? `${u.name} has no newer version yet`
               : !newer || satisfies(eco, version, newer.spec) ? `upgrade ${u.name} to ${latest.latest} together with it` : `the latest ${u.name} (${latest.latest}) does not accept it either`;
-            if (eco === "npm" && !need.peer) say("held", `${u.name} ${now} needs ${need.spec} and keeps its own old copy${maybe}: ${way}`);
+            if ((eco === "npm" && !need.peer) || (eco === "crates.io" && releaseLine(eco, version) !== releaseLine(eco, dep.version))) say("held", `${u.name} ${now} needs ${need.spec} and keeps its own old copy${maybe}: ${way}`);
             else say("conflict", `${u.name} ${now} needs ${dep.name} ${need.spec}${maybe}: ${way}`);
           }
         });
@@ -127,9 +147,9 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
         // 2. Do the packages it uses fit what is installed?
         for (const need of target.needs) {
           const applies = markerApplies(need.marker, python);
-          if (applies === false || (eco === "npm" && !need.peer)) continue; // npm installs a fitting copy next to it
+          if (applies === false || eco === "crates.io" || (eco === "npm" && !need.peer)) continue; // npm and Cargo add a fitting copy themselves
           const have = byName.get(norm(need.name));
-          if (!have) { if (applies && !need.optional && eco !== "Packagist") say("ok", `also needs ${need.name}${need.spec ? ` ${need.spec}` : ""}, which is not installed yet`); continue; }
+          if (!have) { if (applies && !need.optional && eco !== "Packagist" && eco !== "RubyGems") say("ok", `also needs ${need.name}${need.spec ? ` ${need.spec}` : ""}, which is not installed yet`); continue; }
           result.checked++;
           if (have.every((d) => satisfies(eco, at(d), need.spec) === false)) {
             const versions = have.map(at).join(", ");
@@ -152,6 +172,13 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
           else if (php?.fixed && fits === false) say("conflict", `it needs PHP ${target.php}, but this project is set to ${php.version}`);
           else say("unknown", php ? `it needs PHP ${target.php}, and composer.json also accepts ${php.version}: check which PHP the server runs` : `it needs PHP ${target.php}, and composer.json does not say which PHP it uses`);
         }
+        if (target.ruby) {
+          const ruby = project.rubies.get(origin.file), fits = ruby && satisfies(eco, ruby, target.ruby);
+          if (fits) result.checked++;
+          else if (fits === false) say("conflict", `it needs Ruby ${target.ruby}, but ${origin.file} has ${ruby}`);
+          else if (!/^>= 0$/.test(target.ruby)) say("unknown", `it needs Ruby ${target.ruby}, and ${origin.file} does not say which Ruby it uses`);
+        }
+        if (target.rust) say("ok", `it needs Rust ${target.rust} or newer`);
         if (target.python) {
           if (!python) say("unknown", `it needs Python ${target.python}, and this project does not say which Python it uses`);
           else { result.checked++; if (pepSatisfies(python, target.python) === false) say("conflict", `it needs Python ${target.python}, but ${origin.file} has ${python}`); }

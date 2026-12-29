@@ -19,7 +19,7 @@ export interface Gap { file: string; reason: string }
 /** The PHP version a project runs on: fixed in its settings, or only the lowest one it says it accepts. */
 export interface Php { version: string; fixed: boolean }
 type Found = Omit<Dep, "origins"> & { direct?: boolean; via?: string[]; usedBy?: User[] };
-interface Parsed { declared?: [string, string][]; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean }
+interface Parsed { declared?: [string, string][]; /** Ecosystem of `declared`, when it is not Python. */ declaredIn?: string; ruby?: string; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean }
 type Sibling = (name: string) => string | undefined;
 
 const PUBLIC_HOSTS = new Set([
@@ -286,11 +286,16 @@ function composerLock(text: string, sibling: Sibling): Parsed {
 }
 
 function gemfileLock(text: string): Parsed {
-  const c = new Collector("bundler");
-  let roots: string[] = [];
+  const c = new Collector("bundler"), declared: [string, string][] = [];
+  let roots: string[] = [], ruby: string | undefined;
   for (const section of text.split(/\n(?=[A-Z])/)) {
     const kind = /^[A-Z ]+/.exec(section)?.[0].trim();
-    if (kind === "DEPENDENCIES") roots = [...section.matchAll(/^ {2}([^\s!]+)/gm)].map((m) => m[1]!);
+    if (kind === "DEPENDENCIES") {
+      const asked = [...section.matchAll(/^ {2}([^\s!]+)(?: \(([^)\n]*)\))?/gm)];
+      roots = asked.map((m) => m[1]!);
+      declared.push(...asked.filter((m) => m[2]).map((m): [string, string] => [m[1]!, m[2]!]));
+    }
+    if (kind === "RUBY VERSION") ruby = /^ +ruby (\d+(?:\.\d+)+)/m.exec(section)?.[1];
     if (kind !== "GEM" && kind !== "GIT") continue;
     const source = /^ {2}remote: (\S+)/m.exec(section)?.[1];
     for (const spec of section.split(/\n(?= {4}\S)/).slice(1)) {
@@ -300,7 +305,7 @@ function gemfileLock(text: string): Parsed {
       c.add("RubyGems", m[1]!, m[2]!.replace(/-(x86|x64|arm|aarch|java|universal).*$/, ""), { id: m[1]!, needs, source: kind === "GIT" ? "git:" : source });
     }
   }
-  return c.done(roots);
+  return { ...c.done(roots), declared, declaredIn: "RubyGems", ...(ruby ? { ruby } : {}) };
 }
 
 function goMod(text: string): Parsed {
@@ -585,7 +590,7 @@ export async function walk(root: string, onFile: (path: string, name: string) =>
   return gaps;
 }
 
-export interface Collected { deps: Dep[]; gaps: Gap[]; files: string[]; declared: Declared[]; /** Python version per virtual environment. */ pythons: Map<string, string>; /** PHP version per composer.lock. */ phps: Map<string, Php>; /** Requirements whose version is not known here. */ unresolved: Unresolved[]; /** Folders left out because a tool filled them. */ skipped: string[] }
+export interface Collected { deps: Dep[]; gaps: Gap[]; files: string[]; declared: Declared[]; /** Python version per virtual environment. */ pythons: Map<string, string>; /** PHP version per composer.lock. */ phps: Map<string, Php>; /** Ruby version per Gemfile.lock. */ rubies: Map<string, string>; /** Requirements whose version is not known here. */ unresolved: Unresolved[]; /** Folders left out because a tool filled them. */ skipped: string[] }
 
 export async function collectDeps(root: string): Promise<Collected> {
   if (!(await stat(root)).isDirectory()) throw new Error(`${root} is not a directory`);
@@ -607,6 +612,7 @@ export async function collectDeps(root: string): Promise<Collected> {
   const declared: Declared[] = [];
   const pythons = new Map<string, string>();
   const phps = new Map<string, Php>();
+  const rubies = new Map<string, string>();
   const unresolved: Unresolved[] = [];
   const unknown = (file: string, name: string, parsed: Parsed, reason: string) => {
     const gap = { file, reason };
@@ -618,7 +624,8 @@ export async function collectDeps(root: string): Promise<Collected> {
     files.push(file);
     if (parsed.python) pythons.set(file, parsed.python);
     if (parsed.php) phps.set(file, parsed.php);
-    for (const [name, spec] of parsed.declared ?? []) declared.push({ file, ecosystem: "PyPI", name, spec });
+    if (parsed.ruby) rubies.set(file, parsed.ruby);
+    for (const [name, spec] of parsed.declared ?? []) declared.push({ file, ecosystem: parsed.declaredIn ?? "PyPI", name, spec });
     gaps.push(...parsed.gaps.map((reason) => ({ file, reason })));
     for (const { direct, via, usedBy, ...d } of parsed.deps) {
       const origin: Origin = { file, manager: parsed.manager, ...(direct === undefined ? {} : { direct }), ...(via ? { via } : {}), ...(usedBy ? { usedBy } : {}), ...(parsed.interpreter ? { python: parsed.interpreter } : {}) };
@@ -693,6 +700,11 @@ export async function collectDeps(root: string): Promise<Collected> {
             if (m) declared.push({ file, ecosystem: "PyPI", name: m[1]!, spec: m[2]!.trim() });
           }
         }
+        if (name === "Cargo.toml") {
+          const t: any = parseToml(await readProjectFile(path)), kinds = ["dependencies", "dev-dependencies", "build-dependencies"];
+          for (const set of [t, t.workspace, ...Object.values<any>(t.target ?? {})].flatMap((x) => kinds.map((k) => x?.[k])))
+            for (const [n, v] of Object.entries<any>(set ?? {})) { const spec = typeof v === "string" ? v : v?.version; if (typeof spec === "string") declared.push({ file, ecosystem: "crates.io", name: String(v?.package ?? n), spec }); }
+        }
         let locked = false;
         for (let dir = dirname(path); !locked; dir = dirname(dir)) {
           for (const l of LOCKED_BY[name]!) if (!locked && all.has(join(dir, l))) locked = dir === dirname(path) || (await coversFolder(join(dir, l), l, rel(dir, dirname(path)), path));
@@ -706,5 +718,5 @@ export async function collectDeps(root: string): Promise<Collected> {
       gaps.push({ file, reason: `could not be read (${(e as NodeJS.ErrnoException).code ?? (/^is /.test((e as Error).message) ? (e as Error).message : "not valid")})` }); // the parser's own message can quote the file
     }
   }
-  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, unresolved, skipped: skipped.sort() };
+  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, skipped: skipped.sort() };
 }

@@ -133,7 +133,7 @@ test("the server reports progress to clients that ask for it", async () => {
   try {
     const r: any = await client.callTool({ name: "full_check", arguments: {} }, undefined, { onprogress: (p) => heard.push(String(p.message)) });
     assert.match(r.content[0].text, /repoguard \|/);
-    assert.ok(heard.some((m) => /^5 of 5 checks done/.test(m)), heard.join());
+    assert.ok(heard.some((m) => /^6 of 6 checks done/.test(m)), heard.join());
   } finally { await client.close(); }
 });
 

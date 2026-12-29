@@ -44,7 +44,29 @@ export function composerSatisfies(version: string, spec: string): boolean | unde
   return options.includes(true) ? true : options.includes(undefined) ? undefined : false;
 }
 
+/** RubyGems requirements such as "~> 1.4, >= 1.4.2". */
+export function gemSatisfies(version: string, spec: string): boolean | undefined {
+  let unclear = false;
+  for (const part of spec.split(",").map((s) => s.trim()).filter(Boolean)) {
+    const m = /^(~>|>=|<=|!=|=|>|<)?\s*(\d[\w.-]*)$/.exec(part);
+    if (!m) { unclear = true; continue; }
+    const op = m[1] ?? "=", want = m[2]!, c = compareVersions(version, want), have = release(version), nums = release(want);
+    const ok = op === "~>" ? c >= 0 && nums.slice(0, Math.max(1, nums.length - 1)).every((n, i) => (have[i] ?? 0) === n)
+      : op === ">=" ? c >= 0 : op === "<=" ? c <= 0 : op === ">" ? c > 0 : op === "<" ? c < 0 : op === "!=" ? c !== 0 : c === 0;
+    if (!ok) return false;
+  }
+  return unclear ? undefined : true;
+}
+
+/** Cargo requirements: "1.2" means "^1.2", and a comma means "and". */
+export function cargoSatisfies(version: string, spec: string): boolean | undefined {
+  const range = spec.split(",").map((s) => s.trim()).filter(Boolean).map((s) => (/^\d+(\.\d+){0,2}([-+][\w.+-]+)?$/.test(s) ? `^${s}` : s.replace(/^([<>=~^]+)\s+/, "$1"))).join(" ");
+  return semver.valid(version) && range && semver.validRange(range) !== null ? semver.satisfies(version, range, { includePrerelease: true }) : undefined;
+}
+
 export function satisfies(ecosystem: string, version: string, spec: string): boolean | undefined {
+  if (ecosystem === "RubyGems") return gemSatisfies(version, spec);
+  if (ecosystem === "crates.io") return cargoSatisfies(version, spec);
   if (ecosystem === "Packagist") return composerSatisfies(version, spec);
   if (ecosystem === "PyPI") return pepSatisfies(version, spec);
   return semver.valid(version) && semver.validRange(spec) !== null ? semver.satisfies(version, spec, { includePrerelease: true }) : undefined;

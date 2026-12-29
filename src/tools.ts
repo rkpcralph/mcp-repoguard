@@ -1,8 +1,9 @@
 import { lstat, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { AcceptedRisks, addAccepted } from "./accepted.ts";
+import { scanAi } from "./ai.ts";
 import { badge } from "./badge.ts";
-import { type Compat, type Step, checkPlan, worse } from "./compat.ts";
+import { COMPARED, type Compat, type Step, checkPlan, worse } from "./compat.ts";
 import { SURE, scanSource } from "./code.ts";
 import { scanConfigFiles } from "./config.ts";
 import { copiedIntoImage } from "./dockerfile.ts";
@@ -14,6 +15,7 @@ import {
   registryInfo, releaseLine, resultKey, severityOf,
 } from "./intel.ts";
 import { type Collected, type Dep, type Gap, type Origin, collectDeps, isPrivateName, pyName, withSharedListings } from "./lockfiles.ts";
+import { doubtfulNames, lookalike } from "./names.ts";
 import { pepSatisfies } from "./ranges.ts";
 import { type RuntimeResult, checkRuntimes, collectRuntimes } from "./runtimes.ts";
 import { report } from "./progress.ts";
@@ -24,7 +26,7 @@ import { hasControl, plain, rel } from "./safe.ts";
 import { VERSION } from "./version.ts";
 import { LABEL, type Outcome, type Todo, cell, clip, gapLines, sortTodos, table, todoTable, urgency } from "./view.ts";
 
-const rootOf = async (path?: string) => {
+export const rootOf = async (path?: string) => {
   const root = await realpath(resolve(path ?? process.cwd()));
   if (hasControl(root)) throw new Error("the folder has control characters in its name");
   return root;
@@ -137,6 +139,8 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
     PRIORITIES.indexOf(x.findings[0]!.priority) - PRIORITIES.indexOf(y.findings[0]!.priority) || (y.findings[0]!.epss ?? 0) - (x.findings[0]!.epss ?? 0));
   const count = sorted.reduce((n, r) => n + r.findings.length, 0);
   const incomplete = gaps.length > 0;
+  // Only packages the project asks for by name: nobody types the names of the others.
+  const doubts = (await doubtfulNames(deps.filter((d) => d.origins.some((o) => o.direct !== false)))).filter((d) => !accepted.covers([`name-${d.dep.name}`], d.dep.name, `name of ${d.dep.name}`));
   const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
 
   let status: string;
@@ -144,6 +148,7 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
   else if (count) status = `VULNERABLE: ${count} issue(s) in ${sorted.length} of ${deps.length} packages${besides}${incomplete ? " (and part of the project was not checked)" : ""}`;
   else status = incomplete ? `INCOMPLETE: no known vulnerabilities in the ${deps.length} packages checked${besides}, but part of the project was not checked` : `CLEAN: no known vulnerabilities in ${deps.length} packages${besides}`;
 
+  if (doubts.length) status += `; ${doubts.length} package name(s) to double-check`;
   const out = [status, `Scanned: ${root}`, `Files: ${files.slice(0, 20).join(", ") || "none"}${files.length > 20 ? ` and ${files.length - 20} more` : ""}`];
   if (project.skipped.length) out.push(`Left out, filled by a tool: ${project.skipped.slice(0, 10).join(", ")}${project.skipped.length > 10 ? ` and ${project.skipped.length - 10} more` : ""}`);
   if (a.include_dev === false && all.length > deps.length) out.push(`Left out on request: ${all.length - deps.length} development packages`);
@@ -193,11 +198,12 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
   }
   if (matching.length > shown.length) out.push("", `${matching.length - shown.length} more vulnerable package(s) not shown; raise "limit" to see them.`);
   if (shown.length) out.push("", COMPAT_NOTE);
+  if (doubts.length) out.push("", "Names to double-check, because fake packages often copy a well-known name with a small change:", ...doubts.map((d) => `  - ${plain(d.dep.name, 200)} (${d.dep.ecosystem}) looks like ${d.like}. If this is the package you meant, accept it as name-${plain(d.dep.name, 200)}`));
   if (accepted.used.length) out.push("", "Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
   if (incomplete) out.push("", "Not checked:", ...gapLines(gaps));
   if (warnings.length) out.push("", "Warnings:", ...[...new Set(warnings)].slice(0, 10).map((w) => `  - ${w}`));
   const places = sorted.flatMap((r) => r.findings.map((f) => ({ rule: f.id, id: idOf(r, f), file: where.get(resultKey(r))!.origins[0]!.file, message: `${r.name} ${r.version}: ${f.summary || f.id}${f.fixed ? `. Fixed in ${f.fixed}` : ""}`, priority: f.priority })));
-  return { text: out.join("\n"), places, ...(since.change ? { since: since.change } : {}), todos: sorted.map(todoOf), accepted: accepted.used, gaps, warnings, notes: deps.length || gaps.length ? [] : ["Dependencies: no dependency files were found. Libraries that were copied into the project by hand, or loaded from another website, are not checked."] };
+  return { text: out.join("\n"), places, ...(since.change ? { since: since.change } : {}), todos: [...sorted.map(todoOf), ...doubts.map((d): Todo => ({ priority: "review", what: `Name of ${cell(d.dep.name)}`, why: `Looks like the well-known ${cell(d.like)}`, fix: "Check that this is the package you meant", safe: "–" }))], accepted: accepted.used, gaps, warnings, notes: deps.length || gaps.length ? [] : ["Dependencies: no dependency files were found. Libraries that were copied into the project by hand, or loaded from another website, are not checked."] };
 }
 
 const COMPAT_NOTE = "Compatibility is judged from the requirements packages publish, with all upgrades applied together. It does not show changed behaviour: run the tests after each upgrade.";
@@ -213,7 +219,9 @@ export async function checkPackage(a: { ecosystem: string; name: string; version
   let version = a.version?.replace(/^v(?=\d)/, "");
   {
     const info = await registryInfo(ecosystem, name, version);
-    if (!info) return `DO NOT INSTALL: ${name} does not exist on ${ecosystem}. The name may be misspelled or invented; someone could register it later with malicious code.`;
+    const like = lookalike(ecosystem, name);
+    if (!info) return `DO NOT INSTALL: ${name} does not exist on ${ecosystem}. The name may be misspelled or invented; someone could register it later with malicious code.${like ? ` Did you mean ${like}?` : ""}`;
+    if ((await doubtfulNames([{ ecosystem, name }])).length) concerns.push(`the name looks like the well-known package ${like}; fake packages often do that, so make sure this is the one you mean`);
     // The index used for the other ecosystems can lag behind, and Go also accepts versions that are only a commit.
     if (version && !info.version && ecosystem !== "npm" && ecosystem !== "PyPI") concerns.push(`version ${version} is not in the public package index; it may be very new, or it may not exist. Latest known is ${info.latest}`);
     else if (version && !info.version) return `DO NOT INSTALL: ${name} exists on ${ecosystem}, but version ${version} does not. Latest is ${info.latest}.`;
@@ -227,7 +235,7 @@ export async function checkPackage(a: { ecosystem: string; name: string; version
   if (!version) throw new Error(`no version of ${name} found`);
   const r = [...(await checkPackages([{ ecosystem, name, version }], warnings)).values()][0];
   let fits: Compat | undefined;
-  if (a.path && (ecosystem === "npm" || ecosystem === "PyPI" || ecosystem === "Packagist")) {
+  if (a.path && COMPARED.includes(ecosystem)) {
     const project = await collectDeps(await rootOf(a.path));
     const norm = (n: string) => (ecosystem === "PyPI" ? pyName(n) : ecosystem === "Packagist" ? n.toLowerCase() : n);
     const members = project.deps.filter((d) => d.ecosystem === ecosystem);
@@ -484,6 +492,31 @@ export async function code(a: { path?: string; limit?: number; weak?: boolean; c
 }
 export const scanCode = async (a: Parameters<typeof code>[0]) => (await code(a)).text;
 
+export async function ai(a: { path?: string; limit?: number }, remember = true): Promise<Outcome> {
+  const root = await rootOf(a.path);
+  const [r, accepted] = await Promise.all([scanAi(root), AcceptedRisks.load(root)]);
+  const since = await sinceLast("ai", root, r.issues.map((i) => i.id), remember && r.files > 0);
+  const open = r.issues.filter((i) => !accepted.covers([i.id], i.file, `${i.title} in ${i.file}:${i.line}`)).sort((x, y) => PRIORITIES.indexOf(x.priority) - PRIORITIES.indexOf(y.priority));
+  const besides = accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : "";
+  const status = !r.files ? (r.gaps.length ? "NOT CHECKED: AI settings exist but could not be read" : "NOTHING TO CHECK: no AI settings or instructions found")
+    : open.length ? `RISKY AI SETTINGS: ${open.length} item(s) in ${new Set(open.map((i) => i.file)).size} of ${r.files} files${besides}`
+    : r.gaps.length ? `INCOMPLETE: nothing risky in ${r.files} files${besides}, but part was not checked` : `CLEAN: nothing risky in ${r.files} file(s) with AI settings or instructions${besides}`;
+  const out = [status, `Scanned: ${root}`, ...(r.files && since.line ? [since.line] : [])], limit = a.limit ?? 30;
+  if (open.length) out.push("", ...table(["Urgency", "What", "Place", "Explanation", "What to do", "Id"], open.slice(0, limit).map((i) => [urgency(i.priority), mark(since.isNew(i.id)) + cell(i.title), cell(`${i.file}:${i.line}`), cell(i.message, 260), cell(i.fix), cell(i.id)])));
+  if (open.length > limit) out.push("", `${open.length - limit} more item(s); raise "limit" to see them.`);
+  // Listed even when nothing is wrong: this is what runs without anyone typing a command.
+  if (r.starts.length) out.push("", "Started or contacted by AI tools and editors in this project:", "", ...table(["File", "When", "Command or address"], r.starts.slice(0, 40).map((s) => [cell(s.file), cell(s.when, 80), cell(s.command, 200)])), ...(r.starts.length > 40 ? ["", `${r.starts.length - 40} more not shown`] : []));
+  if (accepted.used.length) out.push("", "Accepted risks:", ...accepted.used.map((u) => `  - ${u}`));
+  if (r.gaps.length) out.push("", "Not checked:", ...gapLines(r.gaps));
+  if (accepted.warnings.length) out.push("", "Warnings:", ...accepted.warnings.map((w) => `  - ${w}`));
+  return {
+    text: out.join("\n"), ...(since.change ? { since: since.change } : {}), accepted: accepted.used, gaps: r.gaps, warnings: accepted.warnings,
+    todos: open.map((i): Todo => ({ priority: i.priority, what: `${cell(i.title)}: ${cell(i.file)}:${i.line}`, why: cell(i.message, 150), fix: cell(i.fix), safe: "–" })),
+    places: open.map((i) => ({ rule: i.rule, id: i.id, file: i.file, line: i.line, message: `${i.title}: ${i.message}`, priority: i.priority })),
+  };
+}
+export const scanAiSettings = async (a: { path?: string; limit?: number }) => (await ai(a)).text;
+
 export async function image(a: { image?: string; path?: string; limit?: number }, remember = true): Promise<Outcome> {
   if (!a.image) {
     const images = await localImages();
@@ -538,7 +571,7 @@ export async function image(a: { image?: string; path?: string; limit?: number }
 }
 export const scanImage = async (a: Parameters<typeof image>[0]) => (await image(a)).text;
 
-export const PARTS = ["dependencies", "secrets", "runtimes", "code", "config", "image"] as const;
+export const PARTS = ["dependencies", "secrets", "runtimes", "code", "config", "ai", "image"] as const;
 export type Part = (typeof PARTS)[number];
 export interface FullArgs { path?: string; image?: string; history?: boolean; /** Leave out the other checks. */ only?: Part[]; /** Secrets and own code, in changed files only. */ changed?: boolean; base?: string }
 export interface Everything { root: string; overview: string; status: string; urgent: number; results: { name: string; o: Outcome; failed: boolean }[]; todos: Todo[]; open: string[] }
@@ -551,6 +584,7 @@ export async function everything(a: FullArgs, detail: boolean, remember = !detai
     ["dependencies", "Dependencies", () => dependencies({ path: root, ...more, ...(detail ? { detail: "full" as const } : {}) }, remember)],
     ["secrets", "Secrets", () => secrets({ path: root, ...(change ?? { history: a.history ?? "auto" }), ...more }, remember)],
     ["runtimes", "Outdated software", () => runtimes({ path: root }, remember)], ["code", "Your own code", () => code({ path: root, ...change, ...more }, remember)], ["config", "Configuration", () => config({ path: root, ...more }, remember)],
+    ["ai", "AI settings", () => ai({ path: root, ...more }, remember)],
     ["image", "Docker image", () => image({ path: root, image: a.image, ...more }, remember)],
   ];
   const wanted = a.only ?? (change ? ["secrets", "code"] : PARTS.filter((p) => p !== "image" || a.image));

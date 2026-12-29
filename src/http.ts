@@ -10,6 +10,7 @@ export class NotFound extends Error {}
 
 /** Fetch JSON. A 404 throws NotFound; every other failure throws too. Nothing is ever turned into "no results". */
 export const getJson = async (url: string, body?: unknown): Promise<any> => JSON.parse(await request(url, body, (res) => res.text()));
+export const getText = (url: string): Promise<string> => request(url, undefined, (res) => res.text());
 export const getBytes = (url: string): Promise<Buffer> => request(url, undefined, async (res) => Buffer.from(await res.arrayBuffer()));
 
 async function request<T extends { length: number }>(url: string, body: unknown, read: (res: Response) => Promise<T>): Promise<T> {

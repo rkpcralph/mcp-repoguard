@@ -287,7 +287,7 @@ export interface RegistryInfo { latest: string; version?: string; published?: st
 
 const DEPS_DEV: Record<string, string> = { Go: "GO", "crates.io": "CARGO", RubyGems: "RUBYGEMS", Maven: "MAVEN", NuGet: "NUGET" };
 /** The registries that can say whether a name exists. */
-async function listedVersions(ecosystem: string, name: string): Promise<{ version: string; at?: string; note?: string }[]> {
+export async function listedVersions(ecosystem: string, name: string): Promise<{ version: string; at?: string; note?: string }[]> {
   if (DEPS_DEV[ecosystem]) {
     const d = await getJson(`https://api.deps.dev/v3/systems/${DEPS_DEV[ecosystem]}/packages/${encodeURIComponent(name)}`);
     return (d.versions ?? []).map((v: any) => ({ version: String(v.versionKey.version).replace(/^v/, ""), at: v.publishedAt, ...(v.isDeprecated ? { note: `deprecated: ${String(v.deprecatedReason || "no reason given").slice(0, 200)}` } : {}) }));
@@ -299,6 +299,14 @@ async function listedVersions(ecosystem: string, name: string): Promise<{ versio
     const all: any[] = d.packages?.[name.toLowerCase()] ?? [];
     const gone = all[0]?.abandoned;
     return all.map((v) => ({ version: String(v.version).replace(/^v/, ""), at: v.time, ...(gone ? { note: `abandoned${typeof gone === "string" ? `, use ${gone.slice(0, 80)} instead` : ""}` } : {}) }));
+  }
+  if (ecosystem === "npm") {
+    const d = await getJson(`https://registry.npmjs.org/${encodeURIComponent(name).replace("%40", "@")}`);
+    return Object.entries<any>(d.versions ?? {}).map(([version, v]) => ({ version, at: d.time?.[version], ...(v?.deprecated ? { note: `deprecated: ${String(v.deprecated).slice(0, 200)}` } : {}) }));
+  }
+  if (ecosystem === "PyPI") {
+    const d = await getJson(`https://pypi.org/pypi/${encodeURIComponent(name)}/json`);
+    return Object.entries<any[]>(d.releases ?? {}).filter(([, files]) => files.length).map(([version, files]) => ({ version, at: files[0].upload_time_iso_8601, ...(files.every((f) => f.yanked) ? { note: `withdrawn: ${String(files[0].yanked_reason ?? "no reason given").slice(0, 200)}` } : {}) }));
   }
   if (ecosystem === "Pub") return ((await getJson(`https://pub.dev/api/packages/${encodeURIComponent(name)}`)).versions ?? []).map((v: any) => ({ version: v.version, at: v.published, ...(v.retracted ? { note: "retracted by its author" } : {}) }));
   if (ecosystem === "Hex") return ((await getJson(`https://hex.pm/api/packages/${encodeURIComponent(name)}`)).releases ?? []).map((v: any) => ({ version: v.version, at: v.inserted_at }));

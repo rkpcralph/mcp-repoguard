@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { harmless, rate } from "../src/code.ts";
-import { escapers, ownRules } from "../src/rules.ts";
+import { escapers } from "../src/php.ts";
+import { ownRules } from "../src/rules.ts";
 import { acceptRisk, fullCheck, scanCode } from "../src/tools.ts";
 import { fake } from "./fake.ts";
 

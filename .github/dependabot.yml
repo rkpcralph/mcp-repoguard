@@ -1,0 +1,21 @@
+# GitHub opens a pull request when a package repoguard uses has a newer version.
+# The built server is committed, so an update that changes it fails the last test until someone runs "npm install" and "npm run build" on that branch.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Most hijacked releases are found within days.
+    cooldown:
+      default-days: 7
+    groups:
+      packages:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

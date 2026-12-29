@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { mapLimit } from "./http.ts";
 import type { Priority } from "./intel.ts";
 import type { Gap } from "./lockfiles.ts";
-import { escapers, ownRules, REPLACED } from "./rules.ts";
+import { NO_PASSERS, type Passers, escapers, passerRules, shortPassers } from "./php.ts";
+import { ownRules, REPLACED } from "./rules.ts";
 import { limited, readProjectFile, rel } from "./safe.ts";
 import { findProgram, howTo, start } from "./programs.ts";
 import { report as progress } from "./progress.ts";
@@ -16,6 +17,9 @@ const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|k
 const TEMPLATE = /\.(html?|phtml|vue)$/i;
 const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 const MAX_FILE = 1024 * 1024;
+const HAS_INPUT = /\$_(GET|POST|REQUEST|COOKIE|SERVER)\b|\bfilter_input|php:\/\/input|\brequest\b|\$req\b|->input\b|get_query_var/i;
+/** Names that so many classes use that one of them handing input back says nothing about the others. */
+const TOO_COMMON = /^(get|find|first|value|load|fetch|read|call|invoke|make|create|handle|run|execute|process|__\w+)$/i;
 const RULESETS = ["p/default", "p/php", "p/security-audit", "p/owasp-top-ten"];
 
 export type Sure = "likely" | "possible" | "hint";
@@ -37,11 +41,23 @@ export function rate(meta: any, severity: string): { priority: Priority; sure: S
 }
 
 const clean = (p: string) => (process.platform === "win32" ? p.replaceAll("\\", "/") : p).replace(/^\.\//, "");
-/** Files on which Semgrep stopped early, either on a rule or while following data through the code. */
-const outOfTime = (report: any): string[] => [...new Set<string>([
-  ...(report.errors ?? []).filter((e: any) => e.path && /timeout/i.test(String([e.type].flat()[0]))).map((e: any) => clean(String(e.path))),
-  ...(report.time?.fixpoint_timeouts ?? []).flatMap((e: any) => (e.location?.path ? [clean(String(e.location.path))] : [])),
-])];
+/** Rules about one JavaScript module. In a file that does not load that module they cannot match, so running out of time on them misses nothing. */
+const NEEDS_MODULE: Record<string, string> = { "path-join-resolve-traversal": "path", "node-postgres-sqli": "pg", "node-mssql-sqli": "mssql", "node-knex-sqli": "knex" };
+export function cannotMatch(rule: string, text: string): boolean {
+  const name = NEEDS_MODULE[rule.split(".").at(-1)!];
+  return !!name && !new RegExp(String.raw`(?:\brequire\s{0,9}\(\s{0,9}|\bfrom\s{0,9}|\bimport\s{0,9}\(?\s{0,9})["'\x60](?:node:)?${name}["'\x60]`).test(text);
+}
+interface Unfinished { file: string; /** Where it stopped, when it was one place and one rule. */ line?: number; rule?: string }
+/** Where Semgrep stopped early, either on a rule or while following data through the code. */
+const outOfTime = (report: any): Unfinished[] => [
+  ...(report.errors ?? []).filter((e: any) => e.path && /timeout/i.test(String([e.type].flat()[0]))).map((e: any) => ({ file: clean(String(e.path)) })),
+  ...(report.time?.fixpoint_timeouts ?? []).flatMap((e: any): Unfinished[] => {
+    if (!e.location?.path) return [];
+    // Only a message about exactly one rule says which part was missed.
+    const rule = /\[rules: 1, first: ([\w.-]+)\]/.exec(String(e.message ?? ""))?.[1];
+    return [{ file: clean(String(e.location.path)), ...(e.location.start?.line ? { line: e.location.start.line } : {}), ...(rule ? { rule } : {}) }];
+  }),
+];
 
 /** True for matches that are known to be harmless, judged by the matched lines and the whole file. */
 export function harmless(rule: string, lines: string, text: string): boolean {
@@ -65,7 +81,8 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   for (const { path } of changed?.staged ?? []) if (CODE.test(path)) gaps.push({ file: rel(root, path), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
-  const helpers = new Set<string>();
+  const helpers = new Set<string>(), short = new Set<string>(), takers: string[] = [];
+  let input = false;
   let generated = 0, thirdParty = 0, tests = 0;
   const picked = (await mapLimit(all, 16, async (path): Promise<string[]> => {
     const file = rel(root, path);
@@ -85,26 +102,33 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       // Bundled scripts have enormous lines; their source is what should be judged.
       if (/\.[cm]?js$/.test(file) && (text === undefined || text.length / text.split("\n").length > 400)) { generated++; return []; }
       if (text === undefined) { gaps.push({ file, reason: "larger than 1 MB, skipped" }); return []; }
-      if (/\.(php|phtml|inc)$/i.test(file)) for (const name of limited(text.length, () => escapers(text))) helpers.add(name);
+      if (/\.(php|phtml|inc)$/i.test(file)) limited(text.length, () => {
+        for (const name of escapers(text)) helpers.add(name);
+        for (const name of shortPassers(text)) short.add(name);
+        if (HAS_INPUT.test(text)) input = true;
+        if (/\bfunction\b[^(){}]{0,100}\([^()]{0,300}\$/.test(text) && /\breturn\b/.test(text)) takers.push(file);
+      });
       return text.trim() ? [path] : [];
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") gaps.push({ file, reason: (e as NodeJS.ErrnoException).code ? `unreadable (${(e as NodeJS.ErrnoException).code})` : (e as Error).message });
       return [];
     }
   })).flat();
+  // Which functions hand their input back only matters when there is visitor input to hand back.
+  if (!input) takers.length = 0;
   if (!picked.length) return { issues: [], files: 0, generated, thirdParty, tests, partly: 0, gaps };
 
   const extra = await mkdtemp(join(tmpdir(), "repoguard-rules-"));
   try {
-    const own = join(extra, "own.yml");
-    await writeFile(own, ownRules([...helpers]));
+    const own = join(extra, "own.yml"), helping = join(extra, "helping.yml"), texts = new Map<string, Promise<string>>();
+    const textOf = (file: string) => { if (!texts.has(file)) texts.set(file, readProjectFile(join(root, file)).catch(() => "")); return texts.get(file)!; };
     const report = await withLocalCopy(root, picked, async (dir) => {
       // Semgrep's built-in ignore list leaves out folders such as build and vendor. An ignore file of our own replaces that list.
       await writeFile(join(dir, ".semgrepignore"), "# nothing: repoguard already chose the files\n");
       const { SEMGREP_APP_TOKEN: _, ...env } = process.env;
-      const scan = async (jobs: number, targets: string[]): Promise<any> => {
+      const scan = async (jobs: number, targets: string[], configs = [...RULESETS, own]): Promise<any> => {
         const args = ["scan", "--json", "--time", "--quiet", "--metrics=off", "--disable-version-check", "--disable-nosem", "--no-git-ignore", "--timeout", "20", "--jobs", String(jobs),
-          ...REPLACED.flatMap((r) => ["--exclude-rule", r]), ...[...RULESETS, own].flatMap((c) => ["--config", c]), "--", ...targets];
+          ...REPLACED.flatMap((r) => ["--exclude-rule", r]), ...configs.flatMap((c) => ["--config", c]), "--", ...targets];
         const opts = { cwd: dir, timeout: 240_000, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
         // Semgrep also exits with an error code when only some files failed, so judge by what it printed.
         const out = await start(program, args, opts).catch((e: Error & { stdout?: string; killed?: boolean }) => {
@@ -118,17 +142,32 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
         if (fatal) throw new Error(`Semgrep failed: ${String(fatal.message).slice(0, 250)}`);
         return report;
       };
-      const first = await scan(Math.max(1, Math.min(4, availableParallelism() >> 1)), ["."]);
+      const jobs = Math.max(1, Math.min(4, availableParallelism() >> 1));
+      let passers: Passers = { ...NO_PASSERS, prints: [...short], namesFile: [...short] };
+      if (takers.length) {
+        await writeFile(helping, passerRules([...helpers]));
+        // Without this step the scan still works, but it trusts every function of the project.
+        const found = await scan(jobs, takers.map((f) => `./${f}`), [helping]).catch(() => undefined);
+        if (!found) gaps.push({ file: "own code", reason: "could not find out which of the project's own functions hand visitor input back unchanged; mistakes behind those only show as weak hints" });
+        const names = (use: string) => [...new Set<string>([...short, ...(found?.results ?? []).filter((r: any) => String(r.check_id).split(".").at(-1)!.startsWith(use)).map((r: any) => String(r.extra?.message))])].filter((n) => /^\$?\w{1,100}$/.test(n) && !TOO_COMMON.test(n)).slice(0, 2000);
+        passers = { prints: names("prints"), namesFile: names("names-file") };
+      }
+      await writeFile(own, ownRules([...helpers], passers));
+      const first = await scan(jobs, ["."]);
       // On a busy computer Semgrep gives up on parts of a file and then finds less, without an error. Those files get a second, calmer try.
-      const rushed = outOfTime(first).slice(0, 40);
+      const open = async (report: any) => {
+        const list = outOfTime(report), can = await Promise.all(list.map(async (u) => !u.rule || !cannotMatch(u.rule, await textOf(u.file))));
+        return list.filter((_, i) => can[i]);
+      };
+      const early = await open(first), rushed = [...new Set(early.map((u) => u.file))].slice(0, 40);
       if (rushed.length) progress(`own code: second try for ${rushed.length} file(s)`);
       const again = rushed.length ? await scan(1, rushed.map((f) => `./${f}`)).catch(() => undefined) : undefined;
-      if (!again) return { ...first, unfinished: outOfTime(first) };
+      if (!again) return { ...first, unfinished: early };
       const redone = new Set(rushed);
       return {
         results: [...first.results, ...again.results], paths: first.paths,
         errors: [...(first.errors ?? []).filter((e: any) => !e.path || !redone.has(clean(String(e.path)))), ...(again.errors ?? [])],
-        unfinished: [...new Set([...outOfTime(first).filter((f) => !redone.has(f)), ...outOfTime(again)])],
+        unfinished: [...early.filter((u) => !redone.has(u.file)), ...(await open(again))],
       };
     });
     const seen = new Set<string>(report.paths.scanned.map(clean));
@@ -137,8 +176,11 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       if (!seen.has(file)) gaps.push({ file, reason: "not read by Semgrep" });
     }
     const troubled = (partial: boolean) => new Set<string>((report.errors ?? []).filter((e: any) => e.path && [e.type].flat()[0] === "PartialParsing" === partial).map((e: any) => clean(String(e.path))));
-    const unfinished = new Set<string>(report.unfinished);
-    for (const f of unfinished) gaps.push({ file: f, reason: "partly checked: some code was too complex for Semgrep to follow in the time allowed" });
+    const unfinished = Map.groupBy(report.unfinished as Unfinished[], (u) => u.file);
+    for (const [file, all] of unfinished) {
+      const places = [...new Set(all.map((u) => (u.line && u.rule ? `line ${u.line} (${u.rule.split(".").at(-1)})` : "")))];
+      gaps.push({ file, reason: `partly checked: some code was too complex for Semgrep to follow in the time allowed${places.includes("") ? "" : `, for one kind of mistake each: ${places.slice(0, 4).join(", ")}${places.length > 4 ? ` and ${places.length - 4} more` : ""}`}` });
+    }
     const failed = troubled(false);
     for (const f of failed) if (!unfinished.has(f)) gaps.push({ file: f, reason: "not fully checked: Semgrep could not read all of it" });
     // Skipping a few lines is normal for templates; in a program file it can hide a mistake.
@@ -148,8 +190,6 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
 
     // Several rules often fire on the same spot: keep the strongest one per kind of mistake.
     const best = new Map<string, CodeIssue & { code: string }>();
-    const texts = new Map<string, Promise<string>>();
-    const textOf = (file: string) => { if (!texts.has(file)) texts.set(file, readProjectFile(join(root, file)).catch(() => "")); return texts.get(file)!; };
     for (const r of report.results) {
       const m = r.extra?.metadata ?? {};
       if (m.category && m.category !== "security") continue;

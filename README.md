@@ -12,6 +12,9 @@ A local MCP server that checks the project you are working in. It needs no API k
 | `scan_runtimes` | Finds base images, runtimes and databases that no longer get security updates |
 | `scan_config` | Finds mistakes in Terraform, Docker and Kubernetes files, using Trivy, and sensitive files such as `.env` or `.git` that `COPY .` takes into an image |
 | `scan_code` | Finds mistakes in your own source code, such as SQL injection, cross-site scripting and unsafe uploads, using Semgrep |
+| `scan_ai_settings` | Checks what AI tools read from the project: MCP servers, hooks, permissions and hidden orders in files such as `CLAUDE.md` |
+| `list_outdated` | Lists packages with a newer version, and which step should not break anything |
+| `scan_licenses` | Lists packages whose license can oblige you to something, limits commercial use, or is missing |
 | `scan_image` | Finds vulnerable system and app packages in a Docker image on this machine, using Trivy |
 | `accept_risk` | Records that you accept a finding until a date |
 | `save_report` | Runs every check and writes `repoguard-report.md` in the project |
@@ -59,11 +62,31 @@ Open a new terminal and restart your editor afterwards, so they can find the pro
 
 `scan_code` needs Semgrep. Without it, "Your own code" is reported as not checked. It understands PHP, JavaScript, TypeScript, Python, Go, Java, Kotlin, C#, Ruby and more.
 
-- **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`. In PHP, text from a visitor that is printed or used as a file name is "possible". When it first went through a function of your own, or only served to look something up, it is a weak hint.
+- **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`. In PHP, text from a visitor that is printed or used as a file name is "possible". When it first went through a function of your own, or only served to look something up, it is a weak hint. A function of your own that hands its input back unchanged is recognized, so mistakes behind it stay "possible".
+- Visitor input is recognized in plain PHP and through Laravel, Symfony, CodeIgniter, CakePHP, Yii and Slim. With `changed` or `base`, only functions in the changed files are recognized as handing their input back.
 - Escaping helpers of your own, such as `h()` around `htmlspecialchars()`, are recognized automatically.
 - When you have checked a place and it is fine, use `accept_risk` with the id from the table. The id belongs to that one piece of code: it survives moved lines, and counts again when the code changes.
 - Test files, minified files and third-party folders (`vendor`, `node_modules`) are left out, and the result says how many.
 - Clean means that no known pattern matched. It cannot see mistakes in logic, such as a missing permission check.
+
+## Before you trust a downloaded project
+
+An AI tool reads settings and instructions from the project it works in, and some of those start programs. `scan_ai_settings` looks at Claude Code, Cursor, VS Code, Codex, Gemini, Windsurf, Roo, Zed and others. It reports:
+
+- commands that download and run something, or read your keys;
+- MCP servers without encryption or without a fixed version;
+- settings that stop the AI from asking permission, or that send your chats to another address;
+- text you cannot see, orders in hidden comments, and orders to keep something from you.
+
+It also lists everything that starts by itself, even when nothing is wrong with it. It is part of `full_check` and runs entirely on this machine. A cleverly worded instruction can still slip through, so read the files of a project you do not know.
+
+## Package names, versions and licenses
+
+- **Names**: fake packages often copy a well-known name with a small change. `check_package` and `scan_dependencies` compare names with the most used packages of npm, PyPI, RubyGems, crates.io, Packagist and NuGet. The list is part of repoguard. For npm, a name that looks suspicious is looked up to see how often it is downloaded.
+- **Versions**: `list_outdated` shows what is behind. Outdated is not the same as unsafe.
+- **Licenses**: `scan_licenses` shows what packages say about themselves. It is not legal advice.
+
+To accept a name or license you have checked, use `accept_risk` with `name-<package>` or `license-<package>`.
 
 ## How results are ranked
 
@@ -79,13 +102,13 @@ Open a new terminal and restart your editor afterwards, so they can find the pro
 
 ## Does an upgrade break something else?
 
-For npm, Python and PHP packages, every suggested upgrade is compared with the requirements that packages publish, with all suggested upgrades applied together.
+For npm, Python, PHP, Ruby and Rust packages, every suggested upgrade is compared with the requirements that packages publish, with all suggested upgrades applied together.
 
 | Result | Meaning |
 | --- | --- |
 | ✅ No | Every package that uses it accepts the new version, and it accepts what is installed |
 | ⚠️ Your own limit | The project itself limits the version, for example `pypdf<7` |
-| ⚠️ Old copy stays | npm would keep the vulnerable copy for a package that does not accept the new version |
+| ⚠️ Old copy stays | npm or Cargo would keep the vulnerable copy for a package that does not accept the new version |
 | ❌ Yes | Another package does not accept it; the result says whether upgrading that package too solves it |
 | ❔ Not checked | Not enough information, or another ecosystem |
 
@@ -174,7 +197,7 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 
 ## What leaves your machine
 
-Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI or Packagist, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
+Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` also asks the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex or pub.dev, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
 
 Packages that a lockfile shows as coming from a private registry are withheld. Some formats do not record the registry (Yarn 2+, `go.mod`, and `requirements.txt` and `.venv` when the index is configured elsewhere), so list private names yourself. Packages installed straight from a git address are withheld too, and `GOPRIVATE` is respected:
 
