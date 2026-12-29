@@ -12,6 +12,7 @@ A local MCP server that checks the project you are working in. It needs no API k
 | `scan_runtimes` | Finds base images, runtimes and databases that no longer get security updates |
 | `scan_config` | Finds mistakes in Terraform, Docker and Kubernetes files, using Trivy, and sensitive files such as `.env` or `.git` that `COPY .` takes into an image |
 | `scan_code` | Finds mistakes in your own source code, such as SQL injection, cross-site scripting and unsafe uploads, using Semgrep |
+| `review_access` | Lists every page and address of a web project, with the login and role checks it can see, so your AI assistant knows which code to read for mistakes in the design |
 | `scan_ai_settings` | Checks what AI tools read from the project: MCP servers, hooks, permissions and hidden orders in files such as `CLAUDE.md` |
 | `list_outdated` | Lists packages with a newer version, and which step should not break anything |
 | `scan_licenses` | Lists packages whose license can oblige you to something, limits commercial use, or is missing |
@@ -187,7 +188,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.10.1
+          - uses: rkpcralph/mcp-repoguard@v0.11.0
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 
@@ -257,7 +258,8 @@ A project from someone else can be scanned safely. Links to places outside the p
 - It shows where a package is imported, not whether your code calls the vulnerable part.
 - `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. The history search stops after 90 seconds and says so.
 - `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. Other routes between files are missed.
-- `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share.
+- `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share. Ask for `review_access` for that. It only says where to look: your AI assistant reads the code and judges, and can be wrong.
+- `review_access` knows PHP pages, Laravel, Symfony, Express, Fastify, Next.js, NestJS, Flask, FastAPI and Django. It can miss addresses that are made in another way, and checks done by the web server or a framework setting.
 - `scan_code` can give false alarms. Checks written as a pattern (`preg_match`, regular expressions) are not recognized as making a value safe everywhere, so a possible mistake can be a false alarm.
 - The last scan is remembered in the cache folder; clearing it resets "since the last scan".
 
