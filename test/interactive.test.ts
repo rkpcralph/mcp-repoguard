@@ -105,7 +105,7 @@ test("packages: quiet when off, one line when fine, a stop or a question when no
   assert.equal(bad.hookSpecificOutput.permissionDecision, "deny"); assert.match(bad.systemMessage, /known malware \(MAL-2024-1\)/);
   const fresh = await ask("npm i brandnew-thing", dir);
   assert.equal(fresh.hookSpecificOutput.permissionDecision, "ask"); assert.match(fresh.systemMessage, /only 0 day/);
-  assert.equal((await ask("npm i brandnew-thing", dir, { permission_mode: "bypassPermissions" })).hookSpecificOutput.permissionDecision, "deny");
+  for (const [permission_mode, want] of [["auto", "deny"], ["bypassPermissions", "deny"], ["dontAsk", "deny"], ["default", "ask"], ["acceptEdits", "ask"]]) assert.equal((await ask("npm i brandnew-thing", dir, { permission_mode })).hookSpecificOutput.permissionDecision, want, permission_mode);
   await writeFile(join(dir, "package.json"), JSON.stringify({ dependencies: { "brandnew-thing": "^99.0.0" } }));
   assert.equal((await ask("npm i brandnew-thing", dir)).hookSpecificOutput.permissionDecision, undefined);
   await writeFile(join(dir, ".npmrc"), "@own:registry=https://npm.example.com/\n"); asked.length = 0;

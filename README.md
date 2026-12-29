@@ -163,7 +163,7 @@ By default repoguard only checks when you ask. In Claude Code it can also check 
 | Install or run a package | Does it exist, is it malware, does it have serious vulnerabilities, is it brand new, does its name look like a well-known one | One line when it is fine. A question when something is wrong. A package that does not exist or is known malware is stopped |
 | Make a commit | Passwords and keys that this commit adds | One line when it is fine. A question when it finds one |
 
-A package usually takes one to five seconds, a commit less. After any other command it says nothing. When Claude Code is set to never ask, repoguard stops the command instead of asking. When something could not be checked, for example without internet, it says so and lets the command go on.
+A package usually takes one to five seconds, a commit less. After any other command it says nothing. When Claude Code is in auto mode or set to never ask, repoguard stops the command instead of asking. When something could not be checked, for example without internet, it says so and lets the command go on.
 
 `interactive off` switches it off again, `interactive status` shows how it is set, and a folder at the end limits it to one project: `interactive off ~/code/my-project`. Switching it on adds one entry to the Claude settings in `~/.claude/settings.json`, and keeps a copy of the old file next to it. Switch it off before you remove repoguard.
 

@@ -82,8 +82,8 @@ export async function hook(input: string, ms = 12_000): Promise<string> {
   const of = (...l: Verdict["level"][]) => verdicts.filter((v) => l.includes(v.level)).map((v) => v.text);
   const stop = of("stop"), ask = of("ask"), unknown = of("unknown"), note = of("note");
   if (stop.length || ask.length) {
-    // Where nobody gets to see a question, not doing it is the safe answer.
-    const silent = call.permission_mode === "bypassPermissions" || call.permission_mode === "dontAsk", refuse = stop.length > 0 || silent;
+    // Where nobody gets to see a question, not doing it is the safe answer. In auto mode Claude Code can answer it by itself.
+    const silent = ["auto", "bypassPermissions", "dontAsk"].includes(call.permission_mode), refuse = stop.length > 0 || silent;
     const why = `repoguard: ${[...stop, ...ask].join(". ")}.${unknown.length ? ` Not checked: ${unknown.join(". ")}.` : ""}`;
     const next = refuse ? " Do not work around this check. Tell the user what was stopped, and use another package or remove the value if that is clearly right." : "";
     return JSON.stringify({ systemMessage: `${stop.length ? "🔴" : "🟠"} ${why}`, hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: refuse ? "deny" : "ask", permissionDecisionReason: why + next } });
