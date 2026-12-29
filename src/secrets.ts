@@ -1,14 +1,15 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstat, open, readFile } from "node:fs/promises";
+import { lstat, open, readFile, realpath } from "node:fs/promises";
 import { decode, limited, linkTarget, onlyInside, plain, rel } from "./safe.ts";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { mapLimit } from "./http.ts";
 import { git as gitProgram } from "./programs.ts";
 import { type Gap, walk } from "./lockfiles.ts";
 
 const run = promisify(execFile);
+export const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|fixtures)\/|(^|\/)(test_[^/]*|[^/]*[._]test|[^/]*\.spec|conftest)\.\w+$/i;
 const NAMED = String.raw`(?:password|passwd|passphrase|secret|token|(?:api|access|secret|private|encryption|app)[_-]?key)`;
 /** A credential recognized by its name instead of its shape. */
 const CREDENTIAL = "Hardcoded credential";
@@ -112,7 +113,7 @@ const gitEnv = (): NodeJS.ProcessEnv => {
 };
 
 export interface Change { /** Compare with the point where this branch left another one, instead of with the last commit. */ base?: string }
-export interface Changed { files: Set<string>; since: string; /** Files whose staged version is not what is on disk: a commit would take the staged one. */ staged: { path: string; read: () => Promise<Buffer> }[] }
+export interface Changed { files: Set<string>; /** What is staged. */ index: Set<string>; since: string; /** Files whose staged version is not what is on disk: a commit would take the staged one. */ staged: { path: string; read: () => Promise<Buffer> }[] }
 
 /**
  * Settings that switch off every filter program a repository configures. Git runs those to compare a file that was edited right after the
@@ -132,7 +133,7 @@ async function withoutFilters(dir: string, env: NodeJS.ProcessEnv): Promise<Node
 /** Lists what changed, without starting anything the repository configures. */
 export async function changedFiles(root: string, nested: string[], { base }: Change): Promise<Changed> {
   if (base !== undefined && !/^[\w][\w./@{}~^-]*$/.test(base)) throw new Error("that is not a valid branch or commit name");
-  const out: Changed = { files: new Set(), staged: [], since: base ? `the split from ${base}` : "the last commit" };
+  const out: Changed = { files: new Set(), index: new Set(), staged: [], since: base ? `the split from ${base}` : "the last commit" };
   await mapLimit([root, ...nested], 4, async (dir) => {
     // "git commit -a" and "git commit <file>" prepare the commit in a temporary index, which only this variable points to.
     const env = { ...gitEnv(), ...(dir === root && process.env.GIT_INDEX_FILE ? { GIT_INDEX_FILE: resolve(process.env.GIT_INDEX_FILE) } : {}) };
@@ -149,6 +150,7 @@ export async function changedFiles(root: string, nested: string[], { base }: Cha
       list("ls-files", "-z", "--others", "--exclude-standard"), list("diff-files", ...diff),
     ]);
     for (const f of [...onDisk, ...staged, ...fresh]) out.files.add(f);
+    for (const f of staged) out.index.add(f);
     const other = new Set(differs);
     for (const path of staged) if (other.has(path)) out.staged.push({ path, read: async () => (await run(gitProgram(), [...SAFE_GIT, "-C", dir, "cat-file", "blob", `:./${rel(dir, path)}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 30_000, env })).stdout });
   });
@@ -190,8 +192,25 @@ export async function projectFiles(root: string, nested: string[]): Promise<{ fi
   return { files, outsideGit, gaps };
 }
 
-export async function scanSecrets(root: string, nested: string[] = [], change?: Change): Promise<{ secrets: Secret[]; scanned: number; scope: string; gaps: Gap[] }> {
-  const [{ files: all, outsideGit, gaps }, changed] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
+/**
+ * Only what the next commit adds: the staged files, plus the files that the same command stages. A value that the last commit already
+ * holds in the same file is left out: that is old news, and would come back at every commit.
+ */
+export async function scanCommit(root: string, { all, paths }: { all: boolean; paths: string[] }): Promise<{ secrets: Secret[]; scanned: number; gaps: Gap[] }> {
+  const real = await realpath(root), inside = async (p: string) => { const at = await realpath(p).catch(async () => join(await realpath(dirname(p)).catch(() => dirname(p)), basename(p))); return at === real || at.startsWith(real + sep) ? at : undefined; };
+  const changed = await changedFiles(real, [], {}), added = all ? [real] : (await Promise.all(paths.map(inside))).filter((p) => p !== undefined);
+  const joins = (f: string) => added.some((p) => f === p || p === real || f.startsWith(p + sep));
+  const onDisk = new Set([...changed.files].filter((f) => joins(f) || (changed.index.has(f) && !changed.staged.some((s) => s.path === f))));
+  const r = await scanSecrets(real, [], undefined, { ...changed, files: onDisk, staged: changed.staged.filter((s) => !joins(s.path)) });
+  const old = new Map<string, Promise<Set<string>>>();
+  const before = (file: string) => old.get(file) ?? old.set(file, run(gitProgram(), [...SAFE_GIT, "-C", real, "cat-file", "blob", `HEAD:./${file}`], { encoding: "buffer", maxBuffer: MAX_GENERATED, timeout: 15_000, env: gitEnv() })
+    .then(({ stdout }) => new Set(limited(stdout.length, () => findSecrets(decode(stdout), file)).map((s) => s.mark)), () => new Set<string>())).get(file)!;
+  const fresh = await Promise.all(r.secrets.map(async (s) => !(await before(s.file)).has(s.mark)));
+  return { secrets: r.secrets.filter((s, i) => fresh[i] && !TEST_FILE.test(s.file)), scanned: r.scanned, gaps: r.gaps };
+}
+
+export async function scanSecrets(root: string, nested: string[] = [], change?: Change, exactly?: Changed): Promise<{ secrets: Secret[]; scanned: number; scope: string; gaps: Gap[] }> {
+  const [{ files: all, outsideGit, gaps }, changed] = exactly ? [{ files: [...exactly.files], outsideGit: false, gaps: [] as Gap[] }, exactly] : await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   const files = changed ? all.filter((f) => changed.files.has(f)) : all;
   const scope = changed ? `only files changed since ${changed.since}, staged or not; git history not scanned` : outsideGit ? "all files on disk except installed packages, for folders that are not in git; tracked and untracked files that git does not ignore for the rest" : "tracked and untracked files that git does not ignore; git history not scanned";
   let scanned = 0;

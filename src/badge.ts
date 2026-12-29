@@ -11,7 +11,7 @@ function color(text: string): string {
   if (/^ISSUES FOUND/.test(first)) return "🟠";
   if (/^(VULNERABLE|MISCONFIGURED|SUSPICIOUS CODE|RISKY AI SETTINGS)/.test(first)) return /^ {2}- \[FIX (NOW|SOON)\]|^\|(?: \d+ \|)? 🔴 /m.test(text) ? "🔴" : "🟠";
   if (/^END OF LIFE/.test(first)) return "🟠";
-  if (/^(CLEAN|SUPPORTED|OK|ALL CLEAR|UP TO DATE)\b/.test(first) || (/^NONE FOUND/.test(first) && !first.includes("skipped"))) return "🟢";
+  if (/^(INTERACTIVE ON|CLEAN|SUPPORTED|OK|ALL CLEAR|UP TO DATE)\b/.test(first) || (/^NONE FOUND/.test(first) && !first.includes("skipped"))) return "🟢";
   if (/^(REVIEW|OUTDATED|INCOMPLETE|NOT CHECKED|NOTHING TO CHECK|NOT FOUND|CAUTION|ENDING SOON|NONE FOUND)/.test(first)) return "🟡";
   return "🔵";
 }

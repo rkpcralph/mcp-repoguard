@@ -20,7 +20,7 @@ import { doubtfulNames, lookalike } from "./names.ts";
 import { pepSatisfies } from "./ranges.ts";
 import { type RuntimeResult, checkRuntimes, collectRuntimes } from "./runtimes.ts";
 import { report } from "./progress.ts";
-import { type Change, type Secret, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
+import { type Change, type Secret, TEST_FILE, nestedRepos, scanHistory, scanSecrets } from "./secrets.ts";
 import { compareVersions } from "./versions.ts";
 import { type Usage, findUsage } from "./usage.ts";
 import { hasControl, plain, rel } from "./safe.ts";
@@ -32,7 +32,7 @@ export const rootOf = async (path?: string) => {
   if (hasControl(root)) throw new Error("the folder has control characters in its name");
   return root;
 };
-const TEST_FILE = /(^|\/)(tests?|__tests__|specs?|fixtures)\/|(^|\/)(test_[^/]*|[^/]*[._]test|[^/]*\.spec|conftest)\.\w+$/i;
+
 const inTest = (file: string) => (TEST_FILE.test(file) ? ", in a test file: may be a dummy value" : "");
 
 const oneLine = (s: string) => plain(s, 2000);

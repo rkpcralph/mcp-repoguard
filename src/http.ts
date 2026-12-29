@@ -6,6 +6,9 @@ import { join } from "node:path";
 const MAX_BYTES = 60 * 1024 * 1024;
 const cacheDir = () => process.env.REPOGUARD_CACHE_DIR ?? join(homedir(), ".cache", "repoguard");
 
+/** How long to wait for one answer. Shorter when someone is waiting for it: a connection that hangs is then tried again sooner. */
+export const patience = { ms: 20_000 };
+
 export class NotFound extends Error {}
 
 /** Fetch JSON. A 404 throws NotFound; every other failure throws too. Nothing is ever turned into "no results". */
@@ -23,7 +26,7 @@ async function request<T extends { length: number }>(url: string, body: unknown,
         method: body === undefined ? "GET" : "POST",
         headers: { accept: "application/json", "user-agent": "repoguard-mcp", ...(body === undefined ? {} : { "content-type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(patience.ms),
       });
     } catch (e) {
       last = new Error(`${new URL(url).host}: ${(e as Error).message}`);
