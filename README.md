@@ -187,7 +187,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.10.0
+          - uses: rkpcralph/mcp-repoguard@v0.10.1
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 

@@ -1,5 +1,7 @@
 /** Checks for PHP that Semgrep's free rules miss, or get wrong too often. */
 export const meta = (vulnerability_class: string, impact: string, confidence = "HIGH", likelihood = "HIGH") => ({ category: "security", subcategory: ["vuln"], confidence, likelihood, impact, vulnerability_class: [vulnerability_class] });
+/** Names of functions that judge an address or a name, such as isRedirectAllowed(x). After such a check the value is trusted. */
+export const GUARD = String.raw`(?i:_?(?:is|has|check|validate|verify|assert|ensure|allow)_?\w*(?:allow|valid|safe|trust|permit|redirect|url|host|origin|local)\w*|url_has_allowed_host_and_scheme)`;
 export const each = (patterns: string[]) => patterns.map((pattern) => ({ pattern }));
 const calls = (names: string[]) => names.map((n) => ({ pattern: `${n}(...)` }));
 export const matches = (metavariable: string, regex: string) => ({ "metavariable-regex": { metavariable, regex } });
@@ -103,7 +105,7 @@ const echoRule = (escape: string[], id: string, confidence: string, extra: objec
 const FILE_FIRST = ["file_get_contents", "file_put_contents", "fopen", "file", "readfile", "unlink", "copy", "rename", "mkdir", "rmdir", "opendir", "scandir", "glob", "parse_ini_file", "simplexml_load_file", "highlight_file", "show_source", "gzopen", "gzfile", "readgzfile", "zip_open", "touch", "chmod", "chown", "chgrp", "symlink", "link", "readlink", "tempnam", "move_uploaded_file", "file_exists", "is_file", "is_dir", "is_readable", "is_writable", "is_link", "is_executable", "filesize", "filemtime", "filetype", "fileperms", "stat", "lstat", "mime_content_type", "exif_read_data", "getimagesize", "md5_file", "sha1_file", "opcache_compile_file"];
 const FILE_SECOND = ["copy", "rename", "symlink", "link", "hash_file", "finfo_file"];
 /** What the web server itself fills in cannot be chosen freely by a visitor. */
-const SERVER_OWN = "REMOTE_ADDR|REMOTE_PORT|SERVER_ADDR|SERVER_PORT|DOCUMENT_ROOT|SCRIPT_FILENAME|SCRIPT_NAME|REQUEST_TIME|REQUEST_TIME_FLOAT|GATEWAY_INTERFACE|SERVER_SOFTWARE|SERVER_PROTOCOL|HTTPS";
+const SERVER_OWN = "argv|argc|REMOTE_ADDR|REMOTE_PORT|SERVER_ADDR|SERVER_PORT|DOCUMENT_ROOT|SCRIPT_FILENAME|SCRIPT_NAME|REQUEST_TIME|REQUEST_TIME_FLOAT|GATEWAY_INTERFACE|SERVER_SOFTWARE|SERVER_PROTOCOL|HTTPS";
 const SAFE_IN_FILE_NAME = [...calls(["basename", "realpath", "hash", "hash_hmac", "md5", "sha1", "crc32", "bin2hex", "intval", "floatval", "count", "strlen", "in_array", "date", "gmdate", "strtotime", "ctype_alnum", "ctype_digit", "ctype_xdigit", "preg_match", "sanitize_file_name", "absint"]), ...FILTERED, ...NUMBER_OR_YES_NO];
 const fileRule = (id: string, confidence: string, extra: object[]) => ({
   id, languages: ["php"], severity: "WARNING", mode: "taint",
@@ -115,9 +117,11 @@ const fileRule = (id: string, confidence: string, extra: object[]) => ({
 });
 
 const RAW_SQL = ["raw", "select", "selectOne", "statement", "unprepared", "insert", "update", "delete", "whereRaw", "orWhereRaw", "havingRaw", "orderByRaw", "groupByRaw", "selectRaw", "fromRaw"];
-const RUNS_SQL = ["query", "exec", "prepare", "executeQuery", "executeStatement", "createQuery", "multi_query", "real_query", "get_results", "get_row", "get_var", "get_col"];
+const RUNS_SQL = ["query", "exec", "executeQuery", "executeStatement", "createQuery", "multi_query", "real_query", "get_results", "get_row", "get_var", "get_col"];
 const SQL_SINKS = [
   argument("$D->$RUN($ARG, ...)", "$ARG", matches("$RUN", `^(${RUNS_SQL.join("|")})$`), matches("$D", NOT_REQUEST)),
+  // Validators and others have a prepare() too.
+  argument("$D->prepare($ARG, ...)", "$ARG", matches("$D", String.raw`(?i)^\$(this->)?\w*(db|pdo|conn|connection|link|mysqli|sql|dbh|database|wpdb)\w*(\(\))?$`)),
   argument("mysqli_query($LINK, $ARG, ...)"), argument("mysqli_multi_query($LINK, $ARG)"), argument("pg_query($LINK, $ARG)"),
 ];
 const SQL_BUILT = [{ exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?is)^[\s(]*["']\s*(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s.*`)] }];
@@ -126,7 +130,7 @@ const sqlRule = (id: string, confidence: string, passers: string[], sinks: objec
   message: "Visitor input is part of a database command, so a visitor may read or change other data. Pass values separately, with a ? in the command.",
   metadata: meta("SQL Injection", "HIGH", confidence),
   "pattern-sources": [...PHP_INPUT, ...session, PHP_HEADERS],
-  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "mysqli_query", "mysqli_multi_query", "pg_query", ...CHECKS])],
+  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "prepare", "mysqli_query", "mysqli_multi_query", "pg_query", ...CHECKS])],
   "pattern-sinks": sinks,
 });
 const COMMANDS = ["exec", "shell_exec", "system", "passthru", "popen", "proc_open"];
@@ -260,7 +264,10 @@ export const phpRules = (escape: string[], passers: Passers): object[] => [
     message: "Visitor input decides where the visitor is sent, so a link to this site can lead to a fake one. Allow only addresses within the site.",
     metadata: meta("Open Redirect", "MEDIUM", "MEDIUM"),
     "pattern-sources": PHP_INPUT,
-    "pattern-sanitizers": [...calls(["intval", "urlencode", "rawurlencode", "http_build_query", "wp_validate_redirect", "basename", "md5"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, ...BEHIND_START, asKey, throughOwnCode(passers.prints, ["header", "redirect", "wp_redirect", "away", "to", ...CHECKS])],
+    "pattern-sanitizers": [...calls(["intval", "urlencode", "rawurlencode", "http_build_query", "wp_validate_redirect", "basename", "md5"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, ...BEHIND_START, asKey,
+      { "by-side-effect": true, patterns: [{ "pattern-either": each(["$F($X, ...)", "$O->$F($X, ...)", "$O::$F($X, ...)"]) }, matches("$F", `^${GUARD}$`), { "focus-metavariable": "$X" }] },
+      { patterns: [{ "pattern-either": ["$F($X, ...)", "$O->$F($X, ...)", "$O::$F($X, ...)"].map((c) => ({ "pattern-inside": `if (<... ${c} ...>) { ... }` })) }, matches("$F", `^${GUARD}$`), { pattern: "$X" }] },
+      throughOwnCode(passers.prints, ["header", "redirect", "wp_redirect", "away", "to", ...CHECKS, GUARD])],
     "pattern-sinks": [
       { patterns: [{ pattern: "header($ARG, ...)" }, { "focus-metavariable": "$ARG" }, matches("$ARG", String.raw`(?is)^["']\s*location\s*:.*`)] },
       argument("redirect($ARG, ...)"), argument("wp_redirect($ARG, ...)"), argument("redirect()->$TO($ARG, ...)", "$ARG", matches("$TO", "^(to|away)$")), argument("$THIS->redirect($ARG, ...)", "$ARG", matches("$THIS", String.raw`^\$(this|response|res)$`)), argument("new RedirectResponse($ARG, ...)"),

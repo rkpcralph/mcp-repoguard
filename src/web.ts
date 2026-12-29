@@ -1,5 +1,5 @@
 /** Checks for JavaScript, TypeScript and Python web code: what a visitor sends must not end up in a command, a query, a file name or a page. */
-import { argument, each, matches, meta } from "./php.ts";
+import { argument, each, GUARD, matches, meta } from "./php.ts";
 
 const code = String.raw;
 /**
@@ -17,10 +17,15 @@ const behindStart = (template: string) => [
   { patterns: [{ pattern: "$A + $B" }, { "focus-metavariable": "$B" }, matches("$A", code`(?s)^(?!["'\x60](https?:)?(//)?["'\x60]$).*`)] },
   { patterns: [{ pattern: "$TEXT" }, matches("$TEXT", template)] },
 ];
-const OWN_START = code`(https?://[^/$\{"'\x60]+[/?#]|/[^/\\$\{"'\x60]|\$?\{(process\.env|os\.environ|settings\.|config\.|this\.|self\.|[A-Z][A-Z0-9_]*\}|\w*(base|api|origin|endpoint)\w*\}))`;
+const OWN_START = code`(https?://[^/$\{"'\x60]+[/?#]|/[^/\\$\{"'\x60]|\.{1,2}/|\?|\$?\{(process\.env|os\.environ|settings\.|config\.|this\.|self\.|[A-Z][A-Z0-9_]*\}|\w*(base|api|origin|endpoint)\w*\}))`;
 
 /** The start of a database command, to recognize text that is one wherever it is used. */
 const SQL_TEXT = code`(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s.*`;
+
+/** The same in "if (x && allowed(x)) { ... }", where the check does not always run. */
+const guardedInside = (...shapes: string[]) => ({ patterns: [{ "pattern-either": shapes.map((s) => ({ "pattern-inside": s })) }, matches("$F", `^${GUARD}$`), { pattern: "$X" }] });
+const JS_GUARDED = guardedInside("if (<... $F($X, ...) ...>) { ... }", "if (<... $O.$F($X, ...) ...>) { ... }"), PY_GUARDED = guardedInside("if <... $F($X, ...) ...>:\n  ...", "if <... $O.$F($X, ...) ...>:\n  ...");
+const GUARDED = { "by-side-effect": true, patterns: [{ "pattern-either": each(["$F($X, ...)", "$O.$F($X, ...)"]) }, matches("$F", `^${GUARD}$`), { "focus-metavariable": "$X" }] };
 
 interface Kind { id: string; message: string; about: ReturnType<typeof meta>; safe?: object[]; sinks: object[]; from?: object[]; severity?: string }
 const build = (languages: string[], sources: object[], safe: object[]) => (k: Kind) => ({
@@ -56,7 +61,7 @@ const JS_NUMBER = [
 ];
 const FS = "readFile|readFileSync|createReadStream|writeFile|writeFileSync|createWriteStream|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|readdir|readdirSync|open|openSync";
 const JS_SQL = code`query|execute|raw|whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe`;
-const JS_LOOKED_FOR = `${FS}|${JS_SQL}|exec|execSync|execAsync|execPromise|spawn|spawnSync|eval|evaluate|runInNewContext|runInThisContext|runInContext|\\$where|all|run|each|prepare|post|put|patch|delete|head|request|stream|sendFile|download|redirect|send|write|end|includes|has`;
+const JS_LOOKED_FOR = `${GUARD}|${FS}|${JS_SQL}|exec|execSync|execAsync|execPromise|spawn|spawnSync|eval|evaluate|runInNewContext|runInThisContext|runInContext|\\$where|all|run|each|prepare|post|put|patch|delete|head|request|stream|sendFile|download|redirect|send|write|end|includes|has`;
 const js = build(["javascript", "typescript"], JS_INPUT, [...JS_NUMBER, trust(`${JS_BACK_F}|${JS_LOOKED_FOR}`, `${JS_BACK_M}|${JS_LOOKED_FOR}`)]);
 const jsUntrusting = build(["javascript", "typescript"], JS_INPUT, JS_NUMBER);
 const method = (object: string, names: string, regex = "") => argument(`${object}.$RUN($ARG, ...)`, "$ARG", matches("$RUN", `^(${names})$`), ...(regex ? [matches(object, regex)] : []));
@@ -79,11 +84,12 @@ const javascript = [
     argument("({..., $where: $ARG, ...})"), argument("$Q.$where($ARG)"),
   ] }),
   js({ id: "js-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), safe: JS_SQL_TAG, sinks: [
-    method("$DB", JS_SQL),
+    method("$DB", JS_SQL.replace("|execute|", "|")),
+    method("$DB", "execute", code`(?i).*(db|pool|conn|client|sql|knex|sequelize|prisma|quer|tx|trx|transaction|pg|database)\w*(\(\))?$`),
     // Many objects have a get() or run(), so there the text itself has to look like SQL.
     argument("$DB.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(all|get|run|each|exec|prepare)$"), matches("$ARG", code`(?is)^["'\x60]\s*(select|insert|update|delete|replace|with)\s.*`)),
   ] }),
-  js({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart("^\\x60" + OWN_START), sinks: [
+  js({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart("^\\x60" + OWN_START), GUARDED, JS_GUARDED], sinks: [
     argument("fetch($ARG, ...)"), argument("got($ARG, ...)"), argument("axios($ARG, ...)"), argument("needle($M, $ARG, ...)"), argument("axios({..., url: $ARG, ...})"),
     method("$HTTP", "get|post|put|patch|delete|head|request|stream", "^(axios|got|needle|superagent|http|https|request|undici|ky)$"),
   ] }),
@@ -92,7 +98,7 @@ const javascript = [
     ...FS.split("|").filter((f) => /File|Stream/.test(f)).map((f) => argument(`${f}($ARG, ...)`)),
     argument("$RES.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(sendFile|download)$"), { "pattern-not": "$RES.$RUN($ARG, {..., root: $ROOT, ...}, ...)" }),
   ] }),
-  js({ id: "js-redirect-from-request", message: TEXT.redirect, about: meta("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart("^\\x60" + OWN_START), sinks: [
+  js({ id: "js-redirect-from-request", message: TEXT.redirect, about: meta("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart("^\\x60" + OWN_START), GUARDED, JS_GUARDED], sinks: [
     argument("$RES.redirect($ARG)"), argument("$RES.redirect($STATUS, $ARG)"), argument("redirect($ARG, ...)"),
   ] }),
   js({ id: "js-page-from-request", message: TEXT.page, about: meta(XSS, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: JS_ESCAPES, sinks: JS_PAGE }),
@@ -121,7 +127,7 @@ const PY_NUMBER = [
   { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] },
   { "by-side-effect": true, patterns: [{ "pattern-either": [{ pattern: "$X in $LIST" }, { pattern: "$X not in $LIST" }] }, matches("$LIST", FIXED_LIST), { "focus-metavariable": "$X" }] },
 ];
-const PY_LOOKED_FOR = "system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql|RawSQL|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|FileResponse|RedirectResponse|HttpResponseRedirect|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree";
+const PY_LOOKED_FOR = GUARD + "|system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql|RawSQL|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|FileResponse|RedirectResponse|HttpResponseRedirect|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree";
 const py = build(["python"], PY_INPUT, [...PY_NUMBER, trust(`${PY_BACK_F}|${PY_LOOKED_FOR}`, `${PY_BACK_M}|${PY_LOOKED_FOR}|open|send_file|redirect`)]);
 const PY_ESCAPES = each(["escape(...)", "$M.escape(...)", "conditional_escape(...)", "format_html(...)", "bleach.clean(...)", "nh3.clean(...)", "json.dumps(...)", "jsonify(...)"]);
 const PY_WEB = "get|post|put|patch|delete|head|request|stream";
@@ -132,11 +138,11 @@ const python = [
     argument("subprocess.$RUN($ARG, ..., shell=True, ...)"),
   ] }),
   py({ id: "py-code-from-request", message: TEXT.code, about: meta("Code Injection", "HIGH"), sinks: [argument("eval($ARG, ...)"), argument("exec($ARG, ...)")] }),
-  py({ id: "py-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), sinks: [
+  py({ id: "py-sql-from-request", message: TEXT.sql, about: meta("SQL Injection", "HIGH", "MEDIUM"), safe: each(["$Q.filter(...)", "$Q.where(...)", "$Q.values(...)", "$Q.in_(...)", "select(...)", "$SA.select(...)"]), sinks: [
     method("$DB", "execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql"), argument("text($ARG)"), argument("$SA.text($ARG)", "$ARG", matches("$SA", "^(sa|sqlalchemy|db)$")), argument("RawSQL($ARG, ...)"),
     { exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", code`(?is)^[\s(]*[frbu]{0,2}["']+\s*${SQL_TEXT}`)] },
   ] }),
-  py({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart(code`^[fF]["']+` + OWN_START), sinks: [
+  py({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart(code`^[fF]["']+` + OWN_START), GUARDED, PY_GUARDED], sinks: [
     argument(`$HTTP.$RUN($ARG, ...)`, "$ARG", matches("$HTTP", code`^(requests|httpx|urllib3|(aiohttp_|http_)?(session|client))$`), matches("$RUN", `^(${PY_WEB})$`)),
     argument("urllib.request.urlopen($ARG, ...)"), argument("urlopen($ARG, ...)"), argument("urllib.request.urlretrieve($ARG, ...)"),
   ] }),
@@ -144,7 +150,7 @@ const python = [
     argument("open($ARG, ...)"), argument("io.open($ARG, ...)"), argument("send_file($ARG, ...)"), argument("FileResponse($ARG, ...)"), argument("FileResponse(..., path=$ARG, ...)"),
     argument("os.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(remove|unlink|listdir|rmdir|makedirs|mkdir|open)$")), argument("shutil.rmtree($ARG, ...)"),
   ] }),
-  py({ id: "py-redirect-from-request", message: TEXT.redirect, about: meta("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart(code`^[fF]["']+` + OWN_START), sinks: [
+  py({ id: "py-redirect-from-request", message: TEXT.redirect, about: meta("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart(code`^[fF]["']+` + OWN_START), GUARDED, PY_GUARDED], sinks: [
     argument("redirect($ARG, ...)"), argument("RedirectResponse($ARG, ...)"), argument("RedirectResponse(..., url=$ARG, ...)"), argument("HttpResponseRedirect($ARG, ...)"),
   ] }),
   py({ id: "py-page-from-request", message: TEXT.page, about: meta(XSS, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...PY_ESCAPES, ...each(["{...}", "subprocess.$RUN(...)", "requests.$RUN(...)", "httpx.$RUN(...)", "open(...)"])], sinks: [

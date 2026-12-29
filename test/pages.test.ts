@@ -159,6 +159,44 @@ $n = $_GET['nn']; if (!is_numeric($n)) { exit; } $pdo->query("SELECT * FROM t WH
 $m = $_GET['mm']; if (strlen($m) > 3) { $pdo->query("SELECT * FROM t WHERE id = $m"); } // BAD
 $fw = $_SERVER['HTTP_X_FORWARDED_FOR']; $lq = "INSERT INTO log (ip) VALUES ('{$fw}')"; // BAD
 `,
+  // Ways of working from well-built projects, which gave false alarms before.
+  "normal.js": String.raw`app.get("/1", async (req, res) => { res.send(await renderPage(req.query.a)); }); // OK
+app.get("/2", async (req, res) => { const r = await svc.make(req.query.a); res.send(r); }); // OK
+app.get("/3", async (req, res) => { const { context } = sp.make(req.body); res.redirect(context); }); // OK
+app.get("/4", async (req, res) => { const redirect = req.query.r; if (!isRedirectAllowed(redirect)) throw new Error("x"); res.redirect(redirect); }); // OK
+app.get("/5", async (req, res) => { res.redirect(${B}./callback?${D}{new URLSearchParams(req.body)}${B}); }); // OK
+app.get("/6", async (req, res) => { await reg.execute(req.params.name, 1); }); // OK
+app.get("/7", async (req, res) => { const service = new Svc({ schema: req.schema }); const u = await service.go(req.body, req.user); res.redirect(302, u); }); // OK
+app.get("/8", async (req, res) => { await pool.execute("SELECT * FROM t WHERE a = " + req.params.name); }); // BAD
+app.get("/9", async (req, res) => { const x = await req.json(); res.redirect(x.u); }); // BAD
+app.get("/10", (req, res) => { const u = req.query.u; if (u && isSafeUrl(u)) { return res.redirect(u); } res.end(); }); // OK
+app.get("/11", (req, res) => { const u = req.query.u; if (u && u.length > 3) { return res.redirect(u); } res.end(); }); // BAD
+`,
+  "normal.py": String.raw`import sqlalchemy as sa
+from flask import request, redirect
+def a():
+    ids = request.form.getlist("rowid")
+    return db.session.execute(sa.select(T).filter(T.id.in_(ids))).scalars().all() # OK
+def b():
+    u = request.args.get("next")
+    if u and _allow_redirect(u): return redirect(u) # OK
+def c():
+    u = request.args.get("next")
+    if url_has_allowed_host_and_scheme(u, allowed_hosts=None): return redirect(u) # OK
+def d(): return db.session.execute("SELECT " + request.args["x"]) # BAD
+`,
+  "normal.php": String.raw`<?php
+class C { function a(Request $request) { return redirect(self::path($request->query('to'))); } // OK
+function b(Request $request) { return redirect(static::path($request->query('to'))); } // OK
+function c(Request $request) { $v = $this->validator->basic()->prepare($request->getParsedBody()); } // OK
+function d(Request $request) { $u = $request->query('to'); if (!$this->isAllowedUrl($u)) { abort(404); } return redirect($u); } // OK
+function e(Request $request) { return redirect($request->query('to')); } // BAD
+function f(Request $request) { $s = $this->pdo->prepare("SELECT a FROM t WHERE b = " . $request->query('to')); } // BAD
+}
+$f = $_SERVER['argv'][1]; file_get_contents($f); // OK
+$z = $_GET['z']; if ($z && is_local_url($z)) { header("Location: " . $z); } // OK
+$y = $_GET['y']; if ($y && strlen($y)) { header("Location: " . $y); } // BAD
+`,
 };
 
 test("mistakes in JavaScript, Python and PHP pages are found, and safe versions are left alone", { skip: findProgram("semgrep") ? false : "Semgrep is not installed" }, async () => {

@@ -46454,7 +46454,7 @@ async function install(base2, r, current, target = INSTALLED) {
 }
 
 // src/version.ts
-var VERSION = "0.10.0";
+var VERSION = "0.10.1";
 var RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 var RELEASE_KEY = "MCowBQYDK2VwAyEA69Bh14nw+KDCoNeCBKvOLk3sO/2psYoOi6DskJ9kdy4=";
 
@@ -49179,6 +49179,7 @@ function inlineScripts(text) {
 
 // src/php.ts
 var meta3 = (vulnerability_class, impact, confidence = "HIGH", likelihood = "HIGH") => ({ category: "security", subcategory: ["vuln"], confidence, likelihood, impact, vulnerability_class: [vulnerability_class] });
+var GUARD = String.raw`(?i:_?(?:is|has|check|validate|verify|assert|ensure|allow)_?\w*(?:allow|valid|safe|trust|permit|redirect|url|host|origin|local)\w*|url_has_allowed_host_and_scheme)`;
 var each = (patterns) => patterns.map((pattern) => ({ pattern }));
 var calls = (names) => names.map((n) => ({ pattern: `${n}(...)` }));
 var matches = (metavariable, regex) => ({ "metavariable-regex": { metavariable, regex } });
@@ -49260,7 +49261,7 @@ var echoRule = (escape2, id, confidence, extra, session = []) => ({
 });
 var FILE_FIRST = ["file_get_contents", "file_put_contents", "fopen", "file", "readfile", "unlink", "copy", "rename", "mkdir", "rmdir", "opendir", "scandir", "glob", "parse_ini_file", "simplexml_load_file", "highlight_file", "show_source", "gzopen", "gzfile", "readgzfile", "zip_open", "touch", "chmod", "chown", "chgrp", "symlink", "link", "readlink", "tempnam", "move_uploaded_file", "file_exists", "is_file", "is_dir", "is_readable", "is_writable", "is_link", "is_executable", "filesize", "filemtime", "filetype", "fileperms", "stat", "lstat", "mime_content_type", "exif_read_data", "getimagesize", "md5_file", "sha1_file", "opcache_compile_file"];
 var FILE_SECOND = ["copy", "rename", "symlink", "link", "hash_file", "finfo_file"];
-var SERVER_OWN = "REMOTE_ADDR|REMOTE_PORT|SERVER_ADDR|SERVER_PORT|DOCUMENT_ROOT|SCRIPT_FILENAME|SCRIPT_NAME|REQUEST_TIME|REQUEST_TIME_FLOAT|GATEWAY_INTERFACE|SERVER_SOFTWARE|SERVER_PROTOCOL|HTTPS";
+var SERVER_OWN = "argv|argc|REMOTE_ADDR|REMOTE_PORT|SERVER_ADDR|SERVER_PORT|DOCUMENT_ROOT|SCRIPT_FILENAME|SCRIPT_NAME|REQUEST_TIME|REQUEST_TIME_FLOAT|GATEWAY_INTERFACE|SERVER_SOFTWARE|SERVER_PROTOCOL|HTTPS";
 var SAFE_IN_FILE_NAME = [...calls(["basename", "realpath", "hash", "hash_hmac", "md5", "sha1", "crc32", "bin2hex", "intval", "floatval", "count", "strlen", "in_array", "date", "gmdate", "strtotime", "ctype_alnum", "ctype_digit", "ctype_xdigit", "preg_match", "sanitize_file_name", "absint"]), ...FILTERED, ...NUMBER_OR_YES_NO];
 var fileRule = (id, confidence, extra) => ({
   id,
@@ -49274,9 +49275,11 @@ var fileRule = (id, confidence, extra) => ({
   "pattern-sinks": [...FILE_FIRST.map((f) => argument(`${f}($ARG, ...)`)), ...FILE_SECOND.map((f) => argument(`${f}($FROM, $ARG, ...)`))]
 });
 var RAW_SQL = ["raw", "select", "selectOne", "statement", "unprepared", "insert", "update", "delete", "whereRaw", "orWhereRaw", "havingRaw", "orderByRaw", "groupByRaw", "selectRaw", "fromRaw"];
-var RUNS_SQL = ["query", "exec", "prepare", "executeQuery", "executeStatement", "createQuery", "multi_query", "real_query", "get_results", "get_row", "get_var", "get_col"];
+var RUNS_SQL = ["query", "exec", "executeQuery", "executeStatement", "createQuery", "multi_query", "real_query", "get_results", "get_row", "get_var", "get_col"];
 var SQL_SINKS = [
   argument("$D->$RUN($ARG, ...)", "$ARG", matches("$RUN", `^(${RUNS_SQL.join("|")})$`), matches("$D", NOT_REQUEST)),
+  // Validators and others have a prepare() too.
+  argument("$D->prepare($ARG, ...)", "$ARG", matches("$D", String.raw`(?i)^\$(this->)?\w*(db|pdo|conn|connection|link|mysqli|sql|dbh|database|wpdb)\w*(\(\))?$`)),
   argument("mysqli_query($LINK, $ARG, ...)"),
   argument("mysqli_multi_query($LINK, $ARG)"),
   argument("pg_query($LINK, $ARG)")
@@ -49290,7 +49293,7 @@ var sqlRule = (id, confidence, passers, sinks, checks = CHECKED, session = []) =
   message: "Visitor input is part of a database command, so a visitor may read or change other data. Pass values separately, with a ? in the command.",
   metadata: meta3("SQL Injection", "HIGH", confidence),
   "pattern-sources": [...PHP_INPUT, ...session, PHP_HEADERS],
-  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "mysqli_query", "mysqli_multi_query", "pg_query", ...CHECKS])],
+  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "prepare", "mysqli_query", "mysqli_multi_query", "pg_query", ...CHECKS])],
   "pattern-sinks": sinks
 });
 var COMMANDS = ["exec", "shell_exec", "system", "passthru", "popen", "proc_open"];
@@ -49454,7 +49457,17 @@ var phpRules = (escape2, passers) => [
     message: "Visitor input decides where the visitor is sent, so a link to this site can lead to a fake one. Allow only addresses within the site.",
     metadata: meta3("Open Redirect", "MEDIUM", "MEDIUM"),
     "pattern-sources": PHP_INPUT,
-    "pattern-sanitizers": [...calls(["intval", "urlencode", "rawurlencode", "http_build_query", "wp_validate_redirect", "basename", "md5"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, ...BEHIND_START, asKey, throughOwnCode(passers.prints, ["header", "redirect", "wp_redirect", "away", "to", ...CHECKS])],
+    "pattern-sanitizers": [
+      ...calls(["intval", "urlencode", "rawurlencode", "http_build_query", "wp_validate_redirect", "basename", "md5"]),
+      ...FILTERED,
+      ...NUMBER_OR_YES_NO,
+      ...CHECKED,
+      ...BEHIND_START,
+      asKey,
+      { "by-side-effect": true, patterns: [{ "pattern-either": each(["$F($X, ...)", "$O->$F($X, ...)", "$O::$F($X, ...)"]) }, matches("$F", `^${GUARD}$`), { "focus-metavariable": "$X" }] },
+      { patterns: [{ "pattern-either": ["$F($X, ...)", "$O->$F($X, ...)", "$O::$F($X, ...)"].map((c) => ({ "pattern-inside": `if (<... ${c} ...>) { ... }` })) }, matches("$F", `^${GUARD}$`), { pattern: "$X" }] },
+      throughOwnCode(passers.prints, ["header", "redirect", "wp_redirect", "away", "to", ...CHECKS, GUARD])
+    ],
     "pattern-sinks": [
       { patterns: [{ pattern: "header($ARG, ...)" }, { "focus-metavariable": "$ARG" }, matches("$ARG", String.raw`(?is)^["']\s*location\s*:.*`)] },
       argument("redirect($ARG, ...)"),
@@ -49507,6 +49520,9 @@ var REPLACED = [
   "php.lang.security.injection.tainted-sql-string.tainted-sql-string",
   "php.lang.security.injection.tainted-exec.tainted-exec",
   "php.lang.security.tainted-exec.tainted-exec",
+  "javascript.express.security.audit.express-open-redirect.express-open-redirect",
+  "python.django.security.injection.open-redirect.open-redirect",
+  "python.flask.security.open-redirect.open-redirect",
   "python.django.security.injection.tainted-sql-string.tainted-sql-string",
   "python.flask.security.injection.tainted-sql-string.tainted-sql-string",
   "javascript.express.security.audit.xss.direct-response-write.direct-response-write",
@@ -49907,8 +49923,12 @@ var behindStart = (template) => [
   { patterns: [{ pattern: "$A + $B" }, { "focus-metavariable": "$B" }, matches("$A", code`(?s)^(?!["'\x60](https?:)?(//)?["'\x60]$).*`)] },
   { patterns: [{ pattern: "$TEXT" }, matches("$TEXT", template)] }
 ];
-var OWN_START = code`(https?://[^/$\{"'\x60]+[/?#]|/[^/\\$\{"'\x60]|\$?\{(process\.env|os\.environ|settings\.|config\.|this\.|self\.|[A-Z][A-Z0-9_]*\}|\w*(base|api|origin|endpoint)\w*\}))`;
+var OWN_START = code`(https?://[^/$\{"'\x60]+[/?#]|/[^/\\$\{"'\x60]|\.{1,2}/|\?|\$?\{(process\.env|os\.environ|settings\.|config\.|this\.|self\.|[A-Z][A-Z0-9_]*\}|\w*(base|api|origin|endpoint)\w*\}))`;
 var SQL_TEXT = code`(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s.*`;
+var guardedInside = (...shapes) => ({ patterns: [{ "pattern-either": shapes.map((s) => ({ "pattern-inside": s })) }, matches("$F", `^${GUARD}$`), { pattern: "$X" }] });
+var JS_GUARDED = guardedInside("if (<... $F($X, ...) ...>) { ... }", "if (<... $O.$F($X, ...) ...>) { ... }");
+var PY_GUARDED = guardedInside("if <... $F($X, ...) ...>:\n  ...", "if <... $O.$F($X, ...) ...>:\n  ...");
+var GUARDED = { "by-side-effect": true, patterns: [{ "pattern-either": each(["$F($X, ...)", "$O.$F($X, ...)"]) }, matches("$F", `^${GUARD}$`), { "focus-metavariable": "$X" }] };
 var build = (languages, sources, safe) => (k) => ({
   id: k.id,
   languages,
@@ -49948,7 +49968,7 @@ var JS_NUMBER = [
 ];
 var FS = "readFile|readFileSync|createReadStream|writeFile|writeFileSync|createWriteStream|appendFile|appendFileSync|unlink|unlinkSync|rm|rmSync|readdir|readdirSync|open|openSync";
 var JS_SQL = code`query|execute|raw|whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe`;
-var JS_LOOKED_FOR = `${FS}|${JS_SQL}|exec|execSync|execAsync|execPromise|spawn|spawnSync|eval|evaluate|runInNewContext|runInThisContext|runInContext|\\$where|all|run|each|prepare|post|put|patch|delete|head|request|stream|sendFile|download|redirect|send|write|end|includes|has`;
+var JS_LOOKED_FOR = `${GUARD}|${FS}|${JS_SQL}|exec|execSync|execAsync|execPromise|spawn|spawnSync|eval|evaluate|runInNewContext|runInThisContext|runInContext|\\$where|all|run|each|prepare|post|put|patch|delete|head|request|stream|sendFile|download|redirect|send|write|end|includes|has`;
 var js = build(["javascript", "typescript"], JS_INPUT, [...JS_NUMBER, trust(`${JS_BACK_F}|${JS_LOOKED_FOR}`, `${JS_BACK_M}|${JS_LOOKED_FOR}`)]);
 var jsUntrusting = build(["javascript", "typescript"], JS_INPUT, JS_NUMBER);
 var method = (object3, names, regex = "") => argument(`${object3}.$RUN($ARG, ...)`, "$ARG", matches("$RUN", `^(${names})$`), ...regex ? [matches(object3, regex)] : []);
@@ -49974,11 +49994,12 @@ var javascript = [
     argument("$Q.$where($ARG)")
   ] }),
   js({ id: "js-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), safe: JS_SQL_TAG, sinks: [
-    method("$DB", JS_SQL),
+    method("$DB", JS_SQL.replace("|execute|", "|")),
+    method("$DB", "execute", code`(?i).*(db|pool|conn|client|sql|knex|sequelize|prisma|quer|tx|trx|transaction|pg|database)\w*(\(\))?$`),
     // Many objects have a get() or run(), so there the text itself has to look like SQL.
     argument("$DB.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(all|get|run|each|exec|prepare)$"), matches("$ARG", code`(?is)^["'\x60]\s*(select|insert|update|delete|replace|with)\s.*`))
   ] }),
-  js({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart("^\\x60" + OWN_START), sinks: [
+  js({ id: "js-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart("^\\x60" + OWN_START), GUARDED, JS_GUARDED], sinks: [
     argument("fetch($ARG, ...)"),
     argument("got($ARG, ...)"),
     argument("axios($ARG, ...)"),
@@ -49991,7 +50012,7 @@ var javascript = [
     ...FS.split("|").filter((f) => /File|Stream/.test(f)).map((f) => argument(`${f}($ARG, ...)`)),
     argument("$RES.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(sendFile|download)$"), { "pattern-not": "$RES.$RUN($ARG, {..., root: $ROOT, ...}, ...)" })
   ] }),
-  js({ id: "js-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart("^\\x60" + OWN_START), sinks: [
+  js({ id: "js-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart("^\\x60" + OWN_START), GUARDED, JS_GUARDED], sinks: [
     argument("$RES.redirect($ARG)"),
     argument("$RES.redirect($STATUS, $ARG)"),
     argument("redirect($ARG, ...)")
@@ -50023,7 +50044,7 @@ var PY_NUMBER = [
   { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] },
   { "by-side-effect": true, patterns: [{ "pattern-either": [{ pattern: "$X in $LIST" }, { pattern: "$X not in $LIST" }] }, matches("$LIST", FIXED_LIST), { "focus-metavariable": "$X" }] }
 ];
-var PY_LOOKED_FOR = "system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql|RawSQL|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|FileResponse|RedirectResponse|HttpResponseRedirect|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree";
+var PY_LOOKED_FOR = GUARD + "|system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql|RawSQL|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|FileResponse|RedirectResponse|HttpResponseRedirect|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree";
 var py = build(["python"], PY_INPUT, [...PY_NUMBER, trust(`${PY_BACK_F}|${PY_LOOKED_FOR}`, `${PY_BACK_M}|${PY_LOOKED_FOR}|open|send_file|redirect`)]);
 var PY_ESCAPES = each(["escape(...)", "$M.escape(...)", "conditional_escape(...)", "format_html(...)", "bleach.clean(...)", "nh3.clean(...)", "json.dumps(...)", "jsonify(...)"]);
 var PY_WEB = "get|post|put|patch|delete|head|request|stream";
@@ -50037,14 +50058,14 @@ var python = [
     argument("subprocess.$RUN($ARG, ..., shell=True, ...)")
   ] }),
   py({ id: "py-code-from-request", message: TEXT.code, about: meta3("Code Injection", "HIGH"), sinks: [argument("eval($ARG, ...)"), argument("exec($ARG, ...)")] }),
-  py({ id: "py-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), sinks: [
+  py({ id: "py-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), safe: each(["$Q.filter(...)", "$Q.where(...)", "$Q.values(...)", "$Q.in_(...)", "select(...)", "$SA.select(...)"]), sinks: [
     method("$DB", "execute|executemany|executescript|raw|read_sql|read_sql_query|exec_driver_sql"),
     argument("text($ARG)"),
     argument("$SA.text($ARG)", "$ARG", matches("$SA", "^(sa|sqlalchemy|db)$")),
     argument("RawSQL($ARG, ...)"),
     { exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", code`(?is)^[\s(]*[frbu]{0,2}["']+\s*${SQL_TEXT}`)] }
   ] }),
-  py({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart(code`^[fF]["']+` + OWN_START), sinks: [
+  py({ id: "py-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart(code`^[fF]["']+` + OWN_START), GUARDED, PY_GUARDED], sinks: [
     argument(`$HTTP.$RUN($ARG, ...)`, "$ARG", matches("$HTTP", code`^(requests|httpx|urllib3|(aiohttp_|http_)?(session|client))$`), matches("$RUN", `^(${PY_WEB})$`)),
     argument("urllib.request.urlopen($ARG, ...)"),
     argument("urlopen($ARG, ...)"),
@@ -50059,7 +50080,7 @@ var python = [
     argument("os.$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(remove|unlink|listdir|rmdir|makedirs|mkdir|open)$")),
     argument("shutil.rmtree($ARG, ...)")
   ] }),
-  py({ id: "py-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: behindStart(code`^[fF]["']+` + OWN_START), sinks: [
+  py({ id: "py-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [...behindStart(code`^[fF]["']+` + OWN_START), GUARDED, PY_GUARDED], sinks: [
     argument("redirect($ARG, ...)"),
     argument("RedirectResponse($ARG, ...)"),
     argument("RedirectResponse(..., url=$ARG, ...)"),
@@ -50117,7 +50138,7 @@ function harmless(rule, lines, text) {
   }
   if (/raw-html-format$/.test(rule) && /\bescape\(/.test(lines)) return true;
   if (/path-join-resolve-traversal$/.test(rule) && /\bbasename\(/.test(lines)) return true;
-  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b/i.test(lines);
+  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b|\{\s*S_FORM_TOKEN|csrf_field\(|@csrf\b|wp_nonce_field|<form\b[^>]*\bmethod\s*=\s*["']?get\b/i.test(lines);
   if (/tainted-sql-string$/.test(rule)) return /<\/?[a-z][a-z0-9]*[\s>]/i.test(lines) && !/\b(select\b(?!\s*>)[^<>]*\bfrom|insert\s+(ignore\s+)?into|replace\s+into|update\b[^<>]*\bset|delete\s+from|(create|alter|drop|truncate)\s+(table|database|view|index|user)|union\s+(all\s+)?select|where\b[^<>]*(=|\blike\b|\bin\b))/i.test(lines);
   if (/use-defused-xml$/.test(rule)) return !/\b(fromstring|fromstringlist|parse|parseString|iterparse|XML|XMLID|XMLParser|XMLPullParser|make_parser)\s*\(/.test(text);
   return false;
@@ -50331,6 +50352,7 @@ async function scanSource(root, isTest, change) {
         ...rate(m, String(r.extra?.severity))
       };
       if (/mutable-action-tag$/.test(issue2.rule)) Object.assign(issue2, { kind: "Unpinned Workflow Action", .../uses:\s*["']?(actions|github)\//.test(lines.join("\n")) ? { priority: "routine", sure: "hint" } : { priority: "planned" } });
+      if (/plaintext-http-link$/.test(issue2.rule) || /md5-loose-equality$/.test(issue2.rule) && !/md5|sha1|hash|token|passw/i.test(lines.join("\n")) || /raw-html-format$/.test(issue2.rule) && /\bescape\w*\(/i.test(lines.join("\n"))) Object.assign(issue2, { priority: "routine", sure: "hint" });
       const key = `${issue2.file}:${issue2.line}:${issue2.kind.replace(/^Code Injection$/, "Command Injection")}`;
       const have = best.get(key);
       if (!have || SURE.indexOf(issue2.sure) < SURE.indexOf(have.sure) || issue2.sure === have.sure && issue2.priority === "soon") best.set(key, issue2);
