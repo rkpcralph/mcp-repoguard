@@ -1,10 +1,10 @@
 /** Checks for PHP that Semgrep's free rules miss, or get wrong too often. */
 export const meta = (vulnerability_class: string, impact: string, confidence = "HIGH", likelihood = "HIGH") => ({ category: "security", subcategory: ["vuln"], confidence, likelihood, impact, vulnerability_class: [vulnerability_class] });
-const each = (patterns: string[]) => patterns.map((pattern) => ({ pattern }));
+export const each = (patterns: string[]) => patterns.map((pattern) => ({ pattern }));
 const calls = (names: string[]) => names.map((n) => ({ pattern: `${n}(...)` }));
-const matches = (metavariable: string, regex: string) => ({ "metavariable-regex": { metavariable, regex } });
+export const matches = (metavariable: string, regex: string) => ({ "metavariable-regex": { metavariable, regex } });
 /** One argument of a call. */
-const argument = (pattern: string, name = "$ARG", ...more: object[]) => ({ exact: true, patterns: [{ pattern }, ...more, { "focus-metavariable": name }] });
+export const argument = (pattern: string, name = "$ARG", ...more: object[]) => ({ exact: true, patterns: [{ pattern }, ...more, { "focus-metavariable": name }] });
 
 /** The request object of the well-known PHP frameworks: Laravel, Symfony, CodeIgniter, CakePHP, Yii, Slim and others. */
 const REQUEST = String.raw`(?i)^(\\?([a-z_]\w*\\)*(request|input)|\$(this->)?_?(request|req)|\$this->input|request\(\)|\$this->(getRequest|request)\(\)|\\?yii::\$app->request)(->(query|request|cookies|headers|attributes))?$`;
@@ -18,6 +18,8 @@ const PHP_INPUT: object[] = [
   // In Laravel the fields of a form are also properties of the request.
   { patterns: [{ "pattern-inside": "use Illuminate\\Http\\Request;\n...\n" }, { pattern: "$request->$FIELD" }, { "pattern-not-inside": "$request->$FIELD(...)" }, matches("$FIELD", "^(?!(query|request|cookies|headers|attributes|files|server)$).*")] },
 ];
+/** Headers are in $_SERVER, and a visitor chooses those too. */
+const PHP_HEADERS = { patterns: [{ pattern: "$_SERVER[$KEY]" }, matches("$KEY", String.raw`^["']?(HTTP_\w+|QUERY_STRING|REQUEST_URI|PATH_INFO|PHP_SELF)["']?$`)] };
 /** Filters that leave nothing dangerous. */
 const FILTERED = each(["VALIDATE_INT", "VALIDATE_FLOAT", "VALIDATE_BOOL", "VALIDATE_BOOLEAN", "VALIDATE_IP", "VALIDATE_MAC", "SANITIZE_NUMBER_INT", "SANITIZE_SPECIAL_CHARS", "SANITIZE_FULL_SPECIAL_CHARS"].flatMap((f) => [`filter_input($A, $B, FILTER_${f}, ...)`, `filter_var($A, FILTER_${f}, ...)`]));
 const NUMBER_OR_YES_NO = each(["(int) $X", "(float) $X", "(bool) $X", "isset($X)", "empty($X)", "$X === $Y", "$X !== $Y", "$X == $Y", "$X != $Y"]);
@@ -54,6 +56,12 @@ const throughOwnCode = (passers: string[], sinks: string[] = []) => {
     ...["$O->$M(...)", "$O::$M(...)"].map((pattern) => ({ patterns: [{ pattern }, matches("$O", NOT_REQUEST), ...(known.length ? [matches("$M", `(?i)^(?!(${known.join("|")})$).*`)] : [])] })),
   ] };
 };
+/**
+ * After these checks a value holds nothing dangerous. The check itself can be done wrong, so a weak hint stays.
+ * No other safe pattern of the same rule may match these calls, or Semgrep does not get to see them.
+ */
+const CHECKS = ["is_numeric", "is_int", "ctype_digit", "ctype_alnum", "in_array", "array_key_exists"];
+const CHECKED = ["is_numeric($X)", "is_int($X)", "ctype_digit($X)", "ctype_alnum($X)", "in_array($X, ...)", "array_key_exists($X, $LIST)"].map((pattern) => ({ "by-side-effect": true, patterns: [{ pattern }, { "focus-metavariable": "$X" }] }));
 /** Text that only chooses an entry from a list does not end up in the result. */
 const asKey = { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] };
 
@@ -65,12 +73,24 @@ const SAFE_TO_PRINT = (escape: string[]) => [
   { pattern: "json_encode($X, <... JSON_HEX_TAG ...>)" },
   ...FILTERED, ...NUMBER_OR_YES_NO,
 ];
+/** The part of the address after the file name is chosen by the visitor, and ends up in these. */
+const PAGE_PATH = { patterns: [{ pattern: "$_SERVER[$KEY]" }, matches("$KEY", String.raw`^["']?(PHP_SELF|PATH_INFO|ORIG_PATH_INFO)["']?$`)] };
+const REQUEST_URI = [{ pattern: "$_SERVER['REQUEST_URI']" }, { pattern: '$_SERVER["REQUEST_URI"]' }];
+/** Joining a value with HTML, or adding it to a variable that holds the page. */
+const JOINS_HTML = [
+  { exact: true, patterns: [{ "pattern-either": each(["$X .= $V;", "$X = $V;"]) }, { "focus-metavariable": "$V" }, matches("$V", String.raw`(?is)^(?!\w+\s*\().*<(/?[a-z][a-z0-9]*[\s>/]|!--).*`)] },
+  { exact: true, patterns: [{ pattern: "$X .= $V;" }, { "focus-metavariable": "$V" }, matches("$X", String.raw`(?i)^\$(\w*html|page|body|output)(\s*\[.*\])?$`)] },
+];
+/** What a database hands back, except values that are numbers or dates by their name. */
+const STORED = ["mysqli_fetch_assoc", "mysqli_fetch_array", "mysqli_fetch_row", "mysqli_fetch_object", "mysqli_fetch_all", "pg_fetch_assoc", "pg_fetch_array", "pg_fetch_row"];
+const STORED_METHODS = "fetch|fetchAll|fetchColumn|fetchArray|fetchObject|fetch_assoc|fetch_array|fetch_row|fetch_object|fetch_all|fetchAssociative|fetchAllAssociative";
+const NUMBER_BY_NAME = { patterns: [{ "pattern-either": each(["$ROW[$KEY]", "$ROW->$KEY"]) }, matches("$KEY", String.raw`(?i)^["']?(id|\w*_id|\w+id|\w*(count|total|sum|num|number|amount|price|date|time|_at|year|month|day|size|active|enabled|status|level|sort|order|position|width|height))["']?$`)] };
 const WRITES_PAGE = ["write", "setBody", "setContent", "response"];
-const echoRule = (escape: string[], id: string, confidence: string, extra: object[]) => ({
+const echoRule = (escape: string[], id: string, confidence: string, extra: object[], session: object[] = []) => ({
   id, languages: ["php"], severity: "ERROR", mode: "taint",
   message: "Visitor input is printed in the page, apparently without escaping, so a crafted link can run a script in the visitor's browser. Use htmlspecialchars().",
   metadata: meta("Cross-Site-Scripting (XSS)", "MEDIUM", confidence),
-  "pattern-sources": [...PHP_INPUT, { patterns: [{ pattern: "$_SERVER[$KEY]" }, matches("$KEY", String.raw`^["']?(PHP_SELF|PATH_INFO|ORIG_PATH_INFO)["']?$`)] }],
+  "pattern-sources": [...PHP_INPUT, ...session, PAGE_PATH],
   "pattern-sanitizers": [...SAFE_TO_PRINT(escape), ...extra],
   "pattern-sinks": [
     ...each(["echo $...VARS;", "print($X)", "exit($X)", "die($X)"]),
@@ -96,15 +116,32 @@ const fileRule = (id: string, confidence: string, extra: object[]) => ({
 
 const RAW_SQL = ["raw", "select", "selectOne", "statement", "unprepared", "insert", "update", "delete", "whereRaw", "orWhereRaw", "havingRaw", "orderByRaw", "groupByRaw", "selectRaw", "fromRaw"];
 const RUNS_SQL = ["query", "exec", "prepare", "executeQuery", "executeStatement", "createQuery", "multi_query", "real_query", "get_results", "get_row", "get_var", "get_col"];
-const sqlRule = (id: string, confidence: string, passers: string[], sinks: object[]) => ({
+const SQL_SINKS = [
+  argument("$D->$RUN($ARG, ...)", "$ARG", matches("$RUN", `^(${RUNS_SQL.join("|")})$`), matches("$D", NOT_REQUEST)),
+  argument("mysqli_query($LINK, $ARG, ...)"), argument("mysqli_multi_query($LINK, $ARG)"), argument("pg_query($LINK, $ARG)"),
+];
+const SQL_BUILT = [{ exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?is)^[\s(]*["']\s*(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s.*`)] }];
+const sqlRule = (id: string, confidence: string, passers: string[], sinks: object[], checks: object[] = CHECKED, session: object[] = []) => ({
   id, languages: ["php"], severity: "ERROR", mode: "taint",
   message: "Visitor input is part of a database command, so a visitor may read or change other data. Pass values separately, with a ? in the command.",
   metadata: meta("SQL Injection", "HIGH", confidence),
-  "pattern-sources": PHP_INPUT,
-  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "in_array", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "mysqli_query", "mysqli_multi_query", "pg_query"])],
+  "pattern-sources": [...PHP_INPUT, ...session, PHP_HEADERS],
+  "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex", "mysqli_real_escape_string", "pg_escape_literal", "pg_escape_identifier", "esc_sql", "absint"]), ...each(["$D->quote(...)", "$D->quoteIdentifier(...)", "$D->real_escape_string(...)"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers, [...RAW_SQL, ...RUNS_SQL, "mysqli_query", "mysqli_multi_query", "pg_query", ...CHECKS])],
   "pattern-sinks": sinks,
 });
 const COMMANDS = ["exec", "shell_exec", "system", "passthru", "popen", "proc_open"];
+const commandRule = (id: string, confidence: string, passers: Passers, checks: object[]) => ({
+  id, languages: ["php"], severity: "ERROR", mode: "taint",
+  message: "Visitor input is part of a command that runs on the server, so a visitor may run commands of their own. Avoid the command, or use escapeshellarg().",
+  metadata: meta("Command Injection", "HIGH", confidence),
+  "pattern-sources": [...PHP_INPUT, PHP_HEADERS], "pattern-sanitizers": [...calls(["escapeshellarg", "escapeshellcmd", "intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "bin2hex"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...checks, asKey, throughOwnCode(passers.prints, [...COMMANDS, ...CHECKS])],
+  "pattern-sinks": COMMANDS.map((c) => argument(`${c}($ARG, ...)`)),
+});
+/** Only the start of an address decides which site it leads to: text behind a fixed start is harmless. */
+const BEHIND_START = [
+  { patterns: [{ pattern: "$A . $B" }, { "focus-metavariable": "$B" }, matches("$A", String.raw`(?is)^(?!["'](location:)?\s*(https?:)?(//?)?["']$).*`)] },
+  { patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?i)^"(location:)?\s*(https?://[^/$\{"]+[/?#]|/[^/$\{"]|[\w.-]+\.php|\?)`)] },
+];
 
 /**
  * Finds functions of the project that return what they were given, such as a tidy() around trim(). Each match names the function in its message.
@@ -115,11 +152,24 @@ export const passerRules = (escape: string[]) => JSON.stringify({ rules: [["prin
     id: `${use}-${kind}`, languages: ["php"], severity: "INFO", mode: "taint", message: "$F",
     "pattern-sources": [{ patterns: [{ "focus-metavariable": "$GIVEN" }, { "pattern-inside": shape }] }],
     "pattern-sanitizers": [...(safe as object[]), throughOwnCode([]), asKey], "pattern-sinks": [{ pattern: "return $RESULT;" }],
+  }))).concat([
+    // Where visitor input is put away under a name, for use in another file.
+    ["session", "$_SESSION[$NAME] = $V", []], ["global", "$NAME = $V", [{ "pattern-not-inside": "function $F(...) { ... }" }, { "pattern-not-inside": "class $C { ... }" }, matches("$NAME", String.raw`^\$\w+$`)]],
+  ].map(([id, shape, more]): any => ({
+    id, languages: ["php"], severity: "INFO", mode: "taint", message: "$NAME", "pattern-sources": PHP_INPUT,
+    "pattern-sanitizers": [...calls(["intval", "floatval", "count", "strlen", "md5", "sha1", "hash", "password_hash", "bin2hex", "basename", "htmlspecialchars", "htmlentities"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, asKey, throughOwnCode([], CHECKS)],
+    "pattern-sinks": [{ exact: true, patterns: [{ pattern: shape }, ...(more as object[]), { "focus-metavariable": "$V" }] }],
   }))) });
 
 /** Functions of the project that hand their input back, for text that is printed and for file names. */
-export interface Passers { prints: string[]; namesFile: string[] }
-export const NO_PASSERS: Passers = { prints: [], namesFile: [] };
+export interface Passers { prints: string[]; namesFile: string[]; /** Names under which visitor input is kept in the session. */ session: string[]; /** Variables that one file fills with visitor input and another includes as a file. */ included: string[] }
+export const NO_PASSERS: Passers = { prints: [], namesFile: [], session: [], included: [] };
+const fromSession = (p: Passers) => (p.session.length ? [{ patterns: [{ pattern: "$_SESSION[$KEY]" }, matches("$KEY", `^["']?(${p.session.join("|")})["']?$`)] }] : []);
+/** Files that include a variable they do not fill themselves, with the names of those variables. */
+export function includesUnknown(php: string): string[] {
+  const names = [...php.matchAll(/\b(?:include|require)(?:_once)?\s{0,20}\(?\s{0,20}\$([a-z_]\w{0,60})\s{0,20}\)?\s{0,20};/gi)].map((m) => m[1]!);
+  return [...new Set(names)].filter((n) => !new RegExp(String.raw`\$${n}\s{0,20}(?:\?\?|\.)?=(?!=)|\bas\s[^;{]{0,80}\$${n}\b|\bfunction\b[^{;]{0,300}\$${n}\b|\bfn\b[^;]{0,100}\$${n}\b|\blist\s{0,9}\([^)]{0,100}\$${n}\b`).test(php));
+}
 /** Short functions held in a variable, which the patterns above cannot describe: $f = fn($x) => trim($x). */
 export function shortPassers(php: string): string[] {
   const start = new RegExp(String.raw`(\$[a-z_]\w{0,100})\s{0,20}=\s{0,20}(?:static\s{1,20})?fn\s{0,20}\(([^()]{0,300})\)\s{0,20}(?::\s{0,20}\??\w{1,50}\s{0,20})?=>\s{0,20}(?:(?:${HANDS_BACK})\s{0,5}\(\s{0,20})*(?:\(string\)\s{0,5})?(\$\w{1,100})\s{0,20}(?:[;,).]|\?[?:])`, "gi");
@@ -127,7 +177,7 @@ export function shortPassers(php: string): string[] {
 }
 
 export const phpRules = (escape: string[], passers: Passers): object[] => [
-  echoRule(escape, "echo-from-request", "MEDIUM", [throughOwnCode(passers.prints, WRITES_PAGE), asKey]),
+  echoRule(escape, "echo-from-request", "MEDIUM", [throughOwnCode(passers.prints, WRITES_PAGE), asKey], fromSession(passers)),
   // The same without that exception. It mostly finds stored data that was looked up with a visitor's id, so it is only a weak hint.
   echoRule(escape, "echo-after-own-function", "LOW", []),
   {
@@ -143,16 +193,78 @@ export const phpRules = (escape: string[], passers: Passers): object[] => [
     argument("$Q->$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|fromRaw)$")),
   ]),
   // Other objects have a query() too, so these ask for a look.
-  sqlRule("sql-from-request", "MEDIUM", passers.prints, [
-    argument("$D->$RUN($ARG, ...)", "$ARG", matches("$RUN", `^(${RUNS_SQL.join("|")})$`), matches("$D", NOT_REQUEST)),
-    argument("mysqli_query($LINK, $ARG, ...)"), argument("mysqli_multi_query($LINK, $ARG)"), argument("pg_query($LINK, $ARG)"),
-  ]),
+  sqlRule("sql-from-request", "MEDIUM", passers.prints, SQL_SINKS, CHECKED, fromSession(passers)),
+  // A command that is put together here may run somewhere else, for example in a function of the project.
+  sqlRule("sql-text-from-request", "MEDIUM", passers.prints, SQL_BUILT, CHECKED, fromSession(passers)),
+  sqlRule("sql-after-check", "LOW", passers.prints, [...SQL_SINKS, ...SQL_BUILT], []),
   {
-    id: "command-from-request", languages: ["php"], severity: "ERROR", mode: "taint",
-    message: "Visitor input is part of a command that runs on the server, so a visitor may run commands of their own. Avoid the command, or use escapeshellarg().",
-    metadata: meta("Command Injection", "HIGH"),
-    "pattern-sources": PHP_INPUT, "pattern-sanitizers": [...calls(["escapeshellarg", "escapeshellcmd", "intval", "floatval", "count", "strlen", "in_array", "md5", "sha1", "hash", "bin2hex"]), ...FILTERED, ...NUMBER_OR_YES_NO, asKey, throughOwnCode(passers.prints, COMMANDS)],
-    "pattern-sinks": COMMANDS.map((c) => argument(`${c}($ARG, ...)`)),
+    id: "sql-escaped-without-quotes", languages: ["php"], severity: "ERROR", mode: "taint",
+    message: "Escaping only helps between quotes. This value stands in the database command without quotes, so a visitor may still change the command. Pass it separately, with a ? in the command.",
+    metadata: meta("SQL Injection", "HIGH", "MEDIUM"),
+    "pattern-sources": [...calls(["mysqli_real_escape_string", "esc_sql", "addslashes"]), { pattern: "$D->real_escape_string(...)" }],
+    "pattern-sanitizers": [...calls(["intval", "absint"]), ...NUMBER_OR_YES_NO, ...CHECKED, asKey],
+    // Only commands without a single quote in them, because which value stands between which quotes is not known here.
+    "pattern-sinks": [{ exact: true, patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?is)^"\s*(select\b.*\bfrom|update\b.*\bset|delete\s+from|insert\s+into)\b[^']*$`)] }],
+  },
+  commandRule("command-from-request", "HIGH", passers, CHECKED),
+  commandRule("command-after-check", "LOW", passers, []),
+  {
+    id: "html-from-request", languages: ["php"], severity: "ERROR", mode: "taint",
+    message: "Visitor input is joined with HTML, apparently without escaping, so a crafted link can run a script in the visitor's browser. Use htmlspecialchars().",
+    metadata: meta("Cross-Site-Scripting (XSS)", "MEDIUM", "MEDIUM"),
+    "pattern-sources": [...PHP_INPUT, ...fromSession(passers), PAGE_PATH, ...REQUEST_URI], "pattern-sanitizers": [...SAFE_TO_PRINT(escape), throughOwnCode(passers.prints), asKey],
+    "pattern-sinks": JOINS_HTML,
+  },
+  {
+    id: "stored-text-in-page", languages: ["php"], severity: "WARNING", mode: "taint",
+    message: "Text from the database is placed in the page, apparently without escaping. If a visitor could store it, a script in it runs for everyone who opens the page. Use htmlspecialchars().",
+    metadata: meta("Cross-Site-Scripting (XSS)", "MEDIUM", "MEDIUM"),
+    "pattern-sources": [...STORED.map((f) => ({ exact: true, pattern: `${f}(...)` })), { exact: true, patterns: [{ pattern: "$R->$FETCH(...)" }, matches("$FETCH", `^(${STORED_METHODS})$`)] }],
+    "pattern-sanitizers": [...SAFE_TO_PRINT(escape), NUMBER_BY_NAME, asKey, throughOwnCode(passers.prints, [...STORED, ...STORED_METHODS.split("|")])],
+    "pattern-sinks": [...JOINS_HTML, ...each(["echo $...VARS;", "print($X)"])],
+  },
+  ...(passers.included.length ? [{
+    id: "include-from-other-file", languages: ["php"], severity: "ERROR",
+    message: "This includes a file whose name another file of the project takes from visitor input, so a visitor may read or run other files on the server. Choose from a fixed list instead.",
+    metadata: meta("Path Traversal", "HIGH", "MEDIUM"),
+    patterns: [{ "pattern-either": each(["include($X)", "include_once($X)", "require($X)", "require_once($X)"]) }, matches("$X", String.raw`^\$(${passers.included.join("|")})$`)],
+  }] : []),
+  {
+    id: "session-id-predictable", languages: ["php"], severity: "ERROR", mode: "taint",
+    message: "This session or login cookie holds a value that can be guessed, such as a counter or the time, so someone can take over the session of another visitor. Use session_start(), or bin2hex(random_bytes(32)).",
+    metadata: meta("Predictable Session", "HIGH", "MEDIUM"),
+    "pattern-sources": [...calls(["time", "microtime", "uniqid", "rand", "mt_rand", "hrtime", "date"]), { "by-side-effect": true, patterns: [{ "pattern-either": each(["$N++", "++$N"]) }, { "focus-metavariable": "$N" }] }],
+    "pattern-sanitizers": calls(["random_bytes", "openssl_random_pseudo_bytes", "hash_hmac", "random_int"]),
+    "pattern-sinks": [{ patterns: [{ pattern: "setcookie($NAME, $V, ...)" }, { "focus-metavariable": "$V" }, matches("$NAME", "(?i).*(sess|token|auth|login|remember).*")] }],
+  },
+  {
+    id: "encryption-ecb", languages: ["php"], severity: "ERROR",
+    message: "ECB encrypts equal pieces of text to equal results, so parts can be recognized and swapped without knowing the key. Use aes-256-gcm with a new random nonce each time.",
+    metadata: meta("Weak Encryption", "MEDIUM"),
+    patterns: [{ "pattern-either": each(["openssl_encrypt($D, $ALGO, ...)", "openssl_decrypt($D, $ALGO, ...)"]) }, matches("$ALGO", "(?i).*-ecb.*")],
+  },
+  {
+    id: "encryption-key-in-code", languages: ["regex"], severity: "ERROR", paths: { include: ["*.php", "*.inc"] },
+    message: "The encryption key is written in the code, so everyone who can read the code can decrypt the data. Keep it in a setting outside the project.",
+    metadata: meta("Hard-coded Key", "HIGH", "MEDIUM"),
+    "pattern-regex": String.raw`(?i)define\s{0,9}\(\s{0,9}["'](\w{0,40}KEY\w{0,40})["']\s{0,9},\s{0,9}["'][^"'\n]{6,200}["'](?=[\s\S]{0,20000}openssl_(?:en|de)crypt\s{0,9}\([^;]{0,300}\b\1\b)`,
+  },
+  {
+    id: "password-in-code", languages: ["php"], severity: "ERROR",
+    message: "A password is compared with one that is written in the code, so everyone who can read the code can log in. Store a password_hash() outside the code and use password_verify().",
+    metadata: meta("Hard-coded Password", "HIGH", "MEDIUM"),
+    patterns: [{ "pattern-either": each(['$P == "$TEXT"', '$P === "$TEXT"', '"$TEXT" == $P', '"$TEXT" === $P']) }, matches("$P", String.raw`(?i)^\$\w*(passw|pwd)\w*$|^\$_(POST|GET|REQUEST)\[["']\w*(passw|pwd)\w*["']\]$`), matches("$TEXT", String.raw`^.{3,}$`)],
+  },
+  {
+    id: "redirect-from-request", languages: ["php"], severity: "WARNING", mode: "taint",
+    message: "Visitor input decides where the visitor is sent, so a link to this site can lead to a fake one. Allow only addresses within the site.",
+    metadata: meta("Open Redirect", "MEDIUM", "MEDIUM"),
+    "pattern-sources": PHP_INPUT,
+    "pattern-sanitizers": [...calls(["intval", "urlencode", "rawurlencode", "http_build_query", "wp_validate_redirect", "basename", "md5"]), ...FILTERED, ...NUMBER_OR_YES_NO, ...CHECKED, ...BEHIND_START, asKey, throughOwnCode(passers.prints, ["header", "redirect", "wp_redirect", "away", "to", ...CHECKS])],
+    "pattern-sinks": [
+      { patterns: [{ pattern: "header($ARG, ...)" }, { "focus-metavariable": "$ARG" }, matches("$ARG", String.raw`(?is)^["']\s*location\s*:.*`)] },
+      argument("redirect($ARG, ...)"), argument("wp_redirect($ARG, ...)"), argument("redirect()->$TO($ARG, ...)", "$ARG", matches("$TO", "^(to|away)$")), argument("$THIS->redirect($ARG, ...)", "$ARG", matches("$THIS", String.raw`^\$(this|response|res)$`)), argument("new RedirectResponse($ARG, ...)"),
+    ],
   },
   {
     id: "include-from-request", languages: ["php"], severity: "ERROR", mode: "taint",
@@ -175,7 +287,7 @@ export const phpRules = (escape: string[], passers: Passers): object[] => [
     metadata: meta("Weak Password Storage", "HIGH"),
     patterns: [
       { "pattern-either": [{ pattern: "md5($X)" }, { pattern: "sha1($X)" }, { pattern: 'hash("$ALG", $X)' }] },
-      { "metavariable-regex": { metavariable: "$X", regex: "(?i)^(?!.*hash).*(passw|\\bpwd\\b).*" } },
+      { "metavariable-regex": { metavariable: "$X", regex: "(?i)^(?!.*hash).*(passw|\\bpwd\\b|\\$pass(_\\w+)?\\b).*" } },
     ],
   },
 ];
