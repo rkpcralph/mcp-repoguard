@@ -32,6 +32,8 @@ export function fixCommand(o: Origin, name: string, version: string, dev: boolea
       case "maven": if (o.from && SAFE.test(o.from)) return `upgrade ${o.from}, or set ${name} to ${version} under dependencyManagement in ${o.file}`; return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version} under dependencyManagement in ${o.file}` : `set ${name} to ${version} in ${o.file}`;
       case "pylock": return `ask for ${name}>=${version} in your requirements, then make ${basename(o.file)} again`;
       case "renv": return `Rscript -e 'renv::install("${name}@${version}"); renv::snapshot()'`;
+      case "cocoapods": return `pod update ${name}; if the Podfile limits the version, change it first`;
+      case "conan": return `set ${name}/${version} in the conanfile${nested ? " (with override=True when another package asks for it)" : ""}, then conan lock create .`;
       case "packages.config": return `Update-Package ${name} -Version ${version} (in the Package Manager Console of Visual Studio)`;
       case "gradle": if (!o.file.endsWith("gradle.lockfile")) return o.from && SAFE.test(o.from) ? `upgrade ${o.from}, or set ${name} to ${version} in ${o.file}` : nested ? `${parent ? `upgrade ${parent}, or ` : ""}add constraints { implementation("${name}:${version}") } to the dependencies in ${o.file}` : `set ${name} to ${version} in ${o.file} or where its version is set`; return `set ${name} to ${version} in the build file, then gradle dependencies --write-locks`;
     }

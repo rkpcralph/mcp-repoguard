@@ -109,3 +109,18 @@ test("packages.config: everything NuGet installed is checked, and that is comple
   assert.deepEqual(gaps, []);
   net({}, ["Newtonsoft.Json@12.0.1"]);
 });
+test("CocoaPods and Conan: packages are read, and names of your own are not looked up", async () => {
+  const pods = await collectDeps(await project({ "Podfile.lock": 'PODS:\n  - Firebase/Core (8.0.0):\n    - Firebase/CoreOnly\n    - GoogleUtil (~> 7.0)\n  - Firebase/CoreOnly (8.0.0)\n  - GoogleUtil (7.1.0)\n  - Mine (1.0)\n  - Shared (2.0)\n\nDEPENDENCIES:\n  - Firebase/Core\n  - Mine (from `../Mine`)\n  - Shared\n\nSPEC REPOS:\n  trunk:\n    - Firebase\n    - GoogleUtil\n  "https://git.example.com/specs.git":\n    - Shared\n\nEXTERNAL SOURCES:\n  Mine:\n    :path: "../Mine"\n\nCOCOAPODS: 1.15.2\n' }));
+  assert.deepEqual(pods.deps.map((d) => [d.ecosystem, d.name, d.version, d.origins[0]!.via ?? []]), [["CocoaPods", "Firebase", "8.0.0", []], ["CocoaPods", "GoogleUtil", "7.1.0", ["Firebase"]]]);
+  assert.match(pods.gaps.map((g) => g.reason).join("\n"), /few public reports[^]*2 package\(s\) from a private/);
+  const conan = await collectDeps(await project({
+    "a/conan.lock": '{"version":"0.5","requires":["zlib/1.2.11#rev%1.0","own/1.0@company/stable#r"],"build_requires":["cmake/3.25.0"]}', "a/conanfile.txt": "[requires]\nzlib/1.2.11\n", "a/conanfile.py": "",
+    "b/conan.lock": '{"graph_lock":{"nodes":{"0":{"requires":["1"]},"1":{"ref":"openssl/3.0.0#r","requires":["2"]},"2":{"ref":"bzip2/1.0.8"}}}}',
+    "c/conanfile.txt": "[requires]\nfmt/9.1.0 # text\nboost/[>=1.80]\n[generators]\nCMakeDeps\n",
+  }));
+  assert.deepEqual(conan.deps.map((d) => `${d.origins[0]!.file} ${d.name}@${d.version}${d.dev ? " dev" : ""}${d.origins[0]!.via ? " via " + d.origins[0]!.via : ""}`), ["a/conan.lock zlib@1.2.11", "a/conan.lock cmake@3.25.0 dev", "b/conan.lock openssl@3.0.0", "b/conan.lock bzip2@1.0.8 via openssl", "c/conanfile.txt fmt@9.1.0"]);
+  // Without the second database nothing is known about these, and OSV is not asked.
+  const asked = net({}), out = await scanDependencies({ path: await project({ "conan.lock": '{"requires":["zlib/1.2.11"]}' }) });
+  assert.equal(asked.size, 0);
+  assert.match(out, /INCOMPLETE[^]*misses all advisories for these/);
+});

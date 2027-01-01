@@ -9,7 +9,7 @@ import { parse as parseToml } from "smol-toml";
 import { parse as yaml } from "yaml";
 import { type GradleFile, gradleProject } from "./gradle.ts";
 
-export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv" | "packages.config";
+export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv" | "packages.config" | "cocoapods" | "conan";
 /** Where a package comes from. `via` runs from the direct dependency down to the parent; undefined fields mean "not recorded in this file". */
 export interface Origin { file: string; manager: Manager; direct?: boolean; via?: string[]; /** Packages in the same file that depend on this one. */ usedBy?: User[]; /** Path of the interpreter inside a virtual environment. */ python?: string; /** Not installed here: the version a new install would get. */ expected?: boolean; /** The parent or BOM that sets this version. */ from?: string }
 export interface Unresolved { file: string; name: string; spec: string; gap: Gap }
@@ -471,6 +471,46 @@ function renvLock(text: string): Parsed {
   return c.done();
 }
 
+/** CocoaPods. Parts of one pod, such as Firebase/Core, have the version of the pod itself. */
+function podLock(text: string): Parsed {
+  const c = new Collector("cocoapods"), lock = parseYaml(text) ?? {};
+  const read = (s: unknown) => { const m = /^"?([^\s/(]+)(?:\/[^\s(]+)?(?:\s+\(([^)]*)\))?/.exec(String(s)); return m ? { name: m[1]!, version: m[2] } : undefined; };
+  const local = new Set(keys(lock["EXTERNAL SOURCES"])), repos = Object.entries<any>(lock["SPEC REPOS"] ?? {}).filter(([url]) => !/^trunk$|^https:\/\/(github\.com\/CocoaPods\/Specs|cdn\.cocoapods\.org)/i.test(url)).flatMap(([, l]) => l ?? []).map((n) => read(n)?.name), own = new Set(repos);
+  const pods = new Map<string, { version?: string; needs: Set<string> }>();
+  for (const p of lock.PODS ?? []) {
+    const [head, needs] = typeof p === "string" ? [p, []] : Object.entries<any>(p)[0]!, r = read(head);
+    if (!r) continue;
+    const pod = pods.get(r.name) ?? { version: r.version, needs: new Set<string>() };
+    for (const n of needs ?? []) { const name = read(n)?.name; if (name && name !== r.name) pod.needs.add(name); }
+    pods.set(r.name, pod);
+  }
+  const id = (n: string) => (pods.has(n) ? `${n}@${pods.get(n)!.version}` : undefined);
+  for (const [name, { version, needs }] of pods) c.add("CocoaPods", name, version, { needs: [...needs].map(id), ...(local.has(name) || own.has(name) ? { source: "git:" } : {}) });
+  if (c.deps.length) c.gaps.push("there are few public reports about CocoaPods packages, so a flaw can be missing here");
+  return c.done((lock.DEPENDENCIES ?? []).map((d: unknown) => id(read(d)?.name ?? "")));
+}
+
+/** "zlib/1.2.13#revision%time", or with "@company/channel" for a package of your own. */
+const conanRef = (s: unknown) => { const m = /^([\w.+-]+)\/([^@#%\s]+)(?:@([^#%\s]*))?/.exec(String(s)); return m ? { name: m[1]!, version: m[2]!, ...(m[3] && m[3] !== "_/_" ? { source: "git:" } : {}) } : undefined; };
+function conanLock(text: string): Parsed {
+  const c = new Collector("conan"), lock = JSON.parse(text), nodes = Object.entries<any>(lock.graph_lock?.nodes ?? {});
+  for (const [list, dev] of [[lock.requires, false], [lock.build_requires, true]] as const) for (const r of list ?? []) { const d = conanRef(Array.isArray(r) ? r[0] : r); if (d) c.add("ConanCenter", d.name, d.version, { dev, source: d.source }); }
+  const ids = new Map(nodes.flatMap(([k, n]) => { const d = conanRef(n.ref); return d ? [[k, { ...d, id: `${d.name}@${d.version}`, n }] as const] : []; }));
+  const needs = (n: any) => (n.requires ?? []).map((k: string) => ids.get(String(k))?.id);
+  for (const d of ids.values()) c.add("ConanCenter", d.name, d.version, { source: d.source, needs: needs(d.n) });
+  return c.done(nodes.filter(([k]) => !ids.has(k)).flatMap(([, n]) => needs(n)));
+}
+function conanText(text: string): Parsed {
+  const c = new Collector("conan");
+  for (const m of text.matchAll(/^\[(requires|tool_requires|build_requires|test_requires)\]([^[]*)/gm)) for (const line of m[2]!.split(/\r?\n/)) {
+    const d = conanRef(line.replace(/#.*$/, "").trim());
+    if (!d) continue;
+    if (/^\[/.test(d.version)) c.gaps.push(`${d.name}: version ${d.version} is not exact`); else c.add("ConanCenter", d.name, d.version, { direct: true, dev: m[1] !== "requires", source: d.source });
+  }
+  c.gaps.push("no conan.lock: only direct packages checked, not what they pull in");
+  return c.done();
+}
+
 function pubLock(text: string): Parsed {
   const c = new Collector("pub");
   for (const [name, p] of Object.entries<any>(parseYaml(text)?.packages ?? {})) {
@@ -541,11 +581,11 @@ const PARSERS: Record<string, (text: string, sibling: Sibling) => Parsed> = {
   "package-lock.json": npmLock, "npm-shrinkwrap.json": npmLock, "pnpm-lock.yaml": pnpmLock, "yarn.lock": yarnLock, "bun.lock": bunLock,
   "uv.lock": pythonLock("uv"), "poetry.lock": pythonLock("poetry"), "Cargo.lock": cargoLock, "composer.lock": composerLock,
   "Gemfile.lock": gemfileLock, "go.mod": goMod, "packages.lock.json": nugetLock, "packages.config": packagesConfig, "Directory.Packages.props": csproj, "pom.xml": pom,
-  "gradle.lockfile": gradleLock, "Pipfile.lock": pipfileLock, "pdm.lock": pdmLock, "pubspec.lock": pubLock, "mix.lock": mixLock, "Package.resolved": swiftResolved, "pylock.toml": pylock, "renv.lock": renvLock,
+  "gradle.lockfile": gradleLock, "Pipfile.lock": pipfileLock, "pdm.lock": pdmLock, "pubspec.lock": pubLock, "mix.lock": mixLock, "Package.resolved": swiftResolved, "pylock.toml": pylock, "renv.lock": renvLock, "Podfile.lock": podLock, "conan.lock": conanLock, "conanfile.txt": conanText,
 };
 const SIBLINGS: Record<string, string> = { "yarn.lock": "package.json", "poetry.lock": "pyproject.toml", "pdm.lock": "pyproject.toml", "composer.lock": "composer.json" };
 const PROJECT_FILE = /\.(cs|fs|vb)proj$/;
-const UNSUPPORTED = /^(bun\.lockb|deno\.lock|Podfile\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conan\.lock|conanfile\.(txt|py)|vcpkg\.json|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock)$/;
+const UNSUPPORTED = /^(bun\.lockb|deno\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conanfile\.py|vcpkg\.json|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock)$/;
 const LOCKED_BY: Record<string, string[]> = {
   "package.json": ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"],
   "pyproject.toml": ["uv.lock", "poetry.lock", "pdm.lock", "pylock.toml"],
@@ -726,7 +766,7 @@ export async function collectDeps(root: string): Promise<Collected> {
     try {
       const parser = parserFor(name, basename(dirname(path)));
       if (parser) {
-        if (PROJECT_FILE.test(name) && all.has(join(dirname(path), "packages.lock.json"))) continue;
+        if ((name === "conanfile.txt" && all.has(join(dirname(path), "conan.lock"))) || PROJECT_FILE.test(name) && all.has(join(dirname(path), "packages.lock.json"))) continue;
         const companion = SIBLINGS[name] && (await readProjectFile(join(dirname(path), SIBLINGS[name])).catch(() => undefined));
         const text = await readProjectFile(path, LOCK_LIMIT);
         const parsed = limited(text.length, () => parser(text, () => companion));
@@ -759,6 +799,7 @@ export async function collectDeps(root: string): Promise<Collected> {
           }
         } else for (const n of parsed.unpinned ?? []) unknown(file, n, parsed, `${n}: not pinned to an exact version`);
       } else if (UNSUPPORTED.test(name)) {
+        if (name === "conanfile.py" && all.has(join(dirname(path), "conan.lock"))) continue;
         // These names are also used without listing any packages.
         const needs = name === "setup.py" || name === "setup.cfg" ? /install_requires/ : /^environment\./.test(name) ? /^dependencies:/m : name === "build.sbt" ? /libraryDependencies/ : name === "Manifest.toml" ? /julia_version|\[\[deps/ : undefined;
         if (needs && !needs.test(await readProjectFile(path))) continue;
