@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import { closing, functionsOf, withoutComments } from "./entrances.ts";
 
 /**
- * Follows visitor input from one JavaScript, Python or PHP file into another. Semgrep looks at one function at a time, so this first finds the
+ * Follows visitor input from one JavaScript, Python, PHP, Java, C# or Go file into another. Semgrep looks at one function at a time, so this first finds the
  * project's own functions that put a parameter in a command, a query and so on ("carriers"), and then treats a call of those as dangerous.
  */
 export interface Carrier { kind: string; name: string; /** Which argument it is, from 0, and what the function calls it. */ at: number; param: string; file: string; owner: string }
@@ -11,10 +11,13 @@ const JS = /\.([cm]?[jt]s|[jt]sx)$/i;
 const PHP = /\.(php|phtml|inc)$/i;
 export const canCarry = (file: string) => JS.test(file) || /\.py$/i.test(file);
 export const isPhp = (file: string) => PHP.test(file);
+const TYPED = /\.(java|cs|go)$/i;
+export const isTyped = (file: string) => TYPED.test(file);
+const typedMay = (text: string) => /\b(execute\w*|query\w*|update|batchUpdate|addBatch|prepare\w*|create\w*Query|exec|sql|resolve|uri|exchange|(get|post|patch)For\w+|headForHeaders|Query\w*|Exec\w*|Prepare\w*|Raw|MustExec|Where|Order|Having|Group|Get\w*|Select|Post\w*|Head|Put\w*|Patch\w*|Delete\w*|Download\w*|Open\w*|Read\w*|Write\w*|Append\w*|Create\w*|Remove\w*|Mkdir\w*|Rename|Copy|Move|ServeFile|SendFile|File|PhysicalFile|Start|Command\w*|NewRequest\w*|ExecuteSql\w*|FromSqlRaw|SqlQuery\w*|UploadString|EnumerateFiles)\s*(<[^()]{0,80}>)?\(|\bnew\s+[\w.]*(ProcessBuilder|ProcessStartInfo|File\w*|\w*Command|\w*DataAdapter|StreamWriter|DirectoryInfo|RandomAccessFile|URL|HttpRequestMessage|PhysicalFileResult)\s*[({]|\b(Paths\.get|Path\.of)\(|\.(CommandText|Arguments|FileName)\s*=/.test(text);
 /** The same for PHP: a function with a parameter, and a dangerous place with a variable in it. */
 const phpMay = (text: string) => /\bfunction\b[^(){}]{0,100}\([^()]{0,1000}\$/i.test(text) && /["']\s{0,20}(select\b[\s\S]{1,2000}\bfrom|update\b[\s\S]{1,500}\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s|(?:->|::|\b)(?:query|exec|executeQuery|executeStatement|createQuery|multi_query|real_query|get_(?:results|row|var|col)|prepare|raw|\w{1,20}Raw|select|selectOne|statement|unprepared|mysqli_(?:multi_)?query|pg_query|shell_exec|system|passthru|popen|proc_open|eval|write|setBody|setContent|response|Response|file|readfile|file_get_contents|file_put_contents|parse_ini_file|simplexml_load_file|highlight_file|fopen|unlink|copy|rename|mkdir|rmdir|opendir|scandir|glob|gz\w+|readgzfile|zip_open|chmod|chown|chgrp|symlink|link|readlink|tempnam|move_uploaded_file|show_source|opcache_compile_file)\s{0,9}\([^;]{0,1000}\$|\b(?:echo|print|exit|die|include|include_once|require|require_once)\b[^;]{0,1000}\$/i;
 /** Words without which no function can be a carrier. Saves Semgrep from reading files for nothing. */
-export const mayCarry = (file: string, text: string) => (PHP.test(file) ? phpMay(text) : (JS.test(file) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text));
+export const mayCarry = (file: string, text: string) => (TYPED.test(file) ? typedMay(text) : PHP.test(file) ? phpMay(text) : (JS.test(file) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text));
 
 const plainFunctions = (text: string) => [...text.matchAll(/(?<![\w$>:\\])function\s+&?\s*(\w+)\s*\(/g)].map((m) => m[1]!.toLowerCase());
 /** Where the functions and classes of a PHP project are. Those have one name for the whole project, and are normally loaded without naming the file. */
@@ -45,6 +48,52 @@ export function phpImports(file: string, text: string, names: Map<string, string
     ofClass(last);
   }
   for (const m of text.matchAll(/\b(?:extends|use|implements)\s+\\?([\w\\]+)/g)) ofClass(m[1]!.split("\\").at(-1)!.toLowerCase());
+  out.delete(file);
+  return [...out];
+}
+
+/** What stands where in a Java, C# or Go project. */
+export interface TypedNames { /** Files in which a class is, or for Go a folder. */ files: Map<string, string[]>; /** Folders with Go files, by their last name. */ folders: Map<string, Set<string>>; /** Files with the classes behind an interface or parent. */ behind: Map<string, Set<string>>; /** The interfaces and parents of a class. */ parents: Map<string, Set<string>> }
+const put = <K, V>(m: Map<K, Set<V>>, k: K, v: V) => { const s = m.get(k); if (s) s.add(v); else m.set(k, new Set([v])); };
+const goBody = (text: string, from: number) => text.slice(from, closing(text, from, 4000));
+export function typedNames(texts: Map<string, string>): TypedNames {
+  const files = new Map<string, string[]>(), folders = new Map<string, Set<string>>(), behind = new Map<string, Set<string>>(), parents = new Map<string, Set<string>>(), add = (k: string, f: string) => { const l = files.get(k); if (!l) files.set(k, [f]); else if (l.at(-1) !== f) l.push(f); };
+  const methods = new Map<string, { type: string; has: Set<string>; files: Set<string> }>(), interfaces: { name: string; file: string; asks: string[] }[] = [];
+  for (const [f, text] of texts) {
+    if (/\.go$/i.test(f)) {
+      const dir = posix.dirname(f); add(dir, f); put(folders, posix.basename(dir), dir);
+      for (const m of text.matchAll(/^func[ \t]*\([ \t]*(?:\w+[ \t]+)?\*?(\w+)[^)\n]{0,100}\)[ \t]*(\w+)/gm)) { const k = `${dir}:${m[1]}`, o = methods.get(k) ?? { type: m[1]!, has: new Set<string>(), files: new Set<string>() }; o.has.add(m[2]!); o.files.add(f); methods.set(k, o); }
+      for (const m of text.matchAll(/\btype[ \t]+(\w+)[ \t]+interface[ \t]*(?=\{)/g)) { const asks = [...goBody(text, m.index + m[0].length).matchAll(/[{;\n][ \t]*([A-Za-z_]\w*)\(/g)].map((x) => x[1]!); if (asks.length) interfaces.push({ name: m[1]!, file: f, asks }); }
+    } else for (const m of text.matchAll(/\b(?:class|interface|record|struct)\s+(\w+)\s*([^{;]{0,600})/g)) {
+      add(m[1]!, f);
+      const head = m[2]!.replace(/^\([^)]{0,400}\)/, "").replace(/<[^<>]{0,200}>/g, "").replace(/<[^<>]{0,200}>/g, "").replace(/\bwhere\b[\s\S]*/, "");
+      for (const p of /\bextends\b|\bimplements\b|^\s*:/.test(head) ? head.match(/\b[A-Z]\w*(?!\w|\.)/g) ?? [] : []) { put(behind, p, f); put(parents, m[1]!, p); }
+    }
+  }
+  // In Go a type does not say which interface it fits: having all the functions is enough.
+  const having = new Map<string, { type: string; has: Set<string>; files: Set<string> }[]>();
+  for (const o of methods.values()) for (const h of o.has) { const l = having.get(h); if (l) l.push(o); else having.set(h, [o]); }
+  for (const i of interfaces.slice(0, 5000)) { const fit = (having.get(i.asks[0]!) ?? []).slice(0, 500).filter((o) => i.asks.every((a) => o.has.has(a))); if (fit.length <= 5) for (const o of fit) { put(parents, o.type, i.name); for (const x of o.files) put(behind, `${i.file}:`, x); } }
+  return { files, folders, behind, parents };
+}
+const sharedPath = (x: string, y: string) => { const a = x.split("/"), b = y.split("/"); let n = 0; while (n < a.length && a[n] === b[n]) n++; return n; };
+/** The folder that a Go import stands for: the one that shares most of the end of the address, and then the closest. The project can stand in a folder itself. */
+const goFolder = (path: string, names: TypedNames, file: string) => {
+  const p = path.split("/").reverse(), same = (d: string) => { const q = d.split("/").reverse(); let n = 0; while (n < q.length && q[n] === p[n]) n++; return n; };
+  return [...names.folders.get(p[0]!) ?? []].map((d) => ({ d, n: same(d), near: sharedPath(d, file) })).filter((x) => x.n > 1 || x.n === x.d.split("/").length || x.near > 0).sort((a, b) => b.n - a.n || b.near - a.near)[0]?.d;
+};
+/** The project's own Java, C# or Go files that a file uses. */
+export function typedImports(file: string, text: string, names: TypedNames): string[] {
+  const out = new Set<string>();
+  if (/\.go$/i.test(file)) {
+    for (const f of names.files.get(posix.dirname(file)) ?? []) out.add(f);
+    for (const m of text.matchAll(/"([\w.~/-]{1,200})"/g)) if (m[1]!.includes("/")) { const d = goFolder(m[1]!, names, file); if (d) for (const f of names.files.get(d)!) out.add(f); }
+    for (const f of [...out, file]) for (const x of names.behind.get(`${f}:`) ?? []) out.add(x);
+  } else for (const w of new Set(text.match(/\b[A-Z]\w*/g))) {
+    const list = (names.files.get(w) ?? []).filter((f) => posix.extname(f) === posix.extname(file)), best = Math.max(0, ...list.map((f) => sharedPath(f, file))), near = list.filter((f) => sharedPath(f, file) === best);
+    if (near.length && near.length <= 3) for (const f of near) out.add(f);
+    const more = near.length ? [...names.behind.get(w) ?? []] : []; if (more.length <= 5) for (const f of more) out.add(f);
+  }
   out.delete(file);
   return [...out];
 }
@@ -118,6 +167,34 @@ export function rightObject(text: string, line: number, c: Carrier, file = ""): 
   return own.some((w) => o.includes(w) || (o.length > 3 && w.includes(o) && !/^(service|model|client|repo|repository|controller|manager|database|store)$/.test(o)));
 }
 
+/** The same for Java, C# and Go, where the type of the object is nearly always written down. */
+export function rightTyped(text: string, line: number, c: Carrier, file: string, names: TypedNames): boolean {
+  const go = /\.go$/i.test(file), before = text.split("\n").slice(Math.max(0, line - 6), line).join("\n");
+  const calls = [...before.matchAll(new RegExp(String.raw`(?:([A-Za-z_]\w*)\s*(?:\(\s*\))?\s*[?!]?\.\s*)?(?<!\w)${c.name}\s*\(`, "g"))].filter((m) => !(go ? /\bfunc\s*(\([^()\n]*\)\s*)?$/ : /\b(?!return\b|await\b|else\b|throw\b)\w+[\])>]?\s+$/).test(before.slice(0, m.index)) || !!m[1]), object = calls.at(-1)?.[1];
+  if (!calls.length) return false;
+  const bare = (t: string) => t.replace(/^I(?=[A-Z])/, "").replace(/(Impl|Interface)$/, "").toLowerCase();
+  const related = (t: string) => t === c.owner || !!names.parents.get(c.owner)?.has(t) || !!names.parents.get(t)?.has(c.owner) || bare(t) === bare(c.owner);
+  const sameClass = () => file === c.file || new RegExp(String.raw`(?:\bextends\b|:)[^{;]{0,200}\b${c.owner}\b`).test(text);
+  if (!object) return go ? !c.owner && posix.dirname(file) === posix.dirname(c.file) : sameClass();
+  if (/^(this|base|super)$/.test(object)) return sameClass();
+  if (go && !c.owner) { const as = new RegExp(String.raw`^\s*(?:import\s+)?${object}\s+"([^"\n]{1,200})"`, "m").exec(text)?.[1]; return as ? goFolder(as, names, file) === posix.dirname(c.file) : posix.basename(posix.dirname(c.file)) === object || new RegExp(String.raw`^package\s+${object}\b`, "m").test(text) === false && posix.basename(posix.dirname(c.file)).replace(/^go-|-go$/g, "") === object; }
+  if (object === c.owner) return true;
+  // A function of another class of the project: Hashing.getHash() is not Md5.getHash().
+  if (!go && names.files.has(object)) return related(object);
+  const types = new Set<string>(), find = (re: string) => { for (const m of text.matchAll(new RegExp(re, "g"))) types.add(m[1]!); };
+  if (go) {
+    find(String.raw`(?<![\w.])${object}\s+\*?(?:\w+\.)?([A-Za-z]\w*)(?=\s*[,)\n}\x60/])`);
+    find(String.raw`(?<![\w.])${object}\s*(?:,\s*\w+\s*)?:?=\s*&?(?:\w+\.)?(?:New)?([A-Z]\w*)\s*[({]`);
+  } else {
+    find(String.raw`(?<![\w.])(?:\w+\.)*([A-Z]\w*)(?:<[^;(){}]{0,200}>)?\??\s+${object}\s*[;=,){]`);
+    find(String.raw`(?<![\w.])${object}\s*=\s*new\s+(?:\w+\.)*([A-Z]\w*)`);
+  }
+  if (types.size) return [...types].some(related);
+  // Somewhere else, such as a field of a type in another file: then the names have to look alike.
+  const o = word(object), own = bare(c.owner);
+  return !COMMON_NAME.test(c.name) || o.includes(own) || (o.length > 3 && own.includes(o));
+}
+
 function rightPhp(text: string, line: number, c: Carrier, file: string): boolean {
   const lines = text.split("\n"), before = lines.slice(Math.max(0, line - 6), line).join("\n"), last = before.lastIndexOf("\n") + 1, own = c.owner.toLowerCase();
   const found = [...before.matchAll(new RegExp(String.raw`(?:(\$\w+(?:\s*\??->\s*\w+)*(?:\(\s*\))?|[\w\\]+(?:\(\s*\))?|\))\s*(\??->|::)\s*)?(?<![\w$])${c.name}\s*\(`, "gi"))].filter((m) => !/\bfunction\s+&?$/.test(before.slice(0, m.index))), here = found.filter((m) => m.index + m[0].length > last);
@@ -142,21 +219,24 @@ function rightPhp(text: string, line: number, c: Carrier, file: string): boolean
 /** Turns what Semgrep found (a parameter reaches a dangerous place) into the function it is about. */
 export function carriersFrom(file: string, source: string, found: { kind: string; given: string; line: number; col: number }[]): Carrier[] {
   if (!found.length) return [];
-  const kind = JS.test(file) ? "js" as const : PHP.test(file) ? "php" as const : "py" as const, code = withoutComments(source, kind), list = functionsOf({ file, kind, code }), starts = [0];
+  const typed = /\.java$/i.test(file) ? "java" as const : /\.cs$/i.test(file) ? "cs" as const : /\.go$/i.test(file) ? "go" as const : undefined, kind = typed ?? (JS.test(file) ? "js" as const : PHP.test(file) ? "php" as const : "py" as const), code = withoutComments(source, kind), list = functionsOf({ file, kind, code }), starts = [0];
   for (let i = code.indexOf("\n"); i >= 0; i = code.indexOf("\n", i + 1)) starts.push(i + 1);
   const out = new Map<string, Carrier>();
   for (const f of found) {
     const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = (kind === "php" ? /^\$\w+$/ : /^\w+$/).test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given.replace("$", "\\$")}(?![\w$])`) : undefined;
     if (!given) continue;
     // Only the name of the parameter counts, not its type or default value.
-    const place = (x: { text: string }) => parameters(x.text).filter((p, i) => kind !== "py" || (p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))))
+    // Before the brackets of a Go method stand those of its receiver, and a parameter in Java and C# ends with its name.
+    const place = (x: { text: string; name: string }) => typed ? parameters(x.text.slice(Math.max(0, x.text.search(new RegExp(String.raw`\b${x.name}\s*[(<\[]`))))).findIndex((p) => (typed === "go" ? /^\w+/.exec(p)?.[0] : /(\w+)\s*$/.exec(p.split("=")[0]!)?.[1]) === f.given) : parameters(x.text).filter((p, i) => kind !== "py" || (p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))))
       .findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]!));
     // The parameter can belong to a function further out than the one in which it is used.
     const fn = list.filter((x) => x.start <= at && at < x.end && !/^\s*class\b/.test(x.text)).sort((a, b) => b.start - a.start).find((x) => place(x) >= 0), n = fn ? place(fn) : -1;
     // PHP itself turns these into a number, or refuses anything else.
     if (kind === "php" && fn && /^(?:(?:private|public|protected|readonly)\s+)*\??(int|float|bool)\s/i.test(parameters(fn.text)[n]!)) continue;
     if (!fn || n > 7 || !/^[A-Za-z_]\w*$/.test(fn.name) || /^(constructor|__\w+__)$/.test(fn.name)) continue;
-    out.set(`${f.kind}|${fn.name}|${n}|${fn.owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file, owner: fn.owner });
+    const owner = typed === "go" ? /^func[ \t]*\([ \t]*(?:\w+[ \t]+)?\*?(\w+)/.exec(fn.text)?.[1] ?? "" : fn.owner;
+    if (typed && typed !== "go" && fn.name === owner) continue;
+    out.set(`${f.kind}|${fn.name}|${n}|${owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file, owner });
   }
   return [...out.values()].sort((a, b) => (`${a.kind}|${a.name}|${a.at}` < `${b.kind}|${b.name}|${b.at}` ? -1 : 1));
 }

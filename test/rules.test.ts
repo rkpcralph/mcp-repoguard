@@ -338,3 +338,56 @@ test("own rules: Rust, C and C++", { skip: semgrep ? false : "Semgrep is not ins
   assert.deepEqual(Object.entries(bad).flatMap(([f, list]) => list.filter((_, i) => !lines(f, true).has(i))), []);
   assert.deepEqual(Object.entries(ok).flatMap(([f, list]) => list.filter((_, i) => lines(f, false).has(i))), []);
 });
+const GO_MISTAKES = String.raw`
+func a1(w http.ResponseWriter, r *http.Request) { n := r.URL.Query().Get("n"); db.Query("select * from u where n='" + n + "'") }
+func a2(w http.ResponseWriter, r *http.Request) { q := fmt.Sprintf("select * from u where n='%s'", r.FormValue("n")); db.Exec(q) }
+func a3(c *gin.Context) { n := c.Query("n"); db.Query("select * from u where n='" + n + "'") }
+func a4(c *gin.Context) { exec.Command("sh", "-c", "ping " + c.Param("h")).Run() }
+func a5(w http.ResponseWriter, r *http.Request) { exec.Command("bash", "-c", r.FormValue("n")).Run() }
+func a6(w http.ResponseWriter, r *http.Request) { os.ReadFile("/data/" + r.FormValue("n")) }
+func a7(c *gin.Context) { os.Open("/data/" + c.Query("n")) }
+func a8(w http.ResponseWriter, r *http.Request) { http.Get(r.FormValue("u")) }
+func a9(c *gin.Context) { http.Get("https://" + c.Query("h") + "/x") }
+func b1(c *gin.Context) { var b Body; c.ShouldBindJSON(&b); db.Query("select * from u where n='" + b.Name + "'") }
+func b2(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, r.FormValue("next"), 302) }
+func c1(c *gin.Context) { db.Where("n = '" + c.Query("n") + "'").Find(&x) }
+`.trim().split("\n");
+const GO_HARMLESS = String.raw`
+func c2(c *gin.Context) { db.Where("n = ?", c.Query("n")).Find(&x) }
+func c3(c *gin.Context) { var b In; c.Bind(&b); db.Where(&b).Find(&x) }
+func c4(c *gin.Context) { db.Query("select * from u where n=$1", c.Query("n")) }
+func c5(c *gin.Context) { db.QueryContext(c, "select * from u where n=$1", c.Query("n")) }
+func c6(c *gin.Context) { os.Open("/d/" + filepath.Base(c.Query("n"))) }
+func c7(c *gin.Context) { http.Get("https://api.example.com/x/" + c.Query("n")) }
+func c8(c *gin.Context) { http.Get(fmt.Sprintf("https://api.example.com/x/%s", c.Query("n"))) }
+func c9(c *gin.Context) { id, _ := strconv.Atoi(c.Query("n")); db.Query(fmt.Sprintf("select %d", id)) }
+func d1(c *gin.Context) { u := repo.Load(c.Query("n")); os.Open(u.Path) }
+func d2(c *gin.Context) { if !isSafeURL(c.Query("n")) { return }; n := c.Query("n"); if !isAllowedHost(n) { return }; http.Get(n) }
+func d3(c *gin.Context) { exec.Command("git", "log", c.Query("n")).Run() }
+func d4(c *gin.Context) { q := allowedSorts[c.Query("s")]; db.Order(q).Find(&x) }
+`.trim().split("\n");
+const JAVA_MORE = String.raw`
+@GetMapping("/1") public Object a1(@RequestParam String n) { return jdbc.queryForList("select * from u where n='" + n + "'"); }
+@GetMapping("/2") public Object a2(@RequestParam String n) { StringBuilder s = new StringBuilder("select "); s.append(n); return em.createNativeQuery(s.toString()).getResultList(); }
+@GetMapping("/4") public Object a4(@QueryParam("n") String n) throws Exception { return Files.readString(Paths.get("/data/" + n)); }
+@PostMapping("/5") public Object a5(@RequestBody Dto d) { return jdbc.queryForList("select * from u where n='" + d.getName() + "'"); }
+protected void doGet(HttpServletRequest req, HttpServletResponse res) throws Exception { new URL(req.getParameter("u")).openStream(); }
+`.trim().split("\n");
+const JAVA_FINE = String.raw`
+@GetMapping("/1") public Object a1(@RequestParam String n) { return jdbc.queryForList("select * from u where n=?", n); }
+@GetMapping("/2") public Object a2(@RequestParam Long n) { return jdbc.queryForList("select * from u where n=" + n); }
+@GetMapping("/3") public Object a3(@RequestParam String n) throws Exception { return new ProcessBuilder("git", "log", n).start(); }
+@GetMapping("/4") public Object a4(@RequestParam String n) throws Exception { return new File("/data", FilenameUtils.getName(n)); }
+@GetMapping("/5") public Object a5(@RequestParam String n) { User u = users.load(n); return new File(u.getPath()); }
+@GetMapping("/6") public Object a6(@RequestParam String n) { if (!ALLOWED.contains(n)) { return null; } return jdbc.queryForList("select * from u order by " + n); }
+`.trim().split("\n");
+test("own rules: Go, and database commands, files and addresses in Java", { skip: semgrep ? false : "Semgrep is not installed" }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "rg-rules-")), files: Record<string, string[]> = { "bad.go": ["package main", ...GO_MISTAKES], "ok.go": ["package main", ...GO_HARMLESS], "Bad.java": ["class Bad {", ...JAVA_MORE, "}"], "Ok.java": ["class Ok {", ...JAVA_FINE, "}"] };
+  await writeFile(join(dir, "rules.json"), ownRules([]));
+  for (const [f, lines] of Object.entries(files)) await writeFile(join(dir, f), lines.join("\n"));
+  const { stdout } = await promisify(execFile)(semgrep!, ["scan", "--metrics=off", "--disable-version-check", "--no-git-ignore", "--quiet", "--json", "--config", "rules.json", ...Object.keys(files)], { cwd: dir, maxBuffer: 1e8 }), out = JSON.parse(stdout);
+  assert.deepEqual(out.errors, []);
+  const lines = (file: string) => new Set(out.results.filter((r: any) => r.path === file).map((r: any) => r.start.line - 2)), pick = (file: string, list: string[], hit: boolean) => list.filter((_, i) => lines(file).has(i) === hit);
+  assert.deepEqual([...pick("bad.go", GO_MISTAKES, false), ...pick("Bad.java", JAVA_MORE, false)], []);
+  assert.deepEqual([...pick("ok.go", GO_HARMLESS, true), ...pick("Ok.java", JAVA_FINE, true)], []);
+});

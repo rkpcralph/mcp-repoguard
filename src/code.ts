@@ -12,11 +12,12 @@ import { ownRules, REPLACED } from "./rules.ts";
 import { limited, readProjectFile, rel } from "./safe.ts";
 import { findProgram, howTo, start, withFolder } from "./programs.ts";
 import { report as progress } from "./progress.ts";
-import { type Carrier, canCarry, carriersFrom, importsOf, isArgument, isPhp, mayCarry, phpImports, phpNames, rightObject } from "./carry.ts";
+import { type Carrier, canCarry, carriersFrom, importsOf, isArgument, isPhp, isTyped, mayCarry, phpImports, phpNames, rightObject, rightTyped, typedImports, typedNames } from "./carry.ts";
 import { type Change, changedFiles, nestedRepos, projectFiles } from "./secrets.ts";
 import { digest, programStamp, recall, remember } from "./remember.ts";
 import { withLocalCopy } from "./stage.ts";
 import { VERSION } from "./version.ts";
+import { readsTyped, typedCallRules, typedCarrierRules } from "./typed.ts";
 import { callRules, carrierRules, readsVisitor, webRules } from "./web.ts";
 
 const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|cxx|h|hh|hpp|hxx|html?)$/i;
@@ -90,7 +91,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   for (const { path } of changed?.staged ?? []) if (CODE.test(path)) gaps.push({ file: rel(root, path), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
-  const helpers = new Set<string>(), short = new Set<string>(), takers: string[] = [], visited: string[] = [], phpVisited: string[] = [], hashes = new Map<string, string>();
+  const helpers = new Set<string>(), short = new Set<string>(), takers: string[] = [], visited: string[] = [], phpVisited: string[] = [], typedVisited: string[] = [], hashes = new Map<string, string>();
   /** Files that include a variable they do not fill, and files that keep something under a name for another file. */
   const unknown = new Map<string, string[]>(), keepers: { path: string; session: boolean; names: Set<string> }[] = [];
   let input = false;
@@ -114,6 +115,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       if (/\.[cm]?js$/.test(file) && (text === undefined || text.length / text.split("\n").length > 400)) { generated++; return []; }
       if (text === undefined) { gaps.push({ file, reason: "larger than 1 MB, skipped" }); return []; }
       if (limited(text.length, () => readsVisitor(file, text))) visited.push(path);
+      if (isTyped(file) && limited(text.length, () => readsTyped(file, text))) typedVisited.push(path);
       if (/\.(php|phtml|inc)$/i.test(file)) limited(text.length, () => {
         for (const name of escapers(text)) helpers.add(name);
         for (const name of shortPassers(text)) short.add(name);
@@ -225,14 +227,15 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
     };
     /** Visitor input that goes through one or two of the project's own functions, mostly in other files, to a dangerous place. */
-    const followed = async (php?: Passers): Promise<any[]> => {
-      const mine = php ? isPhp : canCarry, tag = php ? "-php" : "", escape = [...helpers].sort();
-      const start = (php ? phpVisited : visited).filter((p) => mine(p)).map((p) => rel(root, p));
+    const followed = async (php?: Passers, typed = false): Promise<any[]> => {
+      const mine = php ? isPhp : typed ? isTyped : canCarry, tag = php ? "-php" : typed ? "-typed" : "", escape = [...helpers].sort();
+      const start = (php ? phpVisited : typed ? typedVisited : visited).filter((p) => mine(p)).map((p) => rel(root, p));
       if (!start.length) return [];
       const files = new Set(all.map((p) => rel(root, p)).filter((f) => mine(f) && !/(^|\/)(node_modules|vendor|\.venv|venv|site-packages)\//.test(f) && !/\.min\.\w+$|\.d\.ts$/.test(f) && !isTest(f)));
       const ends = Map.groupBy(files, (f) => f.slice(f.lastIndexOf("/") + 1)), loads = new Map<string, string[]>();
-      const names = php && phpNames(new Map((await mapLimit([...files].slice(0, 20_000), 16, async (f): Promise<[string, string][]> => { const text = await textOf(f); return text.length > MAX_FILE ? [] : [[f, text]]; })).flat()));
-      const importing = (f: string, text: string) => (names ? phpImports(f, text, names) : importsOf(f, text, files, ends));
+      const sources = php || typed ? new Map((await mapLimit([...files].slice(0, 20_000), 16, async (f): Promise<[string, string][]> => { const text = await textOf(f); return text.length > MAX_FILE ? [] : [[f, text]]; })).flat()) : undefined, size = sources ? [...sources.values()].reduce((n, t) => n + t.length, 0) : 0;
+      const names = php && phpNames(sources!), types = typed ? limited(size, () => typedNames(sources!)) : undefined;
+      const importing = (f: string, text: string) => (types ? typedImports(f, text, types) : names ? phpImports(f, text, names) : importsOf(f, text, files, ends));
       const loadsOf = async (f: string) => {
         if (!loads.has(f)) { const text = await textOf(f); hashes.set(join(root, f), digest(text)); loads.set(f, text.length > MAX_FILE || text.length / text.split("\n").length > 400 ? [] : limited(text.length, () => importing(f, text))); }
         return loads.get(f)!;
@@ -251,19 +254,19 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       };
       const may = (await mapLimit([...far], 16, async (f) => { await loadsOf(f); return mayCarry(f, await textOf(f)) ? [f] : []; })).flat();
       if (!may.length) return [];
-      const direct = await carriers((await round(`carry${tag}`, may.map(path), php ? phpCarrierRules(escape) : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
+      const direct = await carriers((await round(`carry${tag}`, may.map(path), php ? phpCarrierRules(escape) : typed ? typedCarrierRules() : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
       if (!direct.length) return [];
       const calls = async (f: string, list: Carrier[]) => { const text = await textOf(f), near = await reachOf(f); return list.some((c) => near.has(c.file) && text.includes(c.name)); };
       // Those that are called right where visitor input comes in go first, for when there are very many.
       const early = new Set<Carrier>(); for (const f of direct.length > 150 ? start.slice(0, 2000) : []) { const text = await textOf(f), near = await reachOf(f), called = new Set(text.match(/\w+(?=\s{0,9}\()/g)); for (const c of direct) if (called.has(c.name) && near.has(c.file)) early.add(c); }
       const first = [...early, ...direct.filter((c) => !early.has(c))].slice(0, php ? 600 : 150);
       const between = (await mapLimit([...near], 16, async (f) => ((await calls(f, first)) ? [f] : []))).flat();
-      const fits = async (list: Carrier[], results: any[]) => (await Promise.all(results.map(async (r) => { const near = await reachOf(where(r)), text = await textOf(where(r)), c = which(r, list).find((c) => near.has(c.file) && (!php || isArgument(text, r.start.line, r.start.col, c)) && rightObject(text, r.start.line, c, where(r))); return c ? [{ ...r, through: c }] : []; }))).flat();
-      const second = between.length ? await carriers(await fits(first, (await round(`carry-on${tag}`, between.map(path), php ? phpCallRules(first, true, escape, NO_PASSERS) : callRules(first, true), [], false)).results), (r) => r.through.kind) : [];
+      const fits = async (list: Carrier[], results: any[]) => (await Promise.all(results.map(async (r) => { const near = await reachOf(where(r)), text = await textOf(where(r)), c = which(r, list).find((c) => near.has(c.file) && (!php || isArgument(text, r.start.line, r.start.col, c)) && (types ? rightTyped(text, r.start.line, c, where(r), types) : rightObject(text, r.start.line, c, where(r)))); return c ? [{ ...r, through: c }] : []; }))).flat();
+      const second = between.length ? await carriers(await fits(first, (await round(`carry-on${tag}`, between.map(path), php ? phpCallRules(first, true, escape, NO_PASSERS) : (typed ? typedCallRules : callRules)(first, true), [], false)).results), (r) => r.through.kind) : [];
       const known = new Set(first.map((c) => `${c.kind}|${c.name}|${c.at}|${c.file}`)), both = [...first, ...second.filter((c) => !known.has(`${c.kind}|${c.name}|${c.at}|${c.file}`))].slice(0, php ? 900 : 300);
       const readers = (await mapLimit(start, 16, async (f) => ((await calls(f, both)) ? [f] : []))).flat();
       if (!readers.length) return [];
-      const found = await fits(both, (await round(`carried${tag}`, readers.map(path), php ? phpCallRules(both, false, escape, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
+      const found = await fits(both, (await round(`carried${tag}`, readers.map(path), php ? phpCallRules(both, false, escape, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : (typed ? typedCallRules : callRules)(both, false), [], false)).results);
       return found.map((r) => ({ ...r, check_id: `${r.through.kind}-through-function`, ...(php ? { extra: { ...r.extra, message: `${r.extra?.message} It goes there through ${r.through.name}() in ${r.through.file}.` } } : {}) }));
     };
     const calmly = (what: string, work: Promise<any[]>) => work.catch((e) => {
@@ -271,7 +274,7 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       return [] as any[];
     });
     const passing = findPassers();
-    const [visitor, passers, ...others] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : undefined, passing, calmly("JavaScript and Python", followed()), calmly("PHP", passing.then((p) => followed(p)))]);
+    const [visitor, passers, ...others] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : undefined, passing, calmly("JavaScript and Python", followed()), calmly("PHP", passing.then((p) => followed(p))), calmly("Java, C# and Go", followed(undefined, true))]);
     const beyond = others.flat();
     const main = await round("own", picked, ownRules([...helpers].sort(), passers), RULESETS);
     const report = { results: [...main.results, ...(visitor?.results ?? []), ...beyond], errors: [...main.errors, ...(visitor?.errors ?? [])], unfinished: [...main.unfinished, ...(visitor?.unfinished ?? [])] };
