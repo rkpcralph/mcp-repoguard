@@ -2,6 +2,14 @@
 
 What changed in each version, newest first. Installed copies update themselves after a release.
 
+## 0.14.0 (not released yet)
+
+- `review_access` also lists the pages and login checks of Spring, JAX-RS, ASP.NET, Ruby on Rails and Go projects.
+- Gradle projects without a lockfile are checked, also for Android: the packages in the build files and what those pull in.
+- Older .NET projects with a `packages.config` are checked.
+- Conan (C and C++) and CocoaPods packages are checked with Trivy's database on your own machine.
+- `scan_code` finds more mistakes in C#: database commands, commands, file names, addresses, redirects and pages made from visitor input. It also finds two more kinds in Java.
+
 ## 0.13.0 (not released yet)
 
 - Maven: versions set by a parent or BOM are found, as in most Spring projects. Those packages were not checked before.

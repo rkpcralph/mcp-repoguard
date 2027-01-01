@@ -10,10 +10,12 @@ import { compareVersions } from "./versions.ts";
  * reverse also happens. Trivy gets only a list of names and versions, and compares it with the database it keeps on this machine.
  */
 const TYPES: Record<string, string> = {
-  npm: "npm", PyPI: "pypi", "crates.io": "cargo", Packagist: "composer", RubyGems: "gem", Go: "golang", NuGet: "nuget", Maven: "maven", Pub: "pub", Hex: "hex", SwiftURL: "swift",
+  npm: "npm", PyPI: "pypi", "crates.io": "cargo", Packagist: "composer", RubyGems: "gem", Go: "golang", NuGet: "nuget", Maven: "maven", Pub: "pub", Hex: "hex", SwiftURL: "swift", CocoaPods: "cocoapods", ConanCenter: "conan",
 };
 /** Ecosystems for which OSV alone is known to be incomplete. */
-export const NEEDS_SECOND = new Set(["Packagist", "RubyGems"]);
+export const NEEDS_SECOND = new Set(["Packagist", "RubyGems", "CocoaPods", "ConanCenter"]);
+/** Ecosystems that OSV has nothing about, so it is not asked. Their names then stay on this machine. */
+export const ONLY_SECOND = new Set(["CocoaPods", "ConanCenter"]);
 
 export function purl(p: PackageRef): string | undefined {
   const type = TYPES[p.ecosystem];

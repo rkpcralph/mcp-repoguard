@@ -186,3 +186,78 @@ test("running out of time on a rule about a module that is not loaded misses not
   assert.equal(cannotMatch("a.path-join-resolve-traversal", 'import { join } from "node:path"'), false);
   assert.equal(cannotMatch("a.unknown-rule", ""), false);
 });
+
+const CS_MISTAKES = String.raw`
+public IActionResult A(string name) { var c = new SqlCommand("select * from u where n='" + name + "'", con); return Ok(c.ExecuteReader()); }
+public IActionResult B(string name) { return Ok(db.Users.FromSqlRaw("select * from u where n='" + name + "'")); }
+public IActionResult C(string name) { return Ok(db.Database.ExecuteSqlRaw($"delete from u where n='{name}'")); }
+public IActionResult D(string name) { var c = con.CreateCommand(); c.CommandText = $"select * from u where n='{name}'"; return Ok(c.ExecuteReader()); }
+public IActionResult E(string host) { return Ok(Process.Start("cmd", "/c ping " + host)); }
+public IActionResult F(string file) { return File(System.IO.File.ReadAllBytes("/data/" + file), "a/b"); }
+public IActionResult G(string file) { return PhysicalFile(Path.Combine("/data", file), "a/b"); }
+public IActionResult H(string url) { return Redirect(url); }
+public async System.Threading.Tasks.Task<IActionResult> I(string url) { return Ok(await http.GetStringAsync(url)); }
+public IActionResult J(string n) { return Content("<b>" + n + "</b>", "text/html"); }
+public IActionResult K() { var n = Request.Query["n"]; return Content($"<b>{n}</b>", "text/html"); }
+public IActionResult L(string name) { return Ok(con.Query("select * from u where n='" + name + "'")); }
+public IActionResult M([FromBody] string b) { var f = new System.Runtime.Serialization.Formatters.Binary.BinaryFormatter(); return Ok(f.Deserialize(new MemoryStream(Convert.FromBase64String(b)))); }
+public IActionResult N(Microsoft.AspNetCore.Http.IFormFile f) { using var s = System.IO.File.Create("/up/" + f.FileName); f.CopyTo(s); return Ok(); }
+`.trim().split("\n");
+const CS_ALONE = String.raw`
+app.MapGet("/a", (string name) => Results.Content($"<b>{name}</b>", "text/html"));
+app.MapGet("/b", async (string name, AppDb db) => { return await db.Users.FromSqlRaw("select * from u where n='" + name + "'").ToListAsync(); });
+app.MapPost("/c", (string file) => System.IO.File.Delete("/d/" + file));
+public class P : PageModel { public void OnGet(string f) { System.IO.File.ReadAllText(Path.Combine("/d", f)); } }
+[ApiController] public class Orders : ControllerBase { public object X([FromQuery] string q) => con.QueryAsync<Order>($"select * from o where n='{q}'"); }
+public class QController : BaseController { public IActionResult Y(SearchModel m) { var sql = "select * from o where n='" + m.Name.Trim() + "'"; return Ok(conn.QueryFirst<Order>(sql)); } }
+public class RController : Controller { public IActionResult Z(string a) { var p = new ProcessStartInfo("sh") { Arguments = a }; Process.Start(p); return Ok(); } }
+public class SController : Controller { public IActionResult W() { return Redirect(Request.Query["u"]); } }
+public class TController : Controller { public IActionResult V(string t) { ViewBag.X = new HtmlString(t); var s = String.Format("select * from x where a='{0}'", t); return Ok(new SqlCommand(s, con).ExecuteReader()); } }
+`.trim().split("\n");
+const CS_HARMLESS = String.raw`
+public IActionResult A(int id) { return Ok(db.Users.FromSqlRaw("select * from u where n=" + id)); }
+public IActionResult B(string name) { return Ok(db.Users.FromSqlRaw("select * from u where n={0}", name)); }
+public IActionResult C(string name) { return Ok(db.Users.FromSqlInterpolated($"select * from u where n={name}")); }
+public IActionResult D(string name) { var c = new SqlCommand("select * from u where n=@n", con); c.Parameters.AddWithValue("@n", name); return Ok(c.ExecuteReader()); }
+public IActionResult E(string file) { return PhysicalFile(Path.Combine("/data", Path.GetFileName(file)), "a/b"); }
+public IActionResult F(string url) { if (Url.IsLocalUrl(url)) { return Redirect(url); } return Ok(); }
+public IActionResult G(string url) { return LocalRedirect(url); }
+public IActionResult H(string n) { return Content(n); }
+public IActionResult I(string n) { return Content("<b>" + HtmlEncoder.Default.Encode(n) + "</b>", "text/html"); }
+public async Task<IActionResult> J(string id) { return Ok(await http.GetStringAsync("https://api.example.com/x/" + id)); }
+public async Task<IActionResult> K(string id) { return Ok(await http.GetStringAsync($"https://api.example.com/x/{id}")); }
+public IActionResult L(string id) { var u = repo.Load(id); return PhysicalFile(u.Path, "a/b"); }
+public IActionResult M(string n) { return Ok(con.Query("select * from u where n=@n", new { n })); }
+public IActionResult N(string n) { if (!AllowedFiles.Contains(n)) { return NotFound(); } return PhysicalFile("/d/" + n, "a/b"); }
+public IActionResult O(string id) { return Redirect("/orders/" + id); }
+public IActionResult P(string id) { return Redirect($"/orders/{id}"); }
+private IActionResult Q(string id) { return PhysicalFile(id, "a/b"); }
+public IActionResult R(string id) { return RedirectToAction("X", new { id }); }
+public IActionResult S(string sort) { var s = int.Parse(sort); return Ok(db.Users.FromSqlRaw("select " + s)); }
+`.trim().split("\n");
+const JAVA_MISTAKES = String.raw`
+@GetMapping("/j") public Object j(@RequestParam String url) { return rest.getForObject(url, String.class); }
+@GetMapping(value="/m", produces="text/html") public String m(@RequestParam String n) { return "<b>" + n + "</b>"; }
+`.trim().split("\n");
+const JAVA_HARMLESS = String.raw`
+@GetMapping("/a") public Object a(@RequestParam String id) { return rest.getForObject("https://api.example.com/x/{id}", String.class, id); }
+@GetMapping("/b") public Object b(@RequestParam String id) { return rest.getForObject("https://api.example.com/x/" + id, String.class); }
+@GetMapping(value="/c", produces="text/html") public String c(@RequestParam String n) { return "<b>" + HtmlUtils.htmlEscape(n) + "</b>"; }
+@GetMapping(value="/d", produces="application/json") public String d(@RequestParam String n) { return n; }
+@GetMapping("/e") public Object e(@RequestParam Long id) { return rest.getForObject(base + id, String.class); }
+@GetMapping("/f") public Object f(@RequestParam String id) { map.put(id, 1); return cache.exchange(id); }
+`.trim().split("\n");
+test("own rules: C# and what the registry misses in Java", { skip: semgrep ? false : "Semgrep is not installed" }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "rg-rules-")), files: Record<string, string[]> = {
+    "bad.cs": ["public class BadController : Controller {", ...CS_MISTAKES, "}"], "alone.cs": ["", ...CS_ALONE], "ok.cs": ["public class OkController : Controller {", ...CS_HARMLESS, "}"],
+    "Bad.java": ["class Bad { RestTemplate rest;", ...JAVA_MISTAKES, "}"], "Ok.java": ["class Ok { RestTemplate rest;", ...JAVA_HARMLESS, "}"],
+  };
+  await writeFile(join(dir, "rules.json"), ownRules([]));
+  for (const [f, lines] of Object.entries(files)) await writeFile(join(dir, f), lines.join("\n"));
+  const { stdout } = await promisify(execFile)(semgrep!, ["scan", "--metrics=off", "--disable-version-check", "--no-git-ignore", "--quiet", "--json", "--config", "rules.json", ...Object.keys(files)], { cwd: dir, maxBuffer: 1e8 }), out = JSON.parse(stdout);
+  assert.deepEqual(out.errors, []);
+  const lines = (file: string) => new Set(out.results.filter((r: any) => r.path === file).map((r: any) => r.start.line - 2));
+  const missed = (file: string, list: string[]) => list.filter((_, i) => !lines(file).has(i)), wrong = (file: string, list: string[]) => list.filter((_, i) => lines(file).has(i));
+  assert.deepEqual([...missed("bad.cs", CS_MISTAKES), ...missed("alone.cs", CS_ALONE), ...missed("Bad.java", JAVA_MISTAKES)], []);
+  assert.deepEqual([...wrong("ok.cs", CS_HARMLESS), ...wrong("Ok.java", JAVA_HARMLESS)], []);
+});

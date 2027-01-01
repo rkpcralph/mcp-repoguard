@@ -1,10 +1,13 @@
 import { posix } from "node:path";
 import { NotFound, cacheGet, cacheSet, getJson, getText, mapLimit } from "./http.ts";
 import { type Collected, type Loose, isPrivateName } from "./lockfiles.ts";
+import { compareVersions } from "./versions.ts";
 import { type Pom, type PomDep, filler, readPom } from "./pom.ts";
 import { limited } from "./safe.ts";
 
 const CENTRAL = "https://repo.maven.apache.org/maven2";
+/** Packages for Android are not on Maven Central. */
+const GOOGLE = "https://dl.google.com/dl/android/maven2", GOOGLE_GROUP = /^(androidx|com\.android|android\.arch|com\.google\.(android|firebase|gms|ar|mlkit|testing\.platform))(\.|$)/;
 const EXACT = /^\d[\w.+-]{0,99}$/;
 /** A version, and the public parent or BOM that sets it. Without `from` the project sets it itself. */
 interface Set_ { version: string; from?: string; excluded?: string[] }
@@ -27,7 +30,7 @@ class Resolver {
       if (!/^[\w-]+(\.[\w-]+)*:[\w-]+(\.[\w-]+)*$/.test(name) || !/^\w[\w.+-]{0,99}$/.test(version)) throw new Error("has no normal name or version");
       if (isPrivateName(name)) throw new Error("is private, so it was not looked up");
       const key = `pom:${id}`, hit = await cacheGet<string>(key);
-      const text = hit?.value ?? await getText(`${CENTRAL}/${group!.replaceAll(".", "/")}/${artifact}/${version}/${artifact}-${version}.pom`);
+      const text = hit?.value ?? await getText(`${GOOGLE_GROUP.test(group!) ? GOOGLE : CENTRAL}/${group!.replaceAll(".", "/")}/${artifact}/${version}/${artifact}-${version}.pom`);
       if (!hit) await cacheSet(key, text);
       return limited(text.length, () => readPom(text));
     })());
@@ -128,6 +131,66 @@ async function graphOf(name: string, version: string): Promise<Graph> {
   } catch (e) { if (!(e instanceof NotFound)) throw e; }
   await cacheSet(key, { nodes, needs });
   return { nodes, needs };
+}
+
+interface Need { name: string; version: string; excluded: string[] }
+/** What one version of a package asks for itself. */
+async function needsOf(name: string, version: string): Promise<Need[]> {
+  const key = `needs:${name}@${version}`, hit = await cacheGet<Need[]>(key);
+  if (hit) return hit.value;
+  const d = (await getJson(`https://api.deps.dev/v3/systems/MAVEN/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version)}:requirements`)).maven;
+  if (!d) throw new Error("deps.dev gave an unexpected answer");
+  const list = (d.dependencies ?? []).filter((x: any) => !/^(provided|test|system|import)$/.test(x.resolvedScope) && x.resolvedOptional !== "true" && x.origin !== "parent").flatMap((x: any): Need[] => {
+    const v = /^[[(]?\s*(\d[\w.+-]*)/.exec(String(x.resolvedVersion ?? ""))?.[1];
+    return v ? [{ name: String(x.resolvedName), version: v, excluded: (x.exclusions ?? []).map(String) }] : [];
+  });
+  // Kotlin packages for several platforms have two names: io.ktor:ktor-http hands on to ktor-http-jvm. Gradle lists both, and an advisory can name either.
+  const base = /^(.+:.+)-jvm$/.exec(name)?.[1];
+  if (base && !list.some((n: Need) => n.name === base)) try { await needsOf(base, version); list.push({ name: base, version, excluded: [] }); } catch (e) { if (!(e instanceof NotFound)) throw e; }
+  await cacheSet(key, list);
+  return list;
+}
+
+/** The versions that a BOM sets. Values of the project can replace those in the BOM, as Spring's Gradle plugin does. */
+export async function bomVersions(name: string, version: string, props: Map<string, string>): Promise<{ versions: Map<string, string>; never: Map<string, string[]>; missing: string[] }> {
+  const resolver = new Resolver(new Map()), { managed } = await resolver.whole({ pom: { group: "", artifact: "", parent: { name, version, path: "" }, props, managed: [], deps: [] } });
+  return { versions: new Map([...managed].flatMap(([n, s]) => (EXACT.test(s.version) ? [[n, s.version] as const] : []))), never: new Map([...managed].flatMap(([n, s]) => (s.excluded ? [[n, s.excluded] as const] : []))), missing: [...resolver.missing] };
+}
+
+export interface GradleRoot { name: string; version: string; excluded?: string[]; strict?: boolean }
+/** What these packages pull in together. Gradle takes the highest version that anything asks for, unless the project fixes one. The roots are in the list too, because something can ask for a higher version of those. */
+export async function gradleAlong(roots: GradleRoot[], forced: Map<string, string>, limits: Map<string, string>, excluded: string[], never = new Map<string, string[]>()): Promise<{ list: { name: string; version: string; via: string[] }[]; missed: string[]; reason?: string }> {
+  const missed = new Set<string>(); let reason: string | undefined;
+  const asked = new Map<string, Promise<Need[] | undefined>>();
+  const load = (name: string, version: string) => { const id = `${name}@${version}`; if (!asked.has(id)) asked.set(id, needsOf(name, version).catch((e: Error) => { if (!(e instanceof NotFound)) reason ??= e.message; return undefined; })); return asked.get(id)!; };
+  const higher = (a: string | undefined, b: string) => (a === undefined || compareVersions(b, a) > 0 ? b : a);
+  interface Node { name: string; via: string[]; out: string[] }
+  let chosen = new Map<string, string>(), reached = new Map<string, Node>();
+  const strict = new Map(roots.filter((r) => r.strict).map((r) => [r.name, r.version]));
+  for (let round = 0; round < 25; round++) {
+    const wants = new Map<string, string>(); reached = new Map(); missed.clear();
+    const fixed = (name: string, v: string) => forced.get(name) ?? strict.get(name) ?? (limits.has(name) ? higher(v, limits.get(name)!) : v);
+    let layer: Node[] = [];
+    for (const r of roots) { wants.set(r.name, higher(wants.get(r.name), r.version)); const have = reached.get(r.name), out = [...excluded, ...r.excluded ?? [], ...never.get(r.name) ?? []]; if (have) have.out = have.out.filter((x) => out.includes(x)); else { const n = { name: r.name, via: [], out }; reached.set(r.name, n); layer.push(n); } }
+    while (layer.length && reached.size < 3000) {
+      const lists = await mapLimit(layer, 8, async (n) => { const list = await load(n.name, chosen.get(n.name) ?? fixed(n.name, wants.get(n.name)!)); if (!list) missed.add(n.via[0] ?? n.name); return { n, list: list ?? [] }; });
+      const next = new Set<Node>();
+      for (const { n, list } of lists) for (const d of list) {
+        if (isPrivateName(d.name) || n.out.some((x) => fits(x, d.name))) continue;
+        wants.set(d.name, higher(wants.get(d.name), d.version));
+        const out = [...n.out, ...d.excluded, ...never.get(d.name) ?? []], have = reached.get(d.name);
+        if (!have) { const node = { name: d.name, via: [...n.via, n.name], out }; reached.set(d.name, node); next.add(node); continue; }
+        // Something is only left out when every way to it leaves it out.
+        const both = have.out.filter((x) => out.includes(x));
+        if (both.length < have.out.length) { have.out = both; next.add(have); }
+      }
+      layer = [...next];
+    }
+    const now = new Map([...reached.keys()].map((n) => [n, fixed(n, wants.get(n)!)])), same = now.size === chosen.size && [...now].every(([n, v]) => chosen.get(n) === v);
+    chosen = now;
+    if (same) break;
+  }
+  return { list: [...reached.values()].map(({ name, via }) => ({ name, version: chosen.get(name)!, via })), missed: [...missed], ...(reason ? { reason } : {}) };
 }
 
 const fits = (pattern: string, name: string) => { const [g, a] = pattern.split(":"), [group, artifact] = name.split(":"); return (g === "*" || g === group) && (a === "*" || a === artifact); };

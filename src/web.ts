@@ -34,7 +34,7 @@ const build = (languages: string[], sources: object[], safe: object[]) => (k: Ki
   id: k.id, languages, severity: k.severity ?? "ERROR", mode: "taint", message: k.message, metadata: k.about,
   "pattern-sources": k.from ?? sources, "pattern-sanitizers": [...safe, ...(k.safe ?? [])], "pattern-sinks": k.sinks,
 });
-const TEXT = {
+export const TEXT = {
   command: "Visitor input is part of a command that runs on the server, so a visitor may run commands of their own. Avoid the command, or pass the values as a separate list without a shell.",
   code: "Visitor input is run as program code, so a visitor may take over the server. Do not evaluate it.",
   sql: "Visitor input is part of a database command, so a visitor may read or change other data. Pass values separately, with placeholders in the command.",

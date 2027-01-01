@@ -1,3 +1,4 @@
+import { dotnetRules } from "./dotnet.ts";
 import { NO_PASSERS, type Passers, meta, phpRules } from "./php.ts";
 
 /** Semgrep's rules that the own rules replace, because those do not know a project's own functions. */
@@ -8,6 +9,7 @@ export const REPLACED = ["php.lang.security.injection.echoed-request.echoed-requ
 /** Checks that Semgrep's free rules miss. JSON is valid YAML, which Semgrep accepts. */
 export const ownRules = (escape: string[], passers: Passers = NO_PASSERS) => JSON.stringify({ rules: [
   ...phpRules(escape, passers),
+  ...dotnetRules,
   {
     id: "dom-html-from-url", languages: ["javascript", "typescript"], severity: "ERROR", mode: "taint",
     message: "Text from the page address is placed in the page as HTML, so a crafted link can run a script in the visitor's browser. Use textContent, or clean it first.",
