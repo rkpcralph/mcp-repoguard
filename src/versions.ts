@@ -8,6 +8,9 @@ function tokens(v: string): { nums: number[]; suffix: (number | string)[] } {
   const m = /^(\d+(?:\.\d+)*)(.*)$/.exec(clean);
   if (!m) return { nums: [], suffix: [clean] };
   const nums = m[1]!.split(".").map(Number);
+  // 1.1.1l and 9e, as OpenSSL and libjpeg do it, come after 1.1.1 and 9. In Python 1.0b is a trial version.
+  const letter = /^(z*)([a-z])$/i.exec(m[2]!);
+  if (letter && (nums.length !== 2 || !/[abc]/i.test(letter[2]!))) { while (nums.length < 3) nums.push(0); return { nums: [...nums, letter[1]!.length * 26 + letter[2]!.toLowerCase().charCodeAt(0) - 96], suffix: [] }; }
   while (nums.length > 1 && nums.at(-1) === 0) nums.pop();
   const suffix = (m[2]!.toLowerCase().match(/\d+|[a-z]+/g) ?? []).map((t) => (/^\d/.test(t) ? Number(t) : t));
   return { nums, suffix };

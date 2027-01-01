@@ -1,4 +1,5 @@
 import { brings } from "./brings.ts";
+import { vcpkgAlong } from "./clibs.ts";
 import { NotFound, mapLimit } from "./http.ts";
 import { type Collected, type Loose, isPrivateName, pyName } from "./lockfiles.ts";
 import { type GradleRoot, bomVersions, completePoms, gradleAlong, mavenAlong } from "./maven.ts";
@@ -88,6 +89,18 @@ async function lookGradle(project: Collected, l: Loose): Promise<void> {
   tell(project, l, "no gradle.lockfile", "Gradle", [...missed], !!roots.length && found.size <= roots.length && missed.size >= new Set(roots.map((r) => r.name)).size, reason);
 }
 
+async function lookVcpkg(project: Collected, l: Loose): Promise<void> {
+  const v = l.vcpkg!;
+  try {
+    const { list, missed, reason } = await vcpkgAlong(v);
+    for (const { name, version, via } of list) {
+      const origin = { file: l.file, manager: l.manager, direct: !via.length, ...(via.length ? { via } : {}) }, have = project.deps.find((d) => d.ecosystem === "vcpkg" && d.name === name && d.version === version);
+      if (have) { if (!have.origins.some((o) => o.file === l.file)) have.origins.push(origin); } else project.deps.push({ ecosystem: "vcpkg", name, version, origins: [origin] });
+    }
+    tell(project, l, "vcpkg has no lockfile", "vcpkg", missed, !list.length, reason);
+  } catch (e) { l.gap!.reason = `the versions of vcpkg could not be looked up (${(e as Error).message})`; }
+}
+
 async function lookPython(project: Collected, l: Loose): Promise<void> {
   const own = project.deps.filter((d) => d.ecosystem === "PyPI" && d.origins.some((o) => o.file === l.file && !o.via));
   if (!own.length) return;
@@ -120,5 +133,5 @@ export async function addPulled(project: Collected): Promise<void> {
   await completePoms(project);
   const frameworks = [...new Set(project.loose.flatMap((l) => l.frameworks ?? []))];
   // A file with the versions of several projects does not say what those are built for.
-  for (const l of project.loose) await (l.ecosystem === "NuGet" ? lookNuget(project, l, l.frameworks?.length ? l.frameworks : frameworks) : l.gradle ? lookGradle(project, l) : l.ecosystem === "Maven" ? lookMaven(project, l) : lookPython(project, l));
+  for (const l of project.loose) await (l.ecosystem === "NuGet" ? lookNuget(project, l, l.frameworks?.length ? l.frameworks : frameworks) : l.vcpkg ? lookVcpkg(project, l) : l.gradle ? lookGradle(project, l) : l.ecosystem === "Maven" ? lookMaven(project, l) : lookPython(project, l));
 }

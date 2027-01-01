@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { beforeEach, test } from "node:test";
 import { collectDeps } from "../src/lockfiles.ts";
 import { scanDependencies } from "../src/tools.ts";
+import { compareVersions, isPrerelease } from "../src/versions.ts";
 
 async function project(files: Record<string, string>) {
   const root = await mkdtemp(join(tmpdir(), "rg-gradle-"));
@@ -119,8 +120,53 @@ test("CocoaPods and Conan: packages are read, and names of your own are not look
     "c/conanfile.txt": "[requires]\nfmt/9.1.0 # text\nboost/[>=1.80]\n[generators]\nCMakeDeps\n",
   }));
   assert.deepEqual(conan.deps.map((d) => `${d.origins[0]!.file} ${d.name}@${d.version}${d.dev ? " dev" : ""}${d.origins[0]!.via ? " via " + d.origins[0]!.via : ""}`), ["a/conan.lock zlib@1.2.11", "a/conan.lock cmake@3.25.0 dev", "b/conan.lock openssl@3.0.0", "b/conan.lock bzip2@1.0.8 via openssl", "c/conanfile.txt fmt@9.1.0"]);
-  // Without the second database nothing is known about these, and OSV is not asked.
-  const asked = net({}), out = await scanDependencies({ path: await project({ "conan.lock": '{"requires":["zlib/1.2.11"]}' }) });
-  assert.equal(asked.size, 0);
-  assert.match(out, /INCOMPLETE[^]*misses all advisories for these/);
+  assert.equal(conan.gaps.filter((g) => /often not tied to a package/.test(g.reason)).length, 3);
+});
+/** OSV answers for the source code of zlib, and vcpkg has four packages at this moment in its history. */
+const MOMENT = "a".repeat(40);
+function native() {
+  const asked: string[] = [], ports: Record<string, unknown> = {
+    app: { dependencies: [] }, curl: { dependencies: ["zlib", { name: "vcpkg-cmake", host: true }], "default-features": ["ssl"], features: { ssl: { dependencies: ["openssl"] }, http2: { dependencies: ["nghttp2"] } } }, zlib: { dependencies: [] }, openssl: {}, nghttp2: {}, odd: {},
+  };
+  globalThis.fetch = (async (url: string, init: any) => {
+    const u = new URL(String(url)), reply = (x: unknown) => (x === undefined ? new Response("", { status: 404 }) : new Response(JSON.stringify(x)));
+    if (u.pathname.endsWith("/querybatch")) return reply({ results: JSON.parse(init.body).queries.map((q: any) => { asked.push(`${q.package.ecosystem} ${q.package.name} ${q.version}`); return q.package.name.endsWith("/zlib") && q.version === "1.2.11" ? { vulns: [{ id: "CVE-1", modified: "m" }] } : {}; }) });
+    if (u.pathname.includes("/vulns/")) return reply({ id: "CVE-1", modified: "m", summary: "Flaw", database_specific: { severity: "HIGH" }, affected: [{ ranges: [{ type: "GIT", repo: "https://github.com/other/thing", events: [], database_specific: { extracted_events: [{ range: [{ introduced: "0" }, { fixed: "7.7.7" }] }] } }, { type: "GIT", repo: "https://github.com/Madler/zlib.git", events: [{ introduced: "0" }], database_specific: { extracted_events: [{ range: [{ introduced: "0" }, { fixed: "v1.2.12" }] }, { range: [{ fixed: "b".repeat(40) }] }] } }] }] });
+    if (u.host === "www.cisa.gov") return reply({ vulnerabilities: [{ cveID: "x" }] });
+    if (u.host === "api.first.org") return reply({ data: [] });
+    if (u.host === "raw.githubusercontent.com") {
+      asked.push(u.pathname.split("/").slice(4).join("/"));
+      if (u.pathname.endsWith("/versions/baseline.json")) return reply({ default: Object.fromEntries(Object.entries({ curl: "8.0.0", zlib: "1.2.11", openssl: "3.0.0", nghttp2: "1.50.0", odd: "1.0.0" }).map(([n, v]) => [n, { baseline: v, "port-version": 1 }])) });
+      const [, name, file] = /\/ports\/([^/]+)\/(.+)$/.exec(u.pathname) ?? [];
+      return file === "vcpkg.json" ? reply(ports[name!]) : name === "odd" ? new Response("vcpkg_from_github(\n  OUT_SOURCE_PATH S\n  REPO some/odd\n)") : reply(undefined);
+    }
+    return reply(undefined);
+  }) as typeof fetch;
+  return asked;
+}
+test("Conan: OSV is asked about the source code of a library, and the result is never called complete", async () => {
+  const asked = native(), out = await scanDependencies({ path: await project({ "conan.lock": '{"requires":["zlib/1.2.11","unheard/1.0"]}' }) });
+  assert.deepEqual(asked.filter((a) => /^\w+ http/.test(a)), ["GIT https://github.com/madler/zlib 1.2.11", "GIT https://github.com/madler/zlib 1.2.12"]);
+  assert.ok(!asked.some((a) => a.includes("unheard")));
+  assert.match(out, /VULNERABLE: 1 issue[^]*→ 1\.2\.12/); assert.match(out, /misses all advisories|second/); assert.doesNotMatch(out, /7\.7\.7/);
+  native();
+  assert.match(await scanDependencies({ path: await project({ "conan.lock": '{"requires":["zlib/1.3.1"]}' }) }), /INCOMPLETE[^]*often not tied to a package/);
+});
+test("vcpkg: the baseline decides the versions, and what comes along is checked too", async () => {
+  const asked = native(), out = await scanDependencies({ path: await project({ "vcpkg.json": `{"name":"app","dependencies":["curl",{"name":"odd","version>=":"1.5.0#2"},"ours-x",{"name":"vcpkg-tool","host":true}],"overrides":[{"name":"openssl","version":"3.0.9"}],"builtin-baseline":"${MOMENT}"}`, "vcpkg-configuration.json": `{"default-registry":{"kind":"git","repository":"https://github.com/microsoft/vcpkg","baseline":"${MOMENT}"},"registries":[{"kind":"git","repository":"https://git.example.com/r","packages":["ours-*"]}]}` }) });
+  assert.deepEqual(asked.filter((a) => /^GIT/.test(a) && !a.endsWith("1.2.12")).sort(), ["GIT https://github.com/curl/curl 8.0.0", "GIT https://github.com/madler/zlib 1.2.11", "GIT https://github.com/openssl/openssl 3.0.9", "GIT https://github.com/some/odd 1.5.0"]);
+  assert.ok(!asked.some((a) => /ours|nghttp2|vcpkg-/.test(a)), "a package of your own, a feature that is off and building tools are not looked up");
+  assert.match(out, /zlib 1\.2\.11[^]*pulled in by curl/); assert.match(out, /x-update-baseline/); assert.match(out, /part of the project was not checked/);
+});
+test("vcpkg: without a baseline only what the file sets is known, and a registry of your own stays private", async () => {
+  const asked = native();
+  const open = await collectDeps(await project({ "vcpkg.json": '{"dependencies":["zlib","curl"],"overrides":[{"name":"zlib","version-string":"1.2.11#3"}]}' }));
+  assert.deepEqual(open.deps.map((d) => `${d.name}@${d.version}`), ["zlib@1.2.11"]);
+  assert.match(open.gaps.map((g) => g.reason).join("\n"), /curl: no version, because there is no "builtin-baseline"/);
+  const own = await scanDependencies({ path: await project({ "vcpkg.json": '{"dependencies":["zlib"]}', "vcpkg-configuration.json": `{"default-registry":{"kind":"git","repository":"https://git.example.com/r","baseline":"${MOMENT}"}}` }) });
+  assert.deepEqual(asked, []); assert.doesNotMatch(own, /CLEAN/);
+});
+test("versions that end in a letter come after the one without", () => {
+  for (const [a, b] of [["1.1.1l", "1.1.1"], ["1.1.1za", "1.1.1y"], ["3.0.0", "1.1.1y"], ["9e", "9d"], ["1.0", "1.0b"], ["1.0.0", "1.0.0-a"]] as const) assert.equal(compareVersions(a, b), 1, `${a} > ${b}`);
+  assert.equal(isPrerelease("1.1.1l"), false); assert.equal(isPrerelease("1.0b"), true);
 });

@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { NATIVE, conanName } from "./clibs.ts";
 import type { PackageRef } from "./intel.ts";
 import { withFolder } from "./programs.ts";
 import { trivy } from "./trivy.ts";
@@ -10,17 +11,17 @@ import { compareVersions } from "./versions.ts";
  * reverse also happens. Trivy gets only a list of names and versions, and compares it with the database it keeps on this machine.
  */
 const TYPES: Record<string, string> = {
-  npm: "npm", PyPI: "pypi", "crates.io": "cargo", Packagist: "composer", RubyGems: "gem", Go: "golang", NuGet: "nuget", Maven: "maven", Pub: "pub", Hex: "hex", SwiftURL: "swift", CocoaPods: "cocoapods", ConanCenter: "conan",
+  npm: "npm", PyPI: "pypi", "crates.io": "cargo", Packagist: "composer", RubyGems: "gem", Go: "golang", NuGet: "nuget", Maven: "maven", Pub: "pub", Hex: "hex", SwiftURL: "swift", CocoaPods: "cocoapods", ConanCenter: "conan", vcpkg: "conan",
 };
 /** Ecosystems for which OSV alone is known to be incomplete. */
-export const NEEDS_SECOND = new Set(["Packagist", "RubyGems", "CocoaPods", "ConanCenter"]);
+export const NEEDS_SECOND = new Set(["Packagist", "RubyGems", "CocoaPods", "ConanCenter", "vcpkg"]);
 /** Ecosystems that OSV has nothing about, so it is not asked. Their names then stay on this machine. */
-export const ONLY_SECOND = new Set(["CocoaPods", "ConanCenter"]);
+export const ONLY_SECOND = new Set(["CocoaPods"]);
 
 export function purl(p: PackageRef): string | undefined {
   const type = TYPES[p.ecosystem];
   if (!type) return undefined;
-  const name = p.ecosystem === "PyPI" ? p.name.toLowerCase().replace(/[-_.]+/g, "-") : p.ecosystem === "Maven" ? p.name.replace(":", "/") : p.name;
+  const name = p.ecosystem === "PyPI" ? p.name.toLowerCase().replace(/[-_.]+/g, "-") : p.ecosystem === "Maven" ? p.name.replace(":", "/") : p.ecosystem === "vcpkg" ? conanName(p.name) : p.name;
   return `pkg:${type}/${name.split("/").map(encodeURIComponent).join("/")}@${encodeURIComponent((p.ecosystem === "Go" ? "v" : "") + p.version.replace(/^v/, ""))}`;
 }
 
@@ -38,7 +39,8 @@ async function look(pkgs: PackageRef[]): Promise<any[][] | string> {
     for (const v of (report.Results ?? []).flatMap((r: any) => r.Vulnerabilities ?? [])) {
       const at = /^p(\d+)$/.exec(String(v.PkgIdentifier?.BOMRef))?.[1];
       if (at === undefined || !out[Number(at)]) throw new Error("Trivy gave an unexpected answer");
-      out[Number(at)]!.push(v);
+      // The data for Conan writes the letter of OpenSSL 1.1.1y as 1.1.1-y.
+      out[Number(at)]!.push(NATIVE.has(pkgs[Number(at)]!.ecosystem) ? { ...v, FixedVersion: String(v.FixedVersion ?? "").replace(/(\d)-([a-z])(?![\w.])/g, "$1$2") } : v);
     }
     return out;
   });

@@ -1,12 +1,13 @@
 import { posix } from "node:path";
 import { type Fn, type Source, closing } from "./entrances.ts";
+import { rust, rustFns } from "./rust.ts";
 
-/** Java and Kotlin with Spring or JAX-RS, C# with ASP.NET, Ruby on Rails, and Go. Each part only says which pages it sees and which checks stand around them. */
-export type MoreKind = "java" | "cs" | "rb" | "go";
+/** Java and Kotlin with Spring or JAX-RS, C# with ASP.NET, Ruby on Rails, Go and Rust. Each part only says which pages it sees and which checks stand around them. */
+export type MoreKind = "java" | "cs" | "rb" | "go" | "rs";
 export interface Found { source: Source; start: number; what: string; text: string; offset?: number; login: string[]; ids: string[]; changes: boolean }
 export interface Tools {
   sources: Source[]; fnsOf: (s: Source) => Fn[]; byName: Map<string, Fn[]>; notes: Set<string>; inPath: (path: string) => string[];
-  /** Names in a piece of code that stand for a login check. */ names: (text: string) => string[]; add: (f: Found) => void;
+  /** Names in a piece of code that stand for a login check. */ names: (text: string) => string[]; add: (f: Found) => void; /** Whether a piece of Rust looks at who the visitor is. */ knows: (text: string) => boolean;
 }
 
 const quoted = (s: string) => [...s.matchAll(/"((?:[^"\\\n]|\\.){0,300})"/g)].map((m) => m[1]!);
@@ -287,7 +288,7 @@ function go({ sources, fnsOf, byName, inPath, names: known, add }: Tools): void 
 }
 
 export function findMore(t: Tools): void {
-  java(t); csharp(t); rails(t); go(t);
+  java(t); csharp(t); rails(t); go(t); rust(t);
   // Services such as gRPC have no addresses to list.
   const rpc = t.sources.filter((s) => (s.kind === "go" && /\bpb\w*\.Register\w+Server\(|\w+connect\.New\w+Handler\(|\bgrpc\.NewServer\(/.test(s.code)) || (s.kind === "cs" && /\bMapGrpcService</.test(s.code)) || (s.kind === "java" && /@GrpcService\b|\bextends\s+\w+ImplBase\b/.test(s.code)));
   if (rpc.length) t.notes.add(`${unique(rpc.map((s) => s.file)).slice(0, 4).join(", ")} offers services over gRPC. Those are not in the list, so check their login yourself.`);
@@ -295,6 +296,7 @@ export function findMore(t: Tools): void {
 
 /** Functions of these languages. Where a body ends follows from its brackets, or in Ruby from its indentation. */
 export function moreFunctions({ file, kind, code }: Source): Fn[] {
+  if (kind === "rs") return rustFns({ file, kind, code });
   const out: Fn[] = [];
   if (kind === "rb") {
     for (const m of code.matchAll(/^([ \t]*)(?:private[ \t]+)?def[ \t]+((?:self\.)?\w+[!?]?)/gm)) { const re = new RegExp(String.raw`^[ \t]{0,${m[1]!.length}}end\b`, "gm"); re.lastIndex = m.index + m[0].length; const e = re.exec(code), end = e ? e.index + e[0].length : code.length; out.push({ name: m[2]!.replace(/^self\./, ""), owner: "", start: m.index + m[1]!.length, end, text: code.slice(m.index, end), file, above: "" }); }

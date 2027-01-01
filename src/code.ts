@@ -19,7 +19,7 @@ import { withLocalCopy } from "./stage.ts";
 import { VERSION } from "./version.ts";
 import { callRules, carrierRules, readsVisitor, webRules } from "./web.ts";
 
-const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|h|hpp|html?)$/i;
+const CODE = /\.(php|phtml|inc|js|mjs|cjs|jsx|ts|mts|cts|tsx|vue|py|go|java|kt|kts|scala|cs|rb|rs|swift|c|cc|cpp|cxx|h|hh|hpp|hxx|html?)$/i;
 const TEMPLATE = /\.(html?|phtml|vue)$/i;
 const WORKFLOW = /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/;
 const MAX_FILE = 1024 * 1024;
@@ -30,7 +30,7 @@ const RULESETS = ["p/default", "p/php", "p/security-audit", "p/owasp-top-ten"];
 
 export type Sure = "likely" | "possible" | "hint";
 export interface CodeIssue { /** Names this one place by its code, so it survives moved lines but not changed code. */ id: string; rule: string; kind: string; file: string; line: number; message: string; priority: Priority; /** How sure Semgrep is: a likely mistake, a possible one, or only a weak hint. */ sure: Sure }
-export interface CodeScan { issues: CodeIssue[]; files: number; generated: number; thirdParty: number; tests: number; /** Files of which a small part, such as template tags, was not understood. */ partly: number; /** Files that did not change since a scan less than a day ago, so its result was used. */ reused: number; gaps: Gap[] }
+export interface CodeScan { issues: CodeIssue[]; files: number; generated: number; thirdParty: number; tests: number; /** Files of which a small part, such as template tags, was not understood. */ partly: number; /** Files that did not change since a scan less than a day ago, so its result was used. */ reused: number; /** There is C or C++ among the files. */ native?: boolean; gaps: Gap[] }
 
 export const SURE: Sure[] = ["likely", "possible", "hint"];
 const LEVEL = ["LOW", "MEDIUM", "HIGH"];
@@ -321,6 +321,6 @@ export async function scanSource(root: string, isTest: (file: string) => boolean
       times.set(id, n);
       return { ...i, id: n > 1 ? `${id}-${n}` : id };
     });
-    return { issues, files: picked.length, generated, thirdParty, tests, partly, reused: reused.size, gaps };
+    return { issues, files: picked.length, generated, thirdParty, tests, partly, reused: reused.size, native: picked.some((p) => /\.(c|cc|cpp|cxx|h|hh|hpp|hxx)$/i.test(p)), gaps };
   });
 }

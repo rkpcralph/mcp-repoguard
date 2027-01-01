@@ -85,8 +85,8 @@ test("dependencies are never dropped without saying so", async () => {
   assert.match(J(await read({ "package.json": '{"optionalDependencies":{"a":"1"}}' })), /no lockfile/);
   assert.match(J(await read({ "pyproject.toml": '[tool.poetry.group.dev.dependencies]\na = "1"\n' })), /no lockfile/);
   assert.deepEqual((await read({ "pyproject.toml": '[tool.poetry.dependencies]\npython = "^3.9"\n' })).gaps, []);
-  for (const name of ["deno.lock", "vcpkg.json"]) assert.match(J(await read({ [name]: "x" })), /not supported/);
-  for (const name of ["Podfile.lock", "conan.lock", "packages.config"]) for (const text of ["x", "{}"]) assert.match(J(await read({ [name]: text })), /could not be read/);
+  for (const name of ["deno.lock", "conanfile.py"]) assert.match(J(await read({ [name]: "x" })), /not supported/);
+  for (const name of ["Podfile.lock", "conan.lock", "packages.config", "vcpkg.json"]) for (const text of name === "vcpkg.json" ? ["x", "[]"] : ["x", "{}"]) assert.match(J(await read({ [name]: text })), /could not be read/);
   assert.deepEqual((await read({ "setup.py": "from setuptools import setup\nsetup(name='x')" })).gaps, []);
 });
 

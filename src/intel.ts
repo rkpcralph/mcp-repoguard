@@ -1,6 +1,7 @@
 import { NotFound, cacheGet, cacheSet, getJson, mapLimit } from "./http.ts";
 import type { Dep, Gap } from "./lockfiles.ts";
 import { pepSatisfies } from "./ranges.ts";
+import { NATIVE, asNative, repoOf } from "./clibs.ts";
 import { NEEDS_SECOND, ONLY_SECOND, secondOpinion } from "./second.ts";
 import { compareVersions, isPrerelease } from "./versions.ts";
 
@@ -86,7 +87,7 @@ export function fixedVersion(record: any, pkg: PackageRef, sameLine = false): st
 
 export async function osvIds(pkgs: PackageRef[]): Promise<Map<string, { id: string; modified: string }[]>> {
   const out = new Map<string, { id: string; modified: string }[]>(pkgs.map((p) => [keyOf(p), []]));
-  let pending = pkgs.filter((p) => !ONLY_SECOND.has(p.ecosystem)).map((p) => ({ p, token: undefined as string | undefined }));
+  let pending = pkgs.filter((p) => !ONLY_SECOND.has(p.ecosystem) && (!NATIVE.has(p.ecosystem) || repoOf(p.ecosystem, p.name))).map((p) => ({ p, token: undefined as string | undefined }));
   for (let round = 0; pending.length; round++) {
     if (round > 50) throw new Error("api.osv.dev: too many result pages");
     const next: typeof pending = [];
@@ -94,7 +95,7 @@ export async function osvIds(pkgs: PackageRef[]): Promise<Map<string, { id: stri
     for (let i = 0; i < pending.length; i += 500) chunks.push(pending.slice(i, i + 500));
     await mapLimit(chunks, 3, async (chunk) => {
       const res = await getJson(`${OSV}/querybatch`, {
-        queries: chunk.map(({ p, token }) => ({ package: { ecosystem: p.ecosystem, name: p.name }, version: p.version, ...(token ? { page_token: token } : {}) })),
+        queries: chunk.map(({ p, token }) => ({ package: NATIVE.has(p.ecosystem) ? { ecosystem: "GIT", name: repoOf(p.ecosystem, p.name) } : { ecosystem: p.ecosystem, name: p.name }, version: p.version, ...(token ? { page_token: token } : {}) })),
       });
       if (res.results?.length !== chunk.length) throw new Error("api.osv.dev: incomplete batch response");
       chunk.forEach(({ p }, i) => {
@@ -197,7 +198,7 @@ async function issuesOf(pkgs: PackageRef[], warnings: string[], reasons: Set<str
       records.set(id, { id, summary: "details unavailable" });
     }
   });
-  const out = new Map(pkgs.map((p) => [keyOf(p), ids.get(keyOf(p))!.map((v) => records.get(v.id)).filter((r) => !r.withdrawn)]));
+  const out = new Map(pkgs.map((p) => [keyOf(p), ids.get(keyOf(p))!.map((v) => records.get(v.id)).filter((r) => !r.withdrawn).map((r) => (NATIVE.has(p.ecosystem) ? asNative(r, p) : r))]));
   const more = await secondOpinion(pkgs, (i) => new Set(out.get(keyOf(pkgs[i]!))!.flatMap((r) => [r.id, ...(r.aliases ?? [])]))).catch((e: Error) => e.message);
   if (typeof more === "string") reasons.add(more);
   else pkgs.forEach((p, i) => { out.get(keyOf(p))!.push(...more[i]!); });
