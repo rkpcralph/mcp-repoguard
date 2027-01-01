@@ -48031,7 +48031,13 @@ var PUBLIC_HOSTS = /* @__PURE__ */ new Set([
   "packagist.org",
   "api.nuget.org",
   "pub.dev",
-  "pub.dartlang.org"
+  "pub.dartlang.org",
+  "cloud.r-project.org",
+  "cran.r-project.org",
+  "cran.rstudio.com",
+  "packagemanager.posit.co",
+  "packagemanager.rstudio.com",
+  "bioconductor.org"
 ]);
 var list = (name) => (process.env[name] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 function isPublicHost(url2) {
@@ -48397,8 +48403,11 @@ function pom(text2) {
     if (version2 && /^\d[\w.+-]*$/.test(version2)) c.add("Maven", d.name, version2, { direct: true, dev: d.scope === "test" });
     else c.gaps.push(`${d.name}: version comes from a parent, BOM or range`);
   }
-  if (c.deps.length) c.gaps.push("Maven has no lockfile: only direct packages checked, not what they pull in");
-  return c.done();
+  const excluded = new Map(between(uncomment(text2), "<dependency>", "</dependency>").flatMap((d) => {
+    const names = between(d, "<exclusion>", "</exclusion>").map((e) => `${fill(tag(e, "groupId"))}:${fill(tag(e, "artifactId")) ?? "*"}`), own3 = without(d, "<exclusions>", "</exclusions>");
+    return names.length ? [[`${fill(tag(own3, "groupId"))}:${fill(tag(own3, "artifactId"))}`, names]] : [];
+  }));
+  return { ...c.done(), partial: true, managed: new Map([...managed].flatMap(([n, v]) => v && /^\d[\w.+-]*$/.test(v) ? [[n, v]] : [])), excluded };
 }
 function gradleLock(text2) {
   const c = new Collector("gradle");
@@ -48428,6 +48437,32 @@ function pdmLock(text2, sibling) {
   for (const p of packages) c.add("PyPI", p.name, p.version, { source: p.git ?? p.url ?? p.path ?? other, needs: (p.dependencies ?? []).map((d) => ids.get(pyReq(d))) });
   const wanted = [manifest.project?.dependencies ?? [], ...Object.values(manifest.project?.["optional-dependencies"] ?? {}), ...Object.values(manifest["dependency-groups"] ?? {}), ...Object.values(manifest.tool?.pdm?.["dev-dependencies"] ?? {})].flat();
   return c.done(wanted.filter((r) => typeof r === "string").map((r) => ids.get(pyReq(r))));
+}
+function pylock(text2) {
+  const c = new Collector("pylock");
+  const lock = parse3(text2), packages = lock.packages ?? [];
+  const ids = new Map(packages.map((p) => [pyName(p.name), `${p.name}@${p.version}`]));
+  for (const p of packages) c.add("PyPI", p.name, p.version, {
+    source: p.vcs ? "git:" : p.directory ? "folder:" : p.archive ? p.archive.url ?? "file:" : p.index ?? p.wheels?.[0]?.url ?? p.sdist?.url,
+    needs: (p.dependencies ?? []).map((d) => d.version ? `${d.name}@${d.version}` : ids.get(pyName(String(d.name))))
+  });
+  const python2 = /(?:>=?|~=|==)\s*(\d+\.\d+)/.exec(String(lock["requires-python"] ?? ""))?.[1];
+  return { ...c.done(), ...python2 ? { python: python2 } : {} };
+}
+function renvLock(text2) {
+  const c = new Collector("renv");
+  const lock = JSON.parse(text2), packages = lock.Packages ?? {};
+  const urls = new Map((lock.R?.Repositories ?? []).map((r) => [String(r.Name), String(r.URL)]));
+  for (const [key, p] of Object.entries(packages)) {
+    const name = String(p.Package ?? key), from = String(p.Repository ?? "CRAN"), bio = p.Source === "Bioconductor";
+    const source = bio ? void 0 : p.Source !== "Repository" ? "git:" : urls.get(from) ?? (/^(CRAN|RSPM|P3M)$/.test(from) ? void 0 : from);
+    const needs = [p.Requirements, p.Depends, p.Imports, p.LinkingTo].flat().flatMap((n) => {
+      const m = /^[A-Za-z][\w.]*/.exec(String(n ?? ""))?.[0];
+      return m && packages[m] ? [`${packages[m].Package ?? m}@${packages[m].Version}`] : [];
+    });
+    c.add(bio ? "Bioconductor" : "CRAN", name, p.Version, { source, needs: [...new Set(needs)] });
+  }
+  return c.done();
 }
 function pubLock(text2) {
   const c = new Collector("pub");
@@ -48512,14 +48547,16 @@ var PARSERS = {
   "pdm.lock": pdmLock,
   "pubspec.lock": pubLock,
   "mix.lock": mixLock,
-  "Package.resolved": swiftResolved
+  "Package.resolved": swiftResolved,
+  "pylock.toml": pylock,
+  "renv.lock": renvLock
 };
 var SIBLINGS = { "yarn.lock": "package.json", "poetry.lock": "pyproject.toml", "pdm.lock": "pyproject.toml", "composer.lock": "composer.json" };
 var PROJECT_FILE = /\.(cs|fs|vb)proj$/;
-var UNSUPPORTED = /^(bun\.lockb|deno\.lock|Podfile\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conan\.lock|conanfile\.(txt|py)|vcpkg\.json|renv\.lock|build\.sbt|environment\.ya?ml|pylock(\.[\w-]+)?\.toml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock|packages\.config)$/;
+var UNSUPPORTED = /^(bun\.lockb|deno\.lock|Podfile\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conan\.lock|conanfile\.(txt|py)|vcpkg\.json|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock|packages\.config)$/;
 var LOCKED_BY = {
   "package.json": ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"],
-  "pyproject.toml": ["uv.lock", "poetry.lock", "pdm.lock"],
+  "pyproject.toml": ["uv.lock", "poetry.lock", "pdm.lock", "pylock.toml"],
   "Cargo.toml": ["Cargo.lock"],
   "composer.json": ["composer.lock"],
   "Gemfile": ["Gemfile.lock"],
@@ -48533,7 +48570,7 @@ var LOCKED_BY = {
 var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".git", ".venv", "venv", "site-packages", ".next", ".terraform", "__pycache__", ".tox", ".cache", "@eaDir"]);
 var GENERATED = { vendor: ["autoload.php", "modules.txt", "bundle"], target: ["CACHEDIR.TAG", ".rustc_info.json", "maven-status"] };
 var REQUIREMENTS = /^(requirements.*|.+[-_.]requirements)\.txt$/;
-var parserFor = (name, folder = "") => PARSERS[name] ?? (REQUIREMENTS.test(name) || folder === "requirements" && /^(?!constraints).*\.txt$/.test(name) ? requirements : PROJECT_FILE.test(name) ? csproj : void 0);
+var parserFor = (name, folder = "") => PARSERS[name] ?? (REQUIREMENTS.test(name) || folder === "requirements" && /^(?!constraints).*\.txt$/.test(name) ? requirements : PROJECT_FILE.test(name) ? csproj : /^pylock\.[\w-]+\.toml$/.test(name) ? pylock : void 0);
 var without_python = (deps) => {
   const { python: _, ...rest } = deps ?? {};
   return rest;
@@ -48678,6 +48715,7 @@ async function collectDeps(root) {
   const phps = /* @__PURE__ */ new Map();
   const rubies = /* @__PURE__ */ new Map();
   const unresolved = [];
+  const loose = [];
   const unknown2 = (file4, name, parsed, reason) => {
     const gap = { file: file4, reason };
     gaps.push(gap);
@@ -48746,14 +48784,24 @@ async function collectDeps(root) {
         merge2(file4, parsed);
         for (const i of parsed.includes ?? []) if (!all.has(resolve2(dirname2(path2), i))) gaps.push({ file: file4, reason: `also reads ${plain(i, 100)}, which was not checked` });
         if (parsed.unversioned?.length && !above(dirname2(path2), (d) => all.has(join5(d, "Directory.Packages.props")))) gaps.push({ file: file4, reason: `${parsed.unversioned.slice(0, 5).join(", ")}: no version found` });
-        if (parsed.partial) {
+        if (parsed.manager === "maven" && parsed.partial) {
+          if (parsed.deps.length) {
+            const gap = { file: file4, reason: "Maven has no lockfile: only direct packages checked, not what they pull in" };
+            gaps.push(gap);
+            loose.push({ file: file4, ecosystem: "Maven", manager: "maven", gap, managed: parsed.managed, excluded: parsed.excluded });
+          }
+        } else if (parsed.partial) {
           const env = await environment(path2);
           const have = new Set(env?.parsed.deps.map((d) => pyName(d.name)));
           const open4 = parsed.unpinned ?? [];
           const known = open4.filter((n) => have.has(pyName(n)));
           for (const n of open4) if (!have.has(pyName(n))) unknown2(file4, n, parsed, `${n}: not pinned to an exact version${env ? ` and not installed in ${env.file}` : ""}`);
           if (known.length) gaps.push({ file: file4, reason: `${known.length} package(s) not pinned: checked as installed in ${env.file}, but another install, such as a Docker build, can get other versions` });
-          if (!env && parsed.deps.length) gaps.push({ file: file4, reason: "only the packages listed here were checked; what they pull in is unknown without a lockfile or .venv" });
+          if (!env && (parsed.deps.length || open4.length)) {
+            const gap = parsed.deps.length ? { file: file4, reason: "only the packages listed here were checked; what they pull in is unknown without a lockfile or .venv" } : void 0;
+            if (gap) gaps.push(gap);
+            loose.push({ file: file4, ecosystem: "PyPI", manager: "pip", ...gap ? { gap } : {} });
+          }
         } else for (const n of parsed.unpinned ?? []) unknown2(file4, n, parsed, `${n}: not pinned to an exact version`);
       } else if (UNSUPPORTED.test(name)) {
         const needs = name === "setup.py" || name === "setup.cfg" ? /install_requires/ : /^environment\./.test(name) ? /^dependencies:/m : name === "build.sbt" ? /libraryDependencies/ : name === "Manifest.toml" ? /julia_version|\[\[deps/ : void 0;
@@ -48788,7 +48836,7 @@ async function collectDeps(root) {
       gaps.push({ file: file4, reason: `could not be read (${e.code ?? (/^is /.test(e.message) ? e.message : "not valid")})` });
     }
   }
-  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, skipped: skipped.sort() };
+  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, loose, skipped: skipped.sort() };
 }
 
 // src/secrets.ts
@@ -50233,15 +50281,15 @@ async function scanSource(root, isTest, change) {
       }
       const first = [...early, ...direct.filter((c) => !early.has(c))].slice(0, php ? 600 : 150);
       const between3 = (await mapLimit([...near], 16, async (f) => await calls2(f, first) ? [f] : [])).flat();
-      const fits2 = async (list3, results) => (await Promise.all(results.map(async (r) => {
+      const fits3 = async (list3, results) => (await Promise.all(results.map(async (r) => {
         const near2 = await reachOf(where2(r)), text2 = await textOf(where2(r)), c = which(r, list3).find((c2) => near2.has(c2.file) && (!php || isArgument(text2, r.start.line, r.start.col, c2)) && rightObject(text2, r.start.line, c2, where2(r)));
         return c ? [{ ...r, through: c }] : [];
       }))).flat();
-      const second = between3.length ? await carriers(await fits2(first, (await round(`carry-on${tag}`, between3.map(path2), php ? phpCallRules(first, true, escape2, NO_PASSERS) : callRules(first, true), [], false)).results), (r) => r.through.kind) : [];
+      const second = between3.length ? await carriers(await fits3(first, (await round(`carry-on${tag}`, between3.map(path2), php ? phpCallRules(first, true, escape2, NO_PASSERS) : callRules(first, true), [], false)).results), (r) => r.through.kind) : [];
       const known = new Set(first.map((c) => `${c.kind}|${c.name}|${c.at}|${c.file}`)), both = [...first, ...second.filter((c) => !known.has(`${c.kind}|${c.name}|${c.at}|${c.file}`))].slice(0, php ? 900 : 300);
       const readers = (await mapLimit(start2, 16, async (f) => await calls2(f, both) ? [f] : [])).flat();
       if (!readers.length) return [];
-      const found = await fits2(both, (await round(`carried${tag}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
+      const found = await fits3(both, (await round(`carried${tag}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
       return found.map((r) => ({ ...r, check_id: `${r.through.kind}-through-function`, ...php ? { extra: { ...r.extra, message: `${r.extra?.message} It goes there through ${r.through.name}() in ${r.through.file}.` } } : {} }));
     };
     const calmly = (what, work) => work.catch((e) => {
@@ -51288,7 +51336,7 @@ async function checkPlan(project, steps, warnings) {
       }
       const graph = dep.origins.filter((o) => o.manager !== "pip");
       for (const origin2 of graph.length ? graph : dep.origins) {
-        const members2 = project.deps.filter((d) => d.ecosystem === eco && d.origins.some((o) => o.file === origin2.file));
+        const members2 = project.deps.filter((d) => d.ecosystem === eco && d.origins.some((o) => o.file === origin2.file && !(o.expected && o.via)));
         const byName = Map.groupBy(members2, (d) => norm(d.name));
         const python2 = project.pythons.get(origin2.file);
         if (origin2.manager === "pip") say("unknown", `only compared with what ${origin2.file} lists; a .venv or lockfile shows the rest`);
@@ -51305,12 +51353,12 @@ async function checkPlan(project, steps, warnings) {
             const applies = markerApplies(need.marker, python2);
             if (applies === false) continue;
             result.checked++;
-            const fits2 = satisfies(eco, version2, need.spec);
-            if (fits2 === void 0) {
+            const fits3 = satisfies(eco, version2, need.spec);
+            if (fits3 === void 0) {
               say("unknown", `${u.name} ${now} asks for "${need.spec}", which could not be judged`);
               continue;
             }
-            if (fits2) continue;
+            if (fits3) continue;
             const maybe = applies === void 0 ? " (on some systems)" : "";
             const latest = await registryInfo(eco, u.name).catch(() => void 0);
             const newer = latest && latest.latest !== now ? (await packageMeta(eco, u.name, latest.latest).catch(() => void 0))?.needs.find((n) => norm(n.name) === norm(dep.name)) : void 0;
@@ -51342,15 +51390,15 @@ async function checkPlan(project, steps, warnings) {
           if (satisfies(eco, version2, String(spec))) say("conflict", `${d.name} ${d.version} refuses ${dep.name} ${spec}`);
         }
         if (target.php) {
-          const php = project.phps.get(origin2.file), fits2 = php && satisfies(eco, php.version, target.php);
-          if (fits2) result.checked++;
-          else if (php?.fixed && fits2 === false) say("conflict", `it needs PHP ${target.php}, but this project is set to ${php.version}`);
+          const php = project.phps.get(origin2.file), fits3 = php && satisfies(eco, php.version, target.php);
+          if (fits3) result.checked++;
+          else if (php?.fixed && fits3 === false) say("conflict", `it needs PHP ${target.php}, but this project is set to ${php.version}`);
           else say("unknown", php ? `it needs PHP ${target.php}, and composer.json also accepts ${php.version}: check which PHP the server runs` : `it needs PHP ${target.php}, and composer.json does not say which PHP it uses`);
         }
         if (target.ruby) {
-          const ruby = project.rubies.get(origin2.file), fits2 = ruby && satisfies(eco, ruby, target.ruby);
-          if (fits2) result.checked++;
-          else if (fits2 === false) say("conflict", `it needs Ruby ${target.ruby}, but ${origin2.file} has ${ruby}`);
+          const ruby = project.rubies.get(origin2.file), fits3 = ruby && satisfies(eco, ruby, target.ruby);
+          if (fits3) result.checked++;
+          else if (fits3 === false) say("conflict", `it needs Ruby ${target.ruby}, but ${origin2.file} has ${ruby}`);
           else if (!/^>= 0$/.test(target.ruby)) say("unknown", `it needs Ruby ${target.ruby}, and ${origin2.file} does not say which Ruby it uses`);
         }
         if (target.rust) say("ok", `it needs Rust ${target.rust} or newer`);
@@ -51519,7 +51567,7 @@ function fixCommand(o, name, version2, dev) {
       case "bun":
         return nested ? `add "${name}": "${version2}" to "overrides" in package.json, then bun install` : `bun add ${dev ? "-d " : ""}${name}@${version2}`;
       case "pip":
-        return `set ${name}==${version2} in ${o.file}, then reinstall`;
+        return nested ? `add ${name}==${version2} to ${o.file}${parent ? `, or upgrade ${parent}` : ""}, then reinstall` : `set ${name}==${version2} in ${o.file}, then reinstall`;
       case "venv":
         return `${basename4(o.file)}/${o.python ?? "bin/python"} -m pip install "${name}==${version2}"${o.direct === false || /^(pip|setuptools|wheel)$/.test(name) ? "" : ", and pin the same version in your requirements"}`;
       case "uv":
@@ -51547,7 +51595,11 @@ function fixCommand(o, name, version2, dev) {
       case "swift":
         return `set ${name} to at least ${version2} in Package.swift or Xcode, then swift package update`;
       case "maven":
-        return `set ${name} to ${version2} in ${o.file}`;
+        return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version2} under dependencyManagement in ${o.file}` : `set ${name} to ${version2} in ${o.file}`;
+      case "pylock":
+        return `ask for ${name}>=${version2} in your requirements, then make ${basename4(o.file)} again`;
+      case "renv":
+        return `Rscript -e 'renv::install("${name}@${version2}"); renv::snapshot()'`;
       case "gradle":
         return `set ${name} to ${version2} in the build file, then gradle dependencies --write-locks`;
     }
@@ -51608,6 +51660,119 @@ async function scanImageContents(image2, warnings) {
     ...os?.Family ? { os: `${os.Family} ${os.Name ?? ""}`.trim() } : {},
     ...report2.Metadata?.ImageConfig?.created ? { created: String(report2.Metadata.ImageConfig.created).slice(0, 10) } : {}
   };
+}
+
+// src/brings.ts
+var KNOWN = { npm: "NPM", PyPI: "PYPI", "crates.io": "CARGO", Maven: "MAVEN" };
+var WALKED = /* @__PURE__ */ new Set(["npm", "PyPI", "Packagist", "RubyGems"]);
+var MOST = 200;
+async function newestFor(ecosystem, name, spec) {
+  const fits3 = (await listedVersions(ecosystem, name)).map((v) => v.version).filter((v) => satisfies(ecosystem, v, spec)).sort(compareVersions);
+  return fits3.findLast((v) => !isPrerelease(v)) ?? fits3.at(-1);
+}
+async function walked(root) {
+  const found = /* @__PURE__ */ new Map();
+  let partly = false, layer = [root];
+  const id = (n) => root.ecosystem === "PyPI" ? pyName(n) : n.toLowerCase();
+  for (let depth = 0; layer.length && depth < 8; depth++) {
+    const needs = (await mapLimit(layer, 8, async (p) => {
+      const m = await packageMeta(p.ecosystem, p.name, p.version);
+      if (!m) partly = true;
+      return m?.needs ?? [];
+    })).flat().filter((n) => !n.peer && !n.optional && !/\bextra\s*[=!]=/.test(n.marker ?? "") && !/^(npm|file|git|https?|workspace|link):|\//.test(n.spec) && id(n.name) !== id(root.name) && !found.has(id(n.name)));
+    const fresh = [...new Map(needs.map((n) => [id(n.name), n])).values()], room = MOST - found.size;
+    if (fresh.length > room) partly = true;
+    layer = (await mapLimit(fresh.slice(0, room), 8, async (n) => {
+      const version2 = await newestFor(root.ecosystem, n.name, n.spec || "*").catch((e) => {
+        if (e instanceof NotFound) return void 0;
+        throw e;
+      });
+      if (!version2) {
+        partly = true;
+        return [];
+      }
+      return [{ ecosystem: root.ecosystem, name: n.name, version: version2 }];
+    })).flat();
+    for (const p of layer) found.set(id(p.name), p);
+  }
+  return { list: [...found.values()], ...partly || layer.length ? { partly: true } : {} };
+}
+async function brings(root) {
+  const { ecosystem, name, version: version2 } = root, system = KNOWN[ecosystem];
+  if (!system && !WALKED.has(ecosystem) && ecosystem !== "Go") return void 0;
+  const key = `brings:${ecosystem}:${name}@${version2}`, hit = await cacheGet(key);
+  if (hit && hit.ageMs < 24 * 36e5) return hit.value;
+  let out;
+  if (system) try {
+    const nodes = (await getJson(`https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version2)}:dependencies`)).nodes;
+    if (!Array.isArray(nodes)) throw new Error("deps.dev gave an unexpected answer");
+    out = { list: nodes.filter((n) => n?.relation !== "SELF" && n?.versionKey?.name && n.versionKey.version).slice(0, 1e3).map((n) => ({ ecosystem, name: String(n.versionKey.name), version: String(n.versionKey.version) })) };
+  } catch (e) {
+    if (!(e instanceof NotFound)) throw e;
+  }
+  if (!out && ecosystem === "Go") {
+    const path2 = (s) => s.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`).split("/").map(encodeURIComponent).join("/");
+    const mod = await getText(`https://proxy.golang.org/${path2(name)}/@v/${path2(`v${version2}`)}.mod`);
+    const lines = [...mod.matchAll(/^\s*(?:require\s+)?([\w.~-]+\.[\w.~-]+\/[^\s]+)\s+v(\d[\w.+-]*)\s*(?:\/\/.*)?$/gm)].filter((m) => !mod.slice(0, m.index).match(/^(replace|exclude|retract)\s*\([^)]*$/m));
+    out = { list: lines.map((m) => ({ ecosystem, name: m[1], version: m[2] })) };
+  }
+  if (!out && WALKED.has(ecosystem)) out = await walked(root);
+  if (!out) throw new Error("the list is not public yet");
+  await cacheSet(key, out);
+  return out;
+}
+
+// src/pulled.ts
+var fits2 = (pattern, name) => {
+  const [g, a] = pattern.split(":"), [group, artifact] = name.split(":");
+  return (g === "*" || g === group) && (a === "*" || a === artifact);
+};
+async function look2(project, l) {
+  const same2 = (n) => l.ecosystem === "PyPI" ? pyName(n) : n;
+  const own3 = project.deps.filter((d) => d.ecosystem === l.ecosystem && d.origins.some((o) => o.file === l.file && !o.via));
+  if (!own3.length) return;
+  const listed = /* @__PURE__ */ new Set([...own3.map((d) => same2(d.name)), ...project.declared.filter((d) => d.file === l.file).map((d) => same2(d.name)), ...project.unresolved.filter((u) => u.file === l.file).map((u) => same2(u.name))]);
+  const missed = [], found = /* @__PURE__ */ new Map();
+  let reason = "";
+  const lists2 = await mapLimit(own3, 8, async (d) => {
+    try {
+      const b = await brings(d);
+      if (!b || b.partly) missed.push(d.name);
+      return { d, list: b?.list ?? [] };
+    } catch (e) {
+      missed.push(d.name);
+      if (!(e instanceof NotFound)) reason ||= e.message;
+      return { d, list: [] };
+    }
+  });
+  for (const { d, list: list3 } of lists2) for (const p of list3) {
+    if (listed.has(same2(p.name)) || isPrivateName(p.name) || l.excluded?.get(d.name)?.some((x) => fits2(x, p.name))) continue;
+    const version2 = l.managed?.get(p.name) ?? p.version;
+    const key = l.ecosystem === "PyPI" ? same2(p.name) : `${p.name}@${version2}`, have = found.get(key);
+    if (!have) found.set(key, { name: p.name, version: version2, via: d.name, dev: !!d.dev });
+    else {
+      if (!d.dev) have.dev = false;
+      if (compareVersions(version2, have.version) < 0) {
+        have.version = version2;
+        have.via = d.name;
+      }
+    }
+  }
+  for (const { name, version: version2, via, dev } of found.values()) {
+    const origin2 = { file: l.file, manager: l.manager, direct: false, via: [via], ...l.ecosystem === "PyPI" ? { expected: true } : {} };
+    const have = project.deps.find((d) => d.ecosystem === l.ecosystem && same2(d.name) === same2(name) && d.version === version2);
+    if (have) {
+      have.origins.push(origin2);
+      if (!dev) delete have.dev;
+    } else project.deps.push({ ecosystem: l.ecosystem, name, version: version2, ...dev ? { dev: true } : {}, origins: [origin2] });
+  }
+  const gap = l.gap ?? { file: l.file, reason: "" };
+  if (!l.gap) project.gaps.push(gap);
+  const some = `${missed.slice(0, 5).join(", ")}${missed.length > 5 ? ` and ${missed.length - 5} more` : ""}`;
+  gap.reason = `${l.ecosystem === "Maven" ? "Maven has no lockfile" : "no lockfile or .venv"}: ${missed.length === own3.length && !found.size ? "only the packages listed here were checked, because what they pull in could not be looked up" : `what the packages pull in was looked up, but ${l.ecosystem === "Maven" ? "Maven can choose other versions" : "your install can have other versions"}${missed.length ? `; not (fully) known for ${some}` : ""}`}${reason ? ` (${reason})` : ""}`;
+}
+async function addPulled(project) {
+  for (const l of project.loose) await look2(project, l);
 }
 
 // src/popular.ts
@@ -52136,6 +52301,7 @@ async function plan(project, items, warnings) {
   return new Map([...choice].map(([key, c]) => [key, { pick: c.pick, compat: compat.get(key), ...full.has(key) ? { full: full.get(key) } : {} }]));
 }
 function origin(o) {
+  if (o.expected && o.via?.length) return `${o.file}, pulled in by ${o.via.join(" > ")}: the version a new install gets`;
   if (o.expected) return `${o.file}: not installed here, this is the version a new install gets`;
   if (o.via?.length) return `${o.file}, pulled in by ${o.via.length > 5 ? [...o.via.slice(0, 2), "\u2026", o.via.at(-1)].join(" > ") : o.via.join(" > ")}`;
   return `${o.file}${o.direct === true ? ", direct dependency" : o.direct === false ? ", indirect dependency" : ""}`;
@@ -52173,6 +52339,7 @@ async function dependencies(a, remember2 = true) {
       if (!(e instanceof NotFound)) warnings.push(`${name}: could not ask PyPI which version applies (${e.message})`);
     }
   }));
+  await addPulled(project);
   const deps = a.include_dev === false ? all.filter((d) => !d.dev) : all;
   const full = a.detail === "full";
   const results = deps.length ? await checkPackages(deps, warnings, gaps) : /* @__PURE__ */ new Map();
@@ -52275,15 +52442,15 @@ async function checkPackage(a) {
   }
   if (!version2) throw new Error(`no version of ${name} found`);
   const r = [...(await checkPackages([{ ecosystem, name, version: version2 }], warnings)).values()][0];
-  let fits2;
+  let fits3;
   if (a.path && COMPARED.includes(ecosystem)) {
     const project = await collectDeps(await rootOf(a.path));
     const norm = (n) => ecosystem === "PyPI" ? pyName(n) : ecosystem === "Packagist" ? n.toLowerCase() : n;
     const members2 = project.deps.filter((d) => d.ecosystem === ecosystem);
     const dep = members2.find((d) => norm(d.name) === norm(name)) ?? { ecosystem, name, version: "none", origins: members2[0]?.origins.slice(0, 1).map((o) => ({ file: o.file, manager: o.manager })) ?? [] };
-    fits2 = (await checkPlan(project, [{ dep, version: version2 }], warnings)).get(resultKey(dep));
-    out.push(members2.length ? `Compatibility with this project (${dep.version === "none" ? "not installed yet" : `now ${dep.version}`}): ${compatWords(fits2)}` : "Compatibility with this project: no installed packages found to compare with");
-    if (fits2.state === "conflict") concerns.push("it conflicts with packages in this project");
+    fits3 = (await checkPlan(project, [{ dep, version: version2 }], warnings)).get(resultKey(dep));
+    out.push(members2.length ? `Compatibility with this project (${dep.version === "none" ? "not installed yet" : `now ${dep.version}`}): ${compatWords(fits3)}` : "Compatibility with this project: no installed packages found to compare with");
+    if (fits3.state === "conflict") concerns.push("it conflicts with packages in this project");
   }
   const status = r?.findings.some((f) => f.malicious) ? "DO NOT INSTALL" : r ? "VULNERABLE" : concerns.length ? "CAUTION" : "OK";
   const head = `${status}: ${name} ${version2} (${ecosystem})${r ? `, ${r.findings.length} known issue(s)` : ", no known vulnerabilities"}`;
@@ -52828,66 +52995,6 @@ import { existsSync as existsSync6 } from "node:fs";
 import { readFile as readFile9 } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
 import { dirname as dirname11, join as join16 } from "node:path";
-
-// src/brings.ts
-var KNOWN = { npm: "NPM", PyPI: "PYPI", "crates.io": "CARGO", Maven: "MAVEN" };
-var WALKED = /* @__PURE__ */ new Set(["npm", "PyPI", "Packagist", "RubyGems"]);
-var MOST = 200;
-async function newestFor(ecosystem, name, spec) {
-  const fits2 = (await listedVersions(ecosystem, name)).map((v) => v.version).filter((v) => satisfies(ecosystem, v, spec)).sort(compareVersions);
-  return fits2.findLast((v) => !isPrerelease(v)) ?? fits2.at(-1);
-}
-async function walked(root) {
-  const found = /* @__PURE__ */ new Map();
-  let partly = false, layer = [root];
-  const id = (n) => root.ecosystem === "PyPI" ? pyName(n) : n.toLowerCase();
-  for (let depth = 0; layer.length && depth < 8; depth++) {
-    const needs = (await mapLimit(layer, 8, async (p) => {
-      const m = await packageMeta(p.ecosystem, p.name, p.version);
-      if (!m) partly = true;
-      return m?.needs ?? [];
-    })).flat().filter((n) => !n.peer && !n.optional && !/\bextra\s*[=!]=/.test(n.marker ?? "") && !/^(npm|file|git|https?|workspace|link):|\//.test(n.spec) && id(n.name) !== id(root.name) && !found.has(id(n.name)));
-    const fresh = [...new Map(needs.map((n) => [id(n.name), n])).values()], room = MOST - found.size;
-    if (fresh.length > room) partly = true;
-    layer = (await mapLimit(fresh.slice(0, room), 8, async (n) => {
-      const version2 = await newestFor(root.ecosystem, n.name, n.spec || "*").catch((e) => {
-        if (e instanceof NotFound) return void 0;
-        throw e;
-      });
-      if (!version2) {
-        partly = true;
-        return [];
-      }
-      return [{ ecosystem: root.ecosystem, name: n.name, version: version2 }];
-    })).flat();
-    for (const p of layer) found.set(id(p.name), p);
-  }
-  return { list: [...found.values()], ...partly || layer.length ? { partly: true } : {} };
-}
-async function brings(root) {
-  const { ecosystem, name, version: version2 } = root, system = KNOWN[ecosystem];
-  if (!system && !WALKED.has(ecosystem) && ecosystem !== "Go") return void 0;
-  const key = `brings:${ecosystem}:${name}@${version2}`, hit = await cacheGet(key);
-  if (hit && hit.ageMs < 24 * 36e5) return hit.value;
-  let out;
-  if (system) try {
-    const nodes = (await getJson(`https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version2)}:dependencies`)).nodes;
-    if (!Array.isArray(nodes)) throw new Error("deps.dev gave an unexpected answer");
-    out = { list: nodes.filter((n) => n?.relation !== "SELF" && n?.versionKey?.name && n.versionKey.version).slice(0, 1e3).map((n) => ({ ecosystem, name: String(n.versionKey.name), version: String(n.versionKey.version) })) };
-  } catch (e) {
-    if (!(e instanceof NotFound)) throw e;
-  }
-  if (!out && ecosystem === "Go") {
-    const path2 = (s) => s.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`).split("/").map(encodeURIComponent).join("/");
-    const mod = await getText(`https://proxy.golang.org/${path2(name)}/@v/${path2(`v${version2}`)}.mod`);
-    const lines = [...mod.matchAll(/^\s*(?:require\s+)?([\w.~-]+\.[\w.~-]+\/[^\s]+)\s+v(\d[\w.+-]*)\s*(?:\/\/.*)?$/gm)].filter((m) => !mod.slice(0, m.index).match(/^(replace|exclude|retract)\s*\([^)]*$/m));
-    out = { list: lines.map((m) => ({ ecosystem, name: m[1], version: m[2] })) };
-  }
-  if (!out && WALKED.has(ecosystem)) out = await walked(root);
-  if (!out) throw new Error("the list is not public yet");
-  await cacheSet(key, out);
-  return out;
-}
 
 // src/commands.ts
 import { posix as posix3, win32 } from "node:path";
@@ -53524,6 +53631,7 @@ async function licenseOf(d) {
     const m = /^license:(?!fsf-libre|osi-approved|unknown)(.+)$/.exec(t);
     return m ? [m[1].toUpperCase()] : [];
   }).join(" AND ");
+  else if (d.ecosystem === "CRAN" || d.ecosystem === "Bioconductor") throw new Error("no license source for R packages");
   else return void 0;
   await cacheSet(key, found ?? "");
   return found;
