@@ -7,8 +7,9 @@ import { mapLimit } from "./http.ts";
 import { type Pom, readPom } from "./pom.ts";
 import { parse as parseToml } from "smol-toml";
 import { parse as yaml } from "yaml";
+import { type GradleFile, gradleProject } from "./gradle.ts";
 
-export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv";
+export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv" | "packages.config";
 /** Where a package comes from. `via` runs from the direct dependency down to the parent; undefined fields mean "not recorded in this file". */
 export interface Origin { file: string; manager: Manager; direct?: boolean; via?: string[]; /** Packages in the same file that depend on this one. */ usedBy?: User[]; /** Path of the interpreter inside a virtual environment. */ python?: string; /** Not installed here: the version a new install would get. */ expected?: boolean; /** The parent or BOM that sets this version. */ from?: string }
 export interface Unresolved { file: string; name: string; spec: string; gap: Gap }
@@ -18,7 +19,7 @@ export interface Declared { file: string; ecosystem: string; name: string; spec:
 export interface Dep { ecosystem: string; name: string; version: string; dev?: boolean; /** PHP namespaces the package provides. */ namespaces?: string[]; /** Versions of other packages that this PHP package refuses to be installed with. */ refuses?: Record<string, string>; origins: Origin[] }
 export interface Gap { file: string; reason: string }
 /** A file that lists only what the project asks for. What those packages pull in has to be looked up. */
-export interface Loose { file: string; ecosystem: string; manager: Manager; gap?: Gap; /** Versions the project sets for packages it does not ask for itself. */ managed?: Map<string, string>; /** Per package, what it may not pull in. */ excluded?: Map<string, string[]>; /** Maven: packages without a version of their own. */ open?: (Open & { gap: Gap })[]; /** Maven: the same, for packages wherever they come from. */ never?: Map<string, string[]>; /** Maven: which parent or BOM sets a version. */ from?: Map<string, string>; /** .NET: what the project is built for. */ frameworks?: string[] }
+export interface Loose { file: string; ecosystem: string; manager: Manager; gap?: Gap; /** Versions the project sets for packages it does not ask for itself. */ managed?: Map<string, string>; /** Per package, what it may not pull in. */ excluded?: Map<string, string[]>; /** Maven: packages without a version of their own. */ open?: (Open & { gap: Gap })[]; /** Maven: the same, for packages wherever they come from. */ never?: Map<string, string[]>; /** Maven: which parent or BOM sets a version. */ from?: Map<string, string>; /** .NET: what the project is built for. */ frameworks?: string[]; /** What a build.gradle says. */ gradle?: GradleFile }
 export interface Open { name: string; version?: string; dev: boolean; reason: string }
 /** The PHP version a project runs on: fixed in its settings, or only the lowest one it says it accepts. */
 export interface Php { version: string; fixed: boolean }
@@ -351,6 +352,17 @@ function nugetLock(text: string): Parsed {
   return c.done(roots);
 }
 
+/** Older .NET projects. NuGet writes down everything it installed here, also what came along, but not which is which. */
+function packagesConfig(text: string): Parsed {
+  const c = new Collector("packages.config");
+  for (const m of uncomment(text).matchAll(/<package\s([^>]{0,2000})>/gi)) {
+    const of = (k: string) => new RegExp(String.raw`\b${k}\s*=\s*["']([^"']*)["']`, "i").exec(m[1]!)?.[1];
+    const name = of("id");
+    if (name) c.add("NuGet", name, of("version"), { dev: /^true$/i.test(of("developmentDependency") ?? "") });
+  }
+  return c.done();
+}
+
 const uncomment = (xml: string) => without(xml, "<!--", "-->");
 
 function csproj(text: string): Parsed {
@@ -528,12 +540,12 @@ async function installed(venv: string): Promise<Parsed | undefined> {
 const PARSERS: Record<string, (text: string, sibling: Sibling) => Parsed> = {
   "package-lock.json": npmLock, "npm-shrinkwrap.json": npmLock, "pnpm-lock.yaml": pnpmLock, "yarn.lock": yarnLock, "bun.lock": bunLock,
   "uv.lock": pythonLock("uv"), "poetry.lock": pythonLock("poetry"), "Cargo.lock": cargoLock, "composer.lock": composerLock,
-  "Gemfile.lock": gemfileLock, "go.mod": goMod, "packages.lock.json": nugetLock, "Directory.Packages.props": csproj, "pom.xml": pom,
+  "Gemfile.lock": gemfileLock, "go.mod": goMod, "packages.lock.json": nugetLock, "packages.config": packagesConfig, "Directory.Packages.props": csproj, "pom.xml": pom,
   "gradle.lockfile": gradleLock, "Pipfile.lock": pipfileLock, "pdm.lock": pdmLock, "pubspec.lock": pubLock, "mix.lock": mixLock, "Package.resolved": swiftResolved, "pylock.toml": pylock, "renv.lock": renvLock,
 };
 const SIBLINGS: Record<string, string> = { "yarn.lock": "package.json", "poetry.lock": "pyproject.toml", "pdm.lock": "pyproject.toml", "composer.lock": "composer.json" };
 const PROJECT_FILE = /\.(cs|fs|vb)proj$/;
-const UNSUPPORTED = /^(bun\.lockb|deno\.lock|Podfile\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conan\.lock|conanfile\.(txt|py)|vcpkg\.json|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock|packages\.config)$/;
+const UNSUPPORTED = /^(bun\.lockb|deno\.lock|Podfile\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conan\.lock|conanfile\.(txt|py)|vcpkg\.json|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock)$/;
 const LOCKED_BY: Record<string, string[]> = {
   "package.json": ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"],
   "pyproject.toml": ["uv.lock", "poetry.lock", "pdm.lock", "pylock.toml"],
@@ -555,7 +567,7 @@ const parserFor = (name: string, folder = "") => PARSERS[name] ?? (REQUIREMENTS.
 const without_python = (deps: any) => { const { python: _, ...rest } = deps ?? {}; return rest; };
 
 function declaresDeps(name: string, text: string): boolean {
-  if (name.startsWith("build.gradle")) return /^[ \t]*dependencies[ \t]*\{/m.test(text);
+  if (name.startsWith("build.gradle")) return /\bdependencies[ \t]*\{/.test(text);
   if (name === "mix.exs") return /\{\s*:\w+\s*,\s*(?:"|git:|github:|\w+:)/.test(text);
   if (name === "Package.swift") return /\.package\s*\(\s*(?:name:[^,]+,\s*)?url:/.test(text);
   if (name === "pubspec.yaml") { const y: any = parseYaml(text); return [y?.dependencies, y?.dev_dependencies].some((s) => Object.values<any>(s ?? {}).some((v) => !v?.sdk && !v?.path)); }
@@ -656,6 +668,7 @@ export async function collectDeps(root: string): Promise<Collected> {
   const unresolved: Unresolved[] = [];
   const loose: Loose[] = [];
   const poms = new Map<string, Pom>();
+  const builds: Parameters<typeof gradleProject>[2] = new Map();
   const unknown = (file: string, name: string, parsed: Parsed, reason: string) => {
     const gap = { file, reason };
     gaps.push(gap);
@@ -770,7 +783,18 @@ export async function collectDeps(root: string): Promise<Collected> {
         }
         const env = !locked && name === "pyproject.toml" ? await environment(path) : undefined;
         if (env) gaps.push({ file, reason: `no lockfile: checked as installed in ${env.file}, but another install can get other versions` });
-        else if (!locked) gaps.push({ file, reason: "no lockfile in the scanned folder, installed versions unknown" });
+        else if (!locked && name.startsWith("build.gradle")) {
+          const g = await gradleProject(root, path, builds), c = new Collector("gradle");
+          const open = g.deps.filter((d) => !d.version), loosely = g.deps.filter((d) => d.version && !/^\d[\w.+-]*$/.test(d.version));
+          for (const d of g.deps) if (!open.includes(d) && !loosely.includes(d)) c.add("Maven", d.name, d.version, { direct: true, dev: d.dev });
+          merge(file, c.done());
+          if (loosely.length) gaps.push({ file, reason: `${loosely.slice(0, 5).map((d) => d.name).join(", ")}${loosely.length > 5 ? ` and ${loosely.length - 5} more` : ""}: version is not exact or could not be read` });
+          if (g.unread.length) gaps.push({ file, reason: plain(`could not be read: ${g.unread.slice(0, 3).join("; ")}${g.unread.length > 3 ? `; and ${g.unread.length - 3} more` : ""}`) });
+          if (!g.deps.length && !g.boms.length && !g.unread.length) continue;
+          const gap = { file, reason: open.length ? `no gradle.lockfile: version comes from a BOM for ${open.slice(0, 5).map((d) => plain(d.name, 100)).join(", ")}${open.length > 5 ? ` and ${open.length - 5} more` : ""}` : "no gradle.lockfile: only direct packages checked, not what they pull in" };
+          gaps.push(gap);
+          if (g.deps.length) loose.push({ file, ecosystem: "Maven", manager: "gradle", gap, gradle: g });
+        } else if (!locked) gaps.push({ file, reason: "no lockfile in the scanned folder, installed versions unknown" });
       }
     } catch (e) {
       gaps.push({ file, reason: `could not be read (${(e as NodeJS.ErrnoException).code ?? (/^is /.test((e as Error).message) ? (e as Error).message : "not valid")})` }); // the parser's own message can quote the file

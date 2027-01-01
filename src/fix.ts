@@ -32,9 +32,10 @@ export function fixCommand(o: Origin, name: string, version: string, dev: boolea
       case "maven": if (o.from && SAFE.test(o.from)) return `upgrade ${o.from}, or set ${name} to ${version} under dependencyManagement in ${o.file}`; return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version} under dependencyManagement in ${o.file}` : `set ${name} to ${version} in ${o.file}`;
       case "pylock": return `ask for ${name}>=${version} in your requirements, then make ${basename(o.file)} again`;
       case "renv": return `Rscript -e 'renv::install("${name}@${version}"); renv::snapshot()'`;
-      case "gradle": return `set ${name} to ${version} in the build file, then gradle dependencies --write-locks`;
+      case "packages.config": return `Update-Package ${name} -Version ${version} (in the Package Manager Console of Visual Studio)`;
+      case "gradle": if (!o.file.endsWith("gradle.lockfile")) return o.from && SAFE.test(o.from) ? `upgrade ${o.from}, or set ${name} to ${version} in ${o.file}` : nested ? `${parent ? `upgrade ${parent}, or ` : ""}add constraints { implementation("${name}:${version}") } to the dependencies in ${o.file}` : `set ${name} to ${version} in ${o.file} or where its version is set`; return `set ${name} to ${version} in the build file, then gradle dependencies --write-locks`;
     }
   })();
   const dir = dirname(o.file);
-  return dir === "." || o.manager === "pip" || o.manager === "maven" ? text : `in folder ${JSON.stringify(dir)}: ${text}`;
+  return dir === "." || o.manager === "pip" || o.manager === "maven" || (o.manager === "gradle" && !o.file.endsWith("gradle.lockfile")) ? text : `in folder ${JSON.stringify(dir)}: ${text}`;
 }

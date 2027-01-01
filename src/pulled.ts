@@ -1,7 +1,7 @@
 import { brings } from "./brings.ts";
 import { NotFound, mapLimit } from "./http.ts";
 import { type Collected, type Loose, isPrivateName, pyName } from "./lockfiles.ts";
-import { completePoms, mavenAlong } from "./maven.ts";
+import { type GradleRoot, bomVersions, completePoms, gradleAlong, mavenAlong } from "./maven.ts";
 import { nugetAlong } from "./nuget.ts";
 import { compareVersions } from "./versions.ts";
 
@@ -42,6 +42,52 @@ async function lookMaven(project: Collected, l: Loose): Promise<void> {
   tell(project, l, "Maven has no lockfile", "Maven", missed, missed.length === own.length && !list.length, reason);
 }
 
+async function lookGradle(project: Collected, l: Loose): Promise<void> {
+  const g = l.gradle!, forced = new Map<string, string>(), limits = new Map(g.limits), from = new Map<string, string>(), never = new Map<string, string[]>(), missed = new Set<string>();
+  let reason: string | undefined;
+  for (const b of g.boms) {
+    if (isPrivateName(b.name)) { missed.add(b.name); continue; }
+    try {
+      const { versions, never: left, missing } = await bomVersions(b.name, b.version, b.forced ? g.props : new Map());
+      if (missing.length) missed.add(b.name);
+      // A later BOM of Spring's plugin goes before an earlier one. Of the others the highest version counts.
+      for (const [n, v] of versions) if (b.forced) { forced.set(n, v); from.set(n, b.name); } else if (!limits.has(n) || compareVersions(v, limits.get(n)!) > 0) { limits.set(n, v); from.set(n, b.name); }
+      if (b.forced) for (const [n, x] of left) never.set(n, x);
+    } catch (e) { missed.add(b.name); reason ??= (e as Error).message; }
+  }
+  for (const [n, v] of g.forced) { forced.set(n, v); from.delete(n); }
+  const roots: (GradleRoot & { dev: boolean; tool?: string })[] = [], open: string[] = [];
+  for (const d of g.deps) {
+    if (isPrivateName(d.name)) continue;
+    const version = d.version ?? forced.get(d.name) ?? limits.get(d.name);
+    if (!version) open.push(d.name); else if (/^\d[\w.+-]{0,99}$/.test(version)) roots.push({ name: d.name, version, dev: d.dev, ...(d.tool ? { tool: d.tool } : {}), ...(d.excluded ? { excluded: d.excluded } : {}), ...(d.strict || (d.version && forced.has(d.name) && !g.forced.has(d.name)) ? { strict: true } : {}) });
+  }
+  if (open.length) project.gaps.push({ file: l.file, reason: `${[...new Set(open)].slice(0, 5).join(", ")}${open.length > 5 ? ` and ${open.length - 5} more` : ""}: no version found in the build files` });
+  // A version written next to a package goes before the one of Spring's plugin.
+  const own = new Map(forced); for (const r of roots) if (r.strict) own.delete(r.name);
+  const found = new Map<string, { name: string; version: string; via: string[]; dev: boolean }>();
+  const look = async (list: typeof roots, dev: boolean, build = false) => {
+    if (!list.length) return;
+    const along = build ? await gradleAlong(list, new Map(), new Map(), []) : await gradleAlong(list, own, limits, g.excluded, never);
+    for (const m of along.missed) missed.add(m);
+    reason ??= along.reason;
+    for (const x of along.list) if (!found.has(`${x.name}@${x.version}`)) found.set(`${x.name}@${x.version}`, { ...x, dev });
+  };
+  // The program, its tests and each tool of the build get versions of their own.
+  const app = roots.filter((r) => !r.tool);
+  await look(app.filter((r) => !r.dev), false);
+  for (const tool of new Set(roots.flatMap((r) => r.tool ?? []))) await look(roots.filter((r) => r.tool === tool), false, tool === "build");
+  if (app.some((r) => r.dev)) await look(app, true);
+  // What was listed with a version can have become a higher one.
+  if (found.size) for (const d of [...project.deps]) if (d.ecosystem === "Maven" && d.origins.some((o) => o.file === l.file)) { d.origins = d.origins.filter((o) => o.file !== l.file); if (!d.origins.length) project.deps.splice(project.deps.indexOf(d), 1); }
+  for (const { name, version, via, dev } of found.values()) {
+    const set = forced.get(name) === version || limits.get(name) === version ? from.get(name) : undefined;
+    const origin = { file: l.file, manager: l.manager, direct: !via.length, ...(via.length ? { via } : {}), ...(set ? { from: set } : {}) }, have = project.deps.find((d) => d.ecosystem === "Maven" && d.name === name && d.version === version);
+    if (have) { have.origins.push(origin); if (!dev) delete have.dev; } else project.deps.push({ ecosystem: "Maven", name, version, ...(dev ? { dev: true } : {}), origins: [origin] });
+  }
+  tell(project, l, "no gradle.lockfile", "Gradle", [...missed], !!roots.length && found.size <= roots.length && missed.size >= new Set(roots.map((r) => r.name)).size, reason);
+}
+
 async function lookPython(project: Collected, l: Loose): Promise<void> {
   const own = project.deps.filter((d) => d.ecosystem === "PyPI" && d.origins.some((o) => o.file === l.file && !o.via));
   if (!own.length) return;
@@ -74,5 +120,5 @@ export async function addPulled(project: Collected): Promise<void> {
   await completePoms(project);
   const frameworks = [...new Set(project.loose.flatMap((l) => l.frameworks ?? []))];
   // A file with the versions of several projects does not say what those are built for.
-  for (const l of project.loose) await (l.ecosystem === "NuGet" ? lookNuget(project, l, l.frameworks?.length ? l.frameworks : frameworks) : l.ecosystem === "Maven" ? lookMaven(project, l) : lookPython(project, l));
+  for (const l of project.loose) await (l.ecosystem === "NuGet" ? lookNuget(project, l, l.frameworks?.length ? l.frameworks : frameworks) : l.gradle ? lookGradle(project, l) : l.ecosystem === "Maven" ? lookMaven(project, l) : lookPython(project, l));
 }
