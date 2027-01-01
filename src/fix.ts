@@ -15,7 +15,7 @@ export function fixCommand(o: Origin, name: string, version: string, dev: boolea
       case "pnpm": return nested ? `pnpm update ${name} --depth Infinity${orParent}` : `pnpm add ${dev ? "-D " : ""}${name}@${version}`;
       case "yarn": return nested ? `add "${name}": "${version}" to "resolutions" in package.json, then yarn install` : `yarn add ${dev ? "-D " : ""}${name}@${version}`;
       case "bun": return nested ? `add "${name}": "${version}" to "overrides" in package.json, then bun install` : `bun add ${dev ? "-d " : ""}${name}@${version}`;
-      case "pip": return `set ${name}==${version} in ${o.file}, then reinstall`;
+      case "pip": return nested ? `add ${name}==${version} to ${o.file}${parent ? `, or upgrade ${parent}` : ""}, then reinstall` : `set ${name}==${version} in ${o.file}, then reinstall`;
       case "venv": return `${basename(o.file)}/${o.python ?? "bin/python"} -m pip install "${name}==${version}"${o.direct === false || /^(pip|setuptools|wheel)$/.test(name) ? "" : ", and pin the same version in your requirements"}`;
       case "uv": return nested ? `uv lock --upgrade-package ${name}==${version}` : `uv add "${name}>=${version}"`;
       case "poetry": return nested ? `poetry update ${name}` : `poetry add ${name}@^${version}`;
@@ -29,7 +29,9 @@ export function fixCommand(o: Origin, name: string, version: string, dev: boolea
       case "pub": return nested ? `dart pub upgrade ${name}` : `dart pub add ${dev ? "dev:" : ""}${name}:^${version}`;
       case "mix": return `mix deps.update ${name}; if mix.exs limits the version, change it first`;
       case "swift": return `set ${name} to at least ${version} in Package.swift or Xcode, then swift package update`;
-      case "maven": return `set ${name} to ${version} in ${o.file}`;
+      case "maven": return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version} under dependencyManagement in ${o.file}` : `set ${name} to ${version} in ${o.file}`;
+      case "pylock": return `ask for ${name}>=${version} in your requirements, then make ${basename(o.file)} again`;
+      case "renv": return `Rscript -e 'renv::install("${name}@${version}"); renv::snapshot()'`;
       case "gradle": return `set ${name} to ${version} in the build file, then gradle dependencies --write-locks`;
     }
   })();

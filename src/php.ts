@@ -1,4 +1,6 @@
 /** Checks for PHP that Semgrep's free rules miss, or get wrong too often. */
+import type { Carrier } from "./carry.ts";
+
 export const meta = (vulnerability_class: string, impact: string, confidence = "HIGH", likelihood = "HIGH") => ({ category: "security", subcategory: ["vuln"], confidence, likelihood, impact, vulnerability_class: [vulnerability_class] });
 /** Names of functions that judge an address or a name, such as isRedirectAllowed(x). After such a check the value is trusted. */
 export const GUARD = String.raw`(?i:_?(?:is|has|check|validate|verify|assert|ensure|allow)_?\w*(?:allow|valid|safe|trust|permit|redirect|url|host|origin|local)\w*|url_has_allowed_host_and_scheme)`;
@@ -41,6 +43,18 @@ export function escapers(php: string): string[] {
   return [...new Set([...plain, ...held])];
 }
 
+/** A search for one of many names, folded by their first letters. Large projects have hundreds, and trying them one by one made a scan three times slower. */
+export function oneOf(names: string[]): string {
+  const sorted = [...new Set(names.map((n) => n.toLowerCase()))].sort(), safe = (c: string) => c.replace(/[^\w]/, "\\$&");
+  const fold = (list: string[], at: number): string => {
+    const ends = list.some((n) => n.length === at), groups = [...Map.groupBy(list.filter((n) => n.length > at), (n) => n[at]!)];
+    if (!groups.length) return "";
+    const parts = groups.map(([c, l]) => safe(c) + fold(l, at + 1)), one = parts.length === 1 ? parts[0]! : `(?:${parts.join("|")})`;
+    return ends ? `(?:${one})?` : one;
+  };
+  return fold(sorted, 0);
+}
+
 /** PHP's own functions that hand their input back, whole or in part. What any other function returns is not simply what the visitor typed. */
 const HANDS_BACK = "echo|print|exit|die|eval|trim|ltrim|rtrim|chop|strval|strtolower|strtoupper|ucfirst|lcfirst|ucwords|substr|substr_replace|strstr|stristr|strrchr|strrev|strtr|str_replace|str_ireplace|str_pad|str_repeat|str_split|wordwrap|chunk_split|nl2br|sprintf|vsprintf|implode|join|explode|preg_replace|preg_replace_callback|preg_split|addslashes|stripslashes|stripcslashes|quotemeta|html_entity_decode|htmlspecialchars_decode|urldecode|rawurldecode|base64_decode|hex2bin|json_encode|json_decode|serialize|unserialize|var_export|print_r|http_build_query|parse_url|basename|dirname|pathinfo|iconv|utf8_encode|utf8_decode|filter_var|filter_var_array|settype|max|min|current|reset|end|next|prev|array_\\w+|mb_\\w+|compact|iterator_to_array|call_user_func|call_user_func_array|usort";
 /**
@@ -49,7 +63,7 @@ const HANDS_BACK = "echo|print|exit|die|eval|trim|ltrim|rtrim|chop|strval|strtol
  * Exact: only what the call returns is trusted. Its arguments are not, because they can hold whole functions, as in most frameworks.
  */
 const throughOwnCode = (passers: string[], sinks: string[] = []) => {
-  const known = [...passers, ...sinks].map((n) => n.replace("$", "\\$"));
+  const known = [...sinks.map((n) => n.replace("$", "\\$")), ...(passers.length ? [oneOf(passers)] : [])];
   const functions = [HANDS_BACK, "request|filter_input|filter_input_array|get_query_var|file_get_contents", ...known].join("|");
   return { exact: true, "pattern-either": [
     { patterns: [{ pattern: "$F(...)" }, matches("$F", String.raw`(?i)^(?!\\?(${functions})$)[$a-z_\\][\w\\]*$`)] },
@@ -179,6 +193,42 @@ export function shortPassers(php: string): string[] {
   const start = new RegExp(String.raw`(\$[a-z_]\w{0,100})\s{0,20}=\s{0,20}(?:static\s{1,20})?fn\s{0,20}\(([^()]{0,300})\)\s{0,20}(?::\s{0,20}\??\w{1,50}\s{0,20})?=>\s{0,20}(?:(?:${HANDS_BACK})\s{0,5}\(\s{0,20})*(?:\(string\)\s{0,5})?(\$\w{1,100})\s{0,20}(?:[;,).]|\?[?:])`, "gi");
   return [...php.matchAll(start)].filter((m) => /[a-z]/.test(m[1]!) && m[2]!.split(/[\s,&=]+/).includes(m[3]!)).map((m) => m[1]!);
 }
+
+// ---- Through the project's own functions, into other files
+const GIVEN = [{ patterns: [{ "focus-metavariable": "$GIVEN" }, { "pattern-inside": "function $OWN(..., $GIVEN, ...) { ... }" }] }];
+/** Only looking whether a file exists tells a visitor little. */
+const FILE_ONLY_LOOKS = /^(file_exists|is_\w+|file(size|mtime|type|perms)|l?stat|touch|exif_read_data|mime_content_type|getimagesize|\w+_file)$/;
+/** With the checks that make a value safe afterwards. The plain list has the same calls, and would hide them. */
+const checkedFileRule = (own: object) => { const r = fileRule("", "MEDIUM", [own, asKey, ...CHECKED]); return { ...r, "pattern-sanitizers": r["pattern-sanitizers"].filter((s: any) => !CHECKS.some((c) => s.pattern === `${c}(...)`)) }; };
+/** What is followed through functions. `own`: functions that must not count as making the value safe. */
+const KINDS: Record<string, (escape: string[], p: Passers, own: string[]) => any> = {
+  "php-sql-from-request": (_, p, own) => sqlRule("", "MEDIUM", [...p.prints, ...own], [
+    argument("$DB::$RUN($ARG, ...)", "$ARG", matches("$DB", String.raw`^\\?(\w+\\)*DB$`), matches("$RUN", `^(${RAW_SQL.join("|")})$`)),
+    argument("$Q->$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|fromRaw)$")), ...SQL_SINKS, ...SQL_BUILT,
+  ]),
+  "php-command-from-request": (_, p, own) => commandRule("", "MEDIUM", { ...p, prints: [...p.prints, ...own] }, CHECKED),
+  "php-file-name-from-request": (_, p, own) => ({ ...checkedFileRule(throughOwnCode([...p.namesFile, ...own], [...FILE_FIRST, ...FILE_SECOND, ...CHECKS])),
+    "pattern-sinks": [...FILE_FIRST.filter((f) => !FILE_ONLY_LOOKS.test(f)).map((f) => argument(`${f}($ARG, ...)`)), ...FILE_SECOND.filter((f) => !FILE_ONLY_LOOKS.test(f)).map((f) => argument(`${f}($FROM, $ARG, ...)`))] }),
+  "php-include-from-request": (_, p, own) => ({ ...checkedFileRule(throughOwnCode([...p.namesFile, ...own], ["include", "include_once", "require", "require_once", ...CHECKS])), severity: "ERROR",
+    message: "Visitor input decides which file is included, so a visitor can read or run other files on the server. Choose from a fixed list instead.", metadata: meta("Path Traversal", "HIGH", "MEDIUM"),
+    "pattern-sinks": each(["include($X)", "include_once($X)", "require($X)", "require_once($X)"]) }),
+  "php-code-from-request": (_, p, own) => ({ ...commandRule("", "MEDIUM", { ...p, prints: [...p.prints, ...own] }, CHECKED),
+    message: "Visitor input is run as PHP code, so a visitor may run code of their own. Do not use eval() for this.", metadata: meta("Code Injection", "HIGH", "MEDIUM"), "pattern-sinks": [argument("eval($ARG)")] }),
+  "echo-from-request": (escape, p, own) => echoRule(escape, "", "MEDIUM", [throughOwnCode([...p.prints, ...own], WRITES_PAGE), asKey]),
+};
+/**
+ * The functions that put one of their parameters in a dangerous place. Which functions of the project hand their input back is left out here:
+ * following a value through those as well, inside every large function, took three times as long and found little more.
+ */
+export const phpCarrierRules = (escape: string[]) => JSON.stringify({ rules: Object.entries(KINDS).map(([id, make]) => ({ ...make(escape, NO_PASSERS, []), id, severity: "INFO", message: "$GIVEN", "pattern-sources": GIVEN })) });
+/** Calls of those functions. One rule per kind of mistake, because every rule costs time. Which function it is, and which place the value has, is looked up afterwards. */
+export const phpCallRules = (carriers: Carrier[], given: boolean, escape: string[], p: Passers) => JSON.stringify({ rules: [...Map.groupBy(carriers, (c) => c.kind)].map(([id, list]) => {
+  const names = [...new Set(list.map((c) => c.name))].sort(), rule = KINDS[id]!(escape, p, names);
+  return { ...rule, id, ...(given ? { message: "$GIVEN", "pattern-sources": GIVEN } : {}), "pattern-sinks": ["$F", "$O->$F", "$O::$F"].map((call) => argument(`${call}(..., $ARG, ...)`, "$ARG", matches("$F", String.raw`(?i)^\\?${oneOf(names)}$`))) };
+}) });
+/** Whether a file really reads something from a visitor in a way that the rules know. */
+export const readsPhpInput = (text: string) => PHP_READS.test(text);
+const PHP_READS = new RegExp(String.raw`\$_(?:GET|POST|REQUEST|COOKIE)\b|\$_SERVER\s{0,9}\[\s{0,9}["']?(?:HTTP_|QUERY_STRING|REQUEST_URI|PATH_INFO|PHP_SELF)|\bfilter_input|php:\/\/input|\bget_query_var\s{0,9}\(|(?<![\w>:])request\s{0,9}\(|(?:request|req|input)(?:\(\))?\s{0,20}(?:->|::)\s{0,9}(?:(?:query|request|cookies|headers|attributes)\s{0,20}->\s{0,9})?(?:${READS})\s{0,9}\(|\buse\s+Illuminate\\Http\\Request\b`, "i");
 
 export const phpRules = (escape: string[], passers: Passers): object[] => [
   echoRule(escape, "echo-from-request", "MEDIUM", [throughOwnCode(passers.prints, WRITES_PAGE), asKey], fromSession(passers)),

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { carriersFrom, importsOf, rightObject } from "../src/carry.ts";
+import { carriersFrom, importsOf, isArgument, phpImports, phpNames, rightObject } from "../src/carry.ts";
 import { scanSource } from "../src/code.ts";
 import { findProgram } from "../src/programs.ts";
 
@@ -51,4 +51,35 @@ test("follows visitor input through the project's own functions into other files
   // A changed file is judged with the help of files that did not change.
   const part = await scanSource(root, () => false, { exactly: new Set([join(root, "shop/views.py")]) });
   assert.ok(typeof part !== "string"); assert.equal(part.issues.filter((i) => /-through-function$/.test(i.rule)).length, 3);
+});
+
+test("finds what a PHP file uses by name, and which argument a value is", () => {
+  const names = phpNames(new Map([["a/db.php", "<?php\nfunction find_it($x) {}\n"], ["b/db.php", "<?php\nfunction find_it($x) {}\n"], ["src/Models/User.php", "<?php\nfinal class User { function find_it() {} }"], ["src/Other/User.php", "<?php\nclass User {}"], ["src/T.php", "<?php\ntrait T {}"]]));
+  assert.deepEqual(phpImports("a/index.php", "<?php find_it(1);", names), ["a/db.php"]);
+  assert.deepEqual(phpImports("src/C.php", "<?php\nuse App\\Models\\User;\nclass C { use T; function a(User $u) {} }", names).sort(), ["src/Models/User.php", "src/T.php"]);
+  const c = { kind: "k", name: "go", at: 1, param: "$x", file: "a.php", owner: "" };
+  for (const [text, want] of [["go(1, VALUE)", true], ["go(VALUE, 1)", false], ["go('a,b', f(1, 2) . VALUE)", true], ["go([1, 2],\n  trim(VALUE))", true], ["x(VALUE)", false], ["go(1, 2, VALUE)", false]] as [string, boolean][]) {
+    const before = text.slice(0, text.indexOf("VALUE")).split("\n");
+    assert.equal(isArgument(text, before.length, before.at(-1)!.length + 1, c), want, text);
+  }
+});
+
+const PHP_PROJECT: Record<string, string> = {
+  "index.php": "<?php\nrequire_once __DIR__ . '/lib/db.php';\n$a = find_user($_GET['name']); // BAD\n$b = by_id($_GET['id']); // OK\n$c = safe_user($_GET['name']); // OK\nrun_ping(2, $_POST['host']); // BAD\nrun_ping($_POST['host'], 'localhost'); // OK\nshow_error($_GET['m']); // BAD\nshow_safe($_GET['m']); // OK\nload_page($_GET['page']); // BAD\nlookup($_GET['q']); // BAD\nread_doc($_GET['f']); // BAD\nread_doc(basename($_GET['f'])); // OK\nfind_user(intval($_GET['name'])); // OK\n$p = $_GET[\"page\"]; if (in_array($p, [\"a\", \"b\"])) { load_page($p); } // OK\n$q = trim($_POST[\"q\"]);\nfind_user(\n  $q); // BAD\n",
+  "lib/db.php": "<?php\nfunction find_user($name) { global $db; return mysqli_query($db, \"SELECT * FROM users\n   WHERE name = '\" . $name . \"'\"); }\nfunction by_id(int $id) { global $db; return mysqli_query($db, \"SELECT * FROM users WHERE id = $id\"); }\nfunction safe_user($name) { global $db; $s = $db->prepare(\"SELECT * FROM users WHERE name = ?\"); $s->execute([$name]); return $s; }\nfunction run_ping($times, $host = 'x') { return shell_exec(\"ping -c 1 \" . $host); }\nfunction show_error($message) { echo \"<p>\" . $message . \"</p>\"; }\nfunction show_safe($message) { echo \"<p>\" . htmlspecialchars($message) . \"</p>\"; }\nfunction load_page($page) { include \"pages/\" . $page . \".php\"; }\nfunction lookup($q) { return find_user(trim($q)); }\nfunction read_doc($f) { return file_get_contents(\"docs/\" . $f); }\n",
+  "src/Models/Other.php": "<?php\nnamespace App\\Models;\nclass Other { public function find($x) { return $x; } public static function byName($n) { return 1; } }\n",
+  "src/Models/User.php": "<?php\nnamespace App\\Models;\nclass User {\n    public function __construct(private \\PDO $pdo) {}\n    public function find(string $email, ?string $order = null): array {\n        $sql = \"SELECT * FROM users WHERE email = '$email'\";\n        return $this->pdo->query($sql)->fetchAll();\n    }\n    public static function byName($n) { return DB::select(\"select * from users where name = '$n'\"); }\n    public function count($x) { return strlen($x); }\n}\n",
+  "src/UserController.php": "<?php\nnamespace App;\nuse App\\Models\\User;\nuse App\\Models\\Other;\nclass UserController {\n    public function __construct(private User $users, private Other $others) {}\n    public function a($request) { return $this->users->find($_GET['email']); } // BAD\n    public function b() { return $this->others->find($_GET['email']); } // OK\n    public function c() { return User::byName($_POST['n']); } // BAD\n    public function d() { return Other::byName($_POST['n']); } // OK\n    public function e() { return $this->users->count($_GET['email']); } // OK\n    public function f() { return $this->users->find('a@b.c', $_GET['email']); } // OK\n}\n"
+};
+test("follows visitor input through the project's own PHP functions into other files", { skip: !(process.env.REPOGUARD_SEMGREP ?? findProgram("semgrep")) }, async () => {
+  const root = await mkdtemp(join(tmpdir(), "rg-carry-php-"));
+  for (const [f, text] of Object.entries(PHP_PROJECT)) { await mkdir(dirname(join(root, f)), { recursive: true }); await writeFile(join(root, f), text); }
+  const r = await scanSource(root, () => false);
+  assert.ok(typeof r !== "string", String(r));
+  const want = Object.entries(PHP_PROJECT).flatMap(([f, t]) => t.split("\n").flatMap((l, i) => (/\/\/ BAD$/.test(l) ? [`${f}:${i + 1}`] : []))).sort();
+  const found = r.issues.filter((i) => /-through-function$/.test(i.rule));
+  assert.equal(want.length, 9);
+  assert.deepEqual(found.map((i) => `${i.file}:${i.line}`).sort(), want);
+  assert.ok(found.every((i) => i.sure === "possible"));
+  assert.match(found.find((i) => i.file === "index.php")!.message, /through find_user\(\) in lib\/db\.php/);
 });

@@ -111,7 +111,7 @@ export async function checkPlan(project: Collected, steps: Step[], warnings: str
       // With an environment or lockfile in the picture, a plain requirements file adds nothing.
       const graph = dep.origins.filter((o) => o.manager !== "pip");
       for (const origin of graph.length ? graph : dep.origins) {
-        const members = project.deps.filter((d) => d.ecosystem === eco && d.origins.some((o) => o.file === origin.file));
+        const members = project.deps.filter((d) => d.ecosystem === eco && d.origins.some((o) => o.file === origin.file && !(o.expected && o.via))); // what is only expected to come along moves with the package that brings it
         const byName = Map.groupBy(members, (d) => norm(d.name));
         const python = project.pythons.get(origin.file);
 

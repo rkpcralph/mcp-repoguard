@@ -110,6 +110,7 @@ async function licenseOf(d: Dep): Promise<string | undefined> {
     for (const v of (await getJson(`https://repo.packagist.org/p2/${id}.json`)).packages?.[id] ?? []) { if (v.license) license = v.license; if (String(v.version).replace(/^v/, "") === d.version) { found = list(license === "__unset" ? [] : license).join(" OR "); break; } }
   } else if (d.ecosystem === "Hex") found = list((await getJson(`https://hex.pm/api/packages/${encodeURIComponent(d.name)}`)).meta?.licenses).join(" AND ");
   else if (d.ecosystem === "Pub") found = ((await getJson(`https://pub.dev/api/packages/${encodeURIComponent(d.name)}/score`)).tags ?? []).flatMap((t: string) => { const m = /^license:(?!fsf-libre|osi-approved|unknown)(.+)$/.exec(t); return m ? [m[1]!.toUpperCase()] : []; }).join(" AND ");
+  else if (d.ecosystem === "CRAN" || d.ecosystem === "Bioconductor") throw new Error("no license source for R packages");
   else return undefined;
   await cacheSet(key, found ?? "");
   return found;

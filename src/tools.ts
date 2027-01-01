@@ -16,6 +16,7 @@ import {
   registryInfo, releaseLine, resultKey, severityOf,
 } from "./intel.ts";
 import { type Collected, type Dep, type Gap, type Origin, collectDeps, isPrivateName, pyName, withSharedListings } from "./lockfiles.ts";
+import { addPulled } from "./pulled.ts";
 import { doubtfulNames, lookalike } from "./names.ts";
 import { pepSatisfies } from "./ranges.ts";
 import { type RuntimeResult, checkRuntimes, collectRuntimes } from "./runtimes.ts";
@@ -86,6 +87,7 @@ async function plan(project: Collected, items: { r: PackageResult; dep: Dep }[],
 }
 
 function origin(o: Origin): string {
+  if (o.expected && o.via?.length) return `${o.file}, pulled in by ${o.via.join(" > ")}: the version a new install gets`;
   if (o.expected) return `${o.file}: not installed here, this is the version a new install gets`;
   if (o.via?.length) return `${o.file}, pulled in by ${o.via.length > 5 ? [...o.via.slice(0, 2), "…", o.via.at(-1)].join(" > ") : o.via.join(" > ")}`;
   return `${o.file}${o.direct === true ? ", direct dependency" : o.direct === false ? ", indirect dependency" : ""}`;
@@ -127,6 +129,7 @@ export async function dependencies(a: DepArgs, remember = true): Promise<Outcome
       else all.push({ ecosystem: "PyPI", name, version, origins: [{ file, manager: "pip", expected: true }] });
     } catch (e) { if (!(e instanceof NotFound)) warnings.push(`${name}: could not ask PyPI which version applies (${(e as Error).message})`); }
   }));
+  await addPulled(project);
   const deps = a.include_dev === false ? all.filter((d) => !d.dev) : all;
   const full = a.detail === "full";
   const results = deps.length ? await checkPackages(deps, warnings, gaps) : new Map<string, PackageResult>();

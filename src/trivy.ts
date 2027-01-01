@@ -1,7 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { findProgram, howTo, start } from "./programs.ts";
+import { findProgram, howTo, start, withFolder } from "./programs.ts";
 import { compareVersions } from "./versions.ts";
 
 /** 0.69.4 was a compromised release, and later versions fixed path traversal flaws. */
@@ -12,8 +9,7 @@ export async function trivy(args: string[], timeout: number, extraEnv: Record<st
   const program = process.env.REPOGUARD_TRIVY ?? findProgram("trivy");
   if (!program) return `Trivy is not installed. To install it: ${howTo("install", "trivy")}`;
   // Run from an empty folder: a scanned project could otherwise switch checks off with its own trivy.yaml or .trivyignore.
-  const cwd = await mkdtemp(join(tmpdir(), "repoguard-trivy-"));
-  try {
+  return withFolder("trivy", async (cwd) => {
     const opts = { cwd, maxBuffer: 512 * 1024 * 1024, env: { ...process.env, ...extraEnv, TRIVY_DISABLE_TELEMETRY: "true", TRIVY_SKIP_VERSION_CHECK: "true" } };
     const version = String(JSON.parse((await start(program, ["version", "--format", "json"], { ...opts, timeout: 20_000 })).stdout).Version);
     if (compareVersions(version, MINIMUM) < 0) return `Trivy ${version} is too old; ${MINIMUM} or newer is needed because of known security problems. To update it: ${howTo("upgrade", "trivy", program)}`;
@@ -29,7 +25,5 @@ export async function trivy(args: string[], timeout: number, extraEnv: Record<st
     if (typeof report?.SchemaVersion !== "number") throw new Error("Trivy gave an unexpected answer");
     report.unreadable = [...new Set([...stderr.matchAll(/^\S+\s+ERROR\s[^\n]*?\bfile_path="([^"\n]{1,500})"/gm)].map((m) => m[1]!.replace(/\\+/g, "/")))];
     return report;
-  } finally {
-    await rm(cwd, { recursive: true, force: true });
-  }
+  });
 }

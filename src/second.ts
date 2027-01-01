@@ -1,7 +1,7 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PackageRef } from "./intel.ts";
+import { withFolder } from "./programs.ts";
 import { trivy } from "./trivy.ts";
 import { compareVersions } from "./versions.ts";
 
@@ -27,8 +27,7 @@ async function look(pkgs: PackageRef[]): Promise<any[][] | string> {
   const components = purls.flatMap((u, i) => (u ? [{ type: "library", name: pkgs[i]!.name, version: pkgs[i]!.version, purl: u, "bom-ref": `p${i}` }] : []));
   const out: any[][] = pkgs.map(() => []);
   if (!components.length) return out;
-  const dir = await mkdtemp(join(tmpdir(), "repoguard-list-"));
-  try {
+  return withFolder("list", async (dir) => {
     const file = join(dir, "packages.cdx.json");
     await writeFile(file, JSON.stringify({ bomFormat: "CycloneDX", specVersion: "1.5", version: 1, components }));
     // The memory cache lets several scans run at the same time.
@@ -40,9 +39,7 @@ async function look(pkgs: PackageRef[]): Promise<any[][] | string> {
       out[Number(at)]!.push(v);
     }
     return out;
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  });
 }
 
 /** Versions named in a fix text such as "~> 5.2.4, >= 5.2.4.3" or "4.17.21, 5.0.0". Some are only the edge of a range, so they are tried first. */
