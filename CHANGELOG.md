@@ -1,0 +1,46 @@
+# Changelog
+
+What changed in each version, newest first. Installed copies update themselves after a release.
+
+## 0.12.0 (not released yet)
+
+- Automatic checks also look at the packages that a new package brings along, and stop an install that brings malware.
+- Packages that were just added to a project file are checked before they are installed or built.
+- Commands of Deno, Go, Maven, Gradle, Dart, Flutter and `npm create` are recognized.
+- `scan_dependencies` also checks what the packages in a `pom.xml` or requirements file pull in.
+- `pylock.toml` and `renv.lock` (R) are read.
+- `scan_code` follows visitor input between PHP files.
+- Scanners and their temporary folders are cleaned up when repoguard is stopped.
+
+## 0.11.1 (2026-12-29)
+
+- With automatic checks on, code that just changed is checked in the background. If you switched automatic checks on before this version, run `interactive on` once more.
+- `scan_code` follows visitor input between JavaScript, TypeScript and Python files.
+- The secrets check covers text files up to 20 MB.
+
+## 0.11.0 (2026-12-29)
+
+- New: automatic checks in Claude Code, off by default. Switch them on with `interactive on`.
+- New: `review_access` lists the pages and addresses of a web project with their login and role checks.
+- Fewer false alarms in `scan_code`.
+
+## 0.10.0 (2026-12-29)
+
+- `scan_code` finds more mistakes in JavaScript, TypeScript, Python and PHP, and repeat scans are faster.
+- New: a GitHub action that checks every change to a project.
+
+## 0.9.0 (2026-12-29)
+
+- New: `scan_ai_settings`, `list_outdated` and `scan_licenses`.
+- Package names that look like a well-known one are pointed out.
+- Upgrade conflicts are also found for Ruby and Rust.
+
+## 0.8.1 (2026-12-29)
+
+- Far fewer false alarms in PHP code.
+
+## 0.8.0 (2026-12-28)
+
+- Works on Windows and Linux.
+- Installed copies update themselves to signed releases.
+- Configuration findings are accepted per place instead of per file.

@@ -295,6 +295,10 @@ A project from someone else can be scanned safely. Links to places outside the p
 - `scan_code` can give false alarms. Checks written as a pattern (`preg_match`, regular expressions) are not recognized as making a value safe everywhere, so a possible mistake can be a false alarm.
 - The last scan is remembered in the cache folder; clearing it resets "since the last scan".
 
+## Help and changes
+
+Something wrong or unclear? [Open an issue](https://github.com/rkpcralph/mcp-repoguard/issues/new/choose). Report security problems in repoguard itself privately, as described in [SECURITY.md](SECURITY.md). [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
 ## Development
 
     npm install
@@ -303,7 +307,7 @@ A project from someone else can be scanned safely. Links to places outside the p
 
 Once a month, GitHub refreshes the list of popular package names, takes small package updates that are at least a week old, rebuilds and tests, and opens a pull request with the result (`.github/workflows/upkeep.yml`). It never merges or releases by itself.
 
-To release: raise the version in `package.json` and `src/version.ts`, build, merge to `main`, wait for the tests on GitHub, then run `npm run release`. This needs the signing key.
+To release: raise the version in `package.json` and `src/version.ts`, put the date in `CHANGELOG.md`, build, merge to `main`, wait for the tests on GitHub, then run `npm run release`. This needs the signing key.
 
 ## License
 
