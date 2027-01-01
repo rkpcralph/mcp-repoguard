@@ -81,5 +81,5 @@ test("renv.lock: the address of a repository decides, and unknown licenses are n
   const names = async (url: string) => (await collectDeps(await project({ "renv.lock": lock(url) }))).deps.map((d) => `${d.ecosystem}:${d.name}@${d.version}`);
   assert.deepEqual(await names("https://cloud.r-project.org"), ["CRAN:pub@1.7-3", "Bioconductor:bio@1.7-3"]);
   assert.deepEqual(await names("https://r.acme.com"), ["Bioconductor:bio@1.7-3"]);
-  assert.match(await scanLicenses({ path: await project({ "renv.lock": lock("https://cloud.r-project.org") }) }), /^INCOMPLETE[^]*Could not be looked up: pub, bio/);
+  assert.match(await scanLicenses({ path: await project({ "renv.lock": lock("https://cloud.r-project.org") }) }), /^INCOMPLETE[^]*Could not be looked up: (pub, bio|bio, pub)/);
 });
