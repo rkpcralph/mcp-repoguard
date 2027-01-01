@@ -2,15 +2,52 @@ import { posix } from "node:path";
 import { closing, functionsOf, withoutComments } from "./entrances.ts";
 
 /**
- * Follows visitor input from one JavaScript or Python file into another. Semgrep looks at one function at a time, so this first finds the
+ * Follows visitor input from one JavaScript, Python or PHP file into another. Semgrep looks at one function at a time, so this first finds the
  * project's own functions that put a parameter in a command, a query and so on ("carriers"), and then treats a call of those as dangerous.
  */
 export interface Carrier { kind: string; name: string; /** Which argument it is, from 0, and what the function calls it. */ at: number; param: string; file: string; owner: string }
 
 const JS = /\.([cm]?[jt]s|[jt]sx)$/i;
+const PHP = /\.(php|phtml|inc)$/i;
 export const canCarry = (file: string) => JS.test(file) || /\.py$/i.test(file);
+export const isPhp = (file: string) => PHP.test(file);
+/** The same for PHP: a function with a parameter, and a dangerous place with a variable in it. */
+const phpMay = (text: string) => /\bfunction\b[^(){}]{0,100}\([^()]{0,1000}\$/i.test(text) && /["']\s{0,20}(select\b[\s\S]{1,2000}\bfrom|update\b[\s\S]{1,500}\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s|(?:->|::|\b)(?:query|exec|executeQuery|executeStatement|createQuery|multi_query|real_query|get_(?:results|row|var|col)|prepare|raw|\w{1,20}Raw|select|selectOne|statement|unprepared|mysqli_(?:multi_)?query|pg_query|shell_exec|system|passthru|popen|proc_open|eval|write|setBody|setContent|response|Response|file|readfile|file_get_contents|file_put_contents|parse_ini_file|simplexml_load_file|highlight_file|fopen|unlink|copy|rename|mkdir|rmdir|opendir|scandir|glob|gz\w+|readgzfile|zip_open|chmod|chown|chgrp|symlink|link|readlink|tempnam|move_uploaded_file|show_source|opcache_compile_file)\s{0,9}\([^;]{0,1000}\$|\b(?:echo|print|exit|die|include|include_once|require|require_once)\b[^;]{0,1000}\$/i;
 /** Words without which no function can be a carrier. Saves Semgrep from reading files for nothing. */
-export const mayCarry = (file: string, text: string) => (JS.test(file) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text);
+export const mayCarry = (file: string, text: string) => (PHP.test(file) ? phpMay(text) : (JS.test(file) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text));
+
+const plainFunctions = (text: string) => [...text.matchAll(/(?<![\w$>:\\])function\s+&?\s*(\w+)\s*\(/g)].map((m) => m[1]!.toLowerCase());
+/** Where the functions and classes of a PHP project are. Those have one name for the whole project, and are normally loaded without naming the file. */
+export function phpNames(texts: Map<string, string>): Map<string, string[]> {
+  const out = new Map<string, string[]>(), add = (k: string, f: string) => { const l = out.get(k); if (!l) out.set(k, [f]); else if (!l.includes(f)) l.push(f); };
+  for (const [f, text] of texts) {
+    // Functions inside a class only count together with their class.
+    if (!/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s+\w/m.test(text)) for (const n of plainFunctions(text)) add(`${n}()`, f);
+    for (const m of text.matchAll(/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait)\s+(\w+)/gm)) add(m[1]!.toLowerCase(), f);
+  }
+  return out;
+}
+/** The project's own PHP files that a file uses, by the names in it. */
+export function phpImports(file: string, text: string, names: Map<string, string[]>): string[] {
+  const out = new Set<string>(), shared = (f: string) => { const a = f.split("/"), b = file.split("/"); let n = 0; while (n < a.length && a[n] === b[n]) n++; return n; };
+  // Many files with the same name are separate programs in one folder: only the closest ones can be meant.
+  const near = (list: string[] = []) => { const best = Math.max(...list.map(shared)); const l = list.filter((f) => shared(f) === best); return l.length <= 3 ? l : []; };
+  const spaces = new Map([...text.matchAll(/^\s*use\s+\\?([\w\\]+)(?:\s+as\s+(\w+))?\s*;/gm)].map((m) => { const last = m[1]!.split("\\").at(-1)!; return [(m[2] ?? last).toLowerCase(), m[1]!]; }));
+  const ofClass = (last: string) => {
+    const full = spaces.get(last), real = full ? full.split("\\").at(-1)!.toLowerCase() : last, list = names.get(real) ?? [];
+    // "use App\Models\User" belongs to .../Models/User.php, when the folders follow the names.
+    const tail = full ? `${full.split("\\").slice(-2).join("/")}.php`.toLowerCase() : "", exact = tail ? list.filter((f) => f.toLowerCase().endsWith(tail)) : [];
+    for (const f of near(exact.length ? exact : list)) out.add(f);
+  };
+  for (const m of text.matchAll(/(?<![\w$\\>])(?:new\s+)?\\?((?:\w+\\)*[A-Za-z_]\w*)\s*(\(|::|\s\$\w)/g)) {
+    const last = m[1]!.split("\\").at(-1)!.toLowerCase(), call = m[2] === "(" && !/^new\b/.test(m[0]);
+    if (call) { for (const f of near(names.get(`${last}()`))) out.add(f); continue; }
+    ofClass(last);
+  }
+  for (const m of text.matchAll(/\b(?:extends|use|implements)\s+\\?([\w\\]+)/g)) ofClass(m[1]!.split("\\").at(-1)!.toLowerCase());
+  out.delete(file);
+  return [...out];
+}
 
 /** The project's own files that a file loads. */
 export function importsOf(file: string, text: string, files: Set<string>, ends: Map<string, string[]>): string[] {
@@ -44,6 +81,19 @@ export function importsOf(file: string, text: string, files: Set<string>, ends: 
   return [...out];
 }
 
+/** Whether the value at this place in the text is the right argument of a call of this function. */
+export function isArgument(text: string, line: number, col: number, { name, at }: Carrier): boolean {
+  let from = 0; for (let n = 1; n < line; n++) { from = text.indexOf("\n", from) + 1; if (!from) return false; }
+  const spot = from + col - 1, start = Math.max(0, spot - 5000), near = text.slice(start, spot);
+  for (const m of [...near.matchAll(new RegExp(String.raw`(?<![\w$])${name}\s{0,20}\(`, "gi"))].reverse()) {
+    let n = 0, i = start + m.index + m[0].length;
+    for (; i < spot; i++) { const c = text[i]!; if ("([{".includes(c)) i = closing(text, i, 5000, true) - 1; else if (")]}".includes(c)) { n = -1; break; } else if (c === '"' || c === "'") { for (i++; i < text.length && text[i] !== c; i++) if (text[i] === "\\") i++; } else if (c === ",") n++; }
+    // Past the place itself: it stands inside something within the argument.
+    if (n === at) return true;
+  }
+  return false;
+}
+
 /** The parameters of a function, cut at the commas between them. */
 function parameters(text: string): string[] {
   const arrow = /^[^(=]*=\s*(?:async\s+)?(\w+)\s*=>/.exec(text); if (arrow) return [arrow[1]!];
@@ -57,7 +107,8 @@ function parameters(text: string): string[] {
 const COMMON_NAME = /^(get|find|first|all|value|load|fetch|read|call|invoke|make|create|handle|run|execute|exec|process|query|raw|update|delete|remove|save|search|add|set|list|send|write|open|request|post|put|patch|insert|upsert|select|start|parse|check|init|index|show|store|render|log)(One|Many|All|First|Item|Items|By[A-Z]\w*|_by_\w+|_one|_many|_all)?$/i;
 const word = (s: string) => s.replace(/\W/g, "").toLowerCase();
 /** Whether the call at this line is about the object that the function belongs to. */
-export function rightObject(text: string, line: number, c: Carrier): boolean {
+export function rightObject(text: string, line: number, c: Carrier, file = ""): boolean {
+  if (PHP.test(c.file)) return rightPhp(text, line, c, file);
   const before = text.split("\n").slice(Math.max(0, line - 6), line).join("\n"), call = [...before.matchAll(new RegExp(String.raw`(?:([A-Za-z_$][\w$]*)\s*(?:\(\s*\))?\s*[?!]?\.\s*)?(?<![\w$])${c.name}\s*\(`, "g"))].at(-1), object = call?.[1];
   if (!object) return true;
   const made = new RegExp(String.raw`(?<![\w$.])${object.replaceAll("$", "\\$")}\s*(?::[^=\n]{1,80})?=\s*(?:await\s+)?(new\s+)?([A-Z]\w*)\s*\(`).exec(text);
@@ -67,20 +118,43 @@ export function rightObject(text: string, line: number, c: Carrier): boolean {
   return own.some((w) => o.includes(w) || (o.length > 3 && w.includes(o) && !/^(service|model|client|repo|repository|controller|manager|database|store)$/.test(o)));
 }
 
+function rightPhp(text: string, line: number, c: Carrier, file: string): boolean {
+  const lines = text.split("\n"), before = lines.slice(Math.max(0, line - 6), line).join("\n"), last = before.lastIndexOf("\n") + 1, own = c.owner.toLowerCase();
+  const found = [...before.matchAll(new RegExp(String.raw`(?:(\$\w+(?:\s*\??->\s*\w+)*(?:\(\s*\))?|[\w\\]+(?:\(\s*\))?|\))\s*(\??->|::)\s*)?(?<![\w$])${c.name}\s*\(`, "gi"))].filter((m) => !/\bfunction\s+&?$/.test(before.slice(0, m.index))), here = found.filter((m) => m.index + m[0].length > last);
+  // The value can stand a few lines below the name of the function.
+  return (here.length ? here : found.slice(-1)).some((m) => {
+    const object = m[1], stem = (s: string) => s.split("\\").at(-1)!.toLowerCase();
+    // A plain call can only be a plain function.
+    if (!m[2]) return !own;
+    if (!own) return false;
+    if (/^\$this$/i.test(object!) || /^(self|static|parent)$/i.test(object!)) return file === c.file || new RegExp(String.raw`\b(extends|use)\s[^;{]*\b${c.owner}\b`, "i").test(text);
+    if (m[2] === "::") { const as = new RegExp(String.raw`\buse\s+[\w\\]*?(\w+)\s+as\s+${stem(object!)}\s*;`, "i").exec(text)?.[1]; return (as ?? stem(object!)).toLowerCase() === own; }
+    const name = /(\w+)(?:\(\s*\))?$/.exec(object!)?.[1];
+    if (!name) return !COMMON_NAME.test(c.name);
+    const made = new RegExp(String.raw`(?:\$|->\s*)${name}\s*=\s*&?\s*new\s+([\w\\]+)`, "i").exec(text)?.[1] ?? new RegExp(String.raw`(?<![\w$>])([A-Z][\w\\]*)\s+&?\$${name}\b`).exec(text)?.[1];
+    // An interface or a parent often has a longer or shorter form of the same name.
+    if (made) { const t = stem(made); return t === own || (t.length > 4 && own.length > 4 && (t.includes(own) || own.includes(t.replace(/interface$|contract$|^abstract/, "")))); }
+    if (!COMMON_NAME.test(c.name)) return true;
+    const o = word(name); return o.includes(own) || (o.length > 3 && own.includes(o));
+  });
+}
+
 /** Turns what Semgrep found (a parameter reaches a dangerous place) into the function it is about. */
 export function carriersFrom(file: string, source: string, found: { kind: string; given: string; line: number; col: number }[]): Carrier[] {
   if (!found.length) return [];
-  const kind = JS.test(file) ? "js" as const : "py" as const, code = withoutComments(source, kind), list = functionsOf({ file, kind, code }), starts = [0];
+  const kind = JS.test(file) ? "js" as const : PHP.test(file) ? "php" as const : "py" as const, code = withoutComments(source, kind), list = functionsOf({ file, kind, code }), starts = [0];
   for (let i = code.indexOf("\n"); i >= 0; i = code.indexOf("\n", i + 1)) starts.push(i + 1);
   const out = new Map<string, Carrier>();
   for (const f of found) {
-    const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = /^\w+$/.test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given}(?![\w$])`) : undefined;
+    const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = (kind === "php" ? /^\$\w+$/ : /^\w+$/).test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given.replace("$", "\\$")}(?![\w$])`) : undefined;
     if (!given) continue;
     // Only the name of the parameter counts, not its type or default value.
-    const place = (x: { text: string }) => parameters(x.text).filter((p, i) => kind === "js" || (p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))))
+    const place = (x: { text: string }) => parameters(x.text).filter((p, i) => kind !== "py" || (p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))))
       .findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]!));
     // The parameter can belong to a function further out than the one in which it is used.
     const fn = list.filter((x) => x.start <= at && at < x.end && !/^\s*class\b/.test(x.text)).sort((a, b) => b.start - a.start).find((x) => place(x) >= 0), n = fn ? place(fn) : -1;
+    // PHP itself turns these into a number, or refuses anything else.
+    if (kind === "php" && fn && /^(?:(?:private|public|protected|readonly)\s+)*\??(int|float|bool)\s/i.test(parameters(fn.text)[n]!)) continue;
     if (!fn || n > 7 || !/^[A-Za-z_]\w*$/.test(fn.name) || /^(constructor|__\w+__)$/.test(fn.name)) continue;
     out.set(`${f.kind}|${fn.name}|${n}|${fn.owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file, owner: fn.owner });
   }

@@ -6633,7 +6633,7 @@ var require_discriminator = __commonJS({
       error: error62,
       code(cxt) {
         const { gen, data, schema, parentSchema, it } = cxt;
-        const { oneOf } = parentSchema;
+        const { oneOf: oneOf2 } = parentSchema;
         if (!it.opts.discriminator) {
           throw new Error("discriminator: requires discriminator option");
         }
@@ -6642,7 +6642,7 @@ var require_discriminator = __commonJS({
           throw new Error("discriminator: requires propertyName");
         if (schema.mapping)
           throw new Error("discriminator: mapping is not supported");
-        if (!oneOf)
+        if (!oneOf2)
           throw new Error("discriminator: requires oneOf keyword");
         const valid = gen.let("valid", false);
         const tag = gen.const("tag", (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(tagName)}`);
@@ -6670,8 +6670,8 @@ var require_discriminator = __commonJS({
           const oneOfMapping = {};
           const topRequired = hasRequired(parentSchema);
           let tagRequired = true;
-          for (let i = 0; i < oneOf.length; i++) {
-            let sch = oneOf[i];
+          for (let i = 0; i < oneOf2.length; i++) {
+            let sch = oneOf2[i];
             if ((sch === null || sch === void 0 ? void 0 : sch.$ref) && !(0, util_1.schemaHasRulesButRef)(sch, it.self.RULES)) {
               const ref = sch.$ref;
               sch = compile_1.resolveRef.call(it.self, it.schemaEnv.root, it.baseId, ref);
@@ -25694,14 +25694,14 @@ var memo = {
       const base2 = inst._zod.parse;
       const wrapped = (payload, ctx) => {
         if (isRecursiveInst === void 0) {
-          const walked = isRecursive(inst, /* @__PURE__ */ new Set(), false);
-          if (walked === NONE) {
+          const walked2 = isRecursive(inst, /* @__PURE__ */ new Set(), false);
+          if (walked2 === NONE) {
             inst._zod.parse = base2;
             if (inst._zod.run === wrapped)
               inst._zod.run = base2;
             return base2(payload, ctx);
           }
-          if (walked === PROVEN || rechecked)
+          if (walked2 === PROVEN || rechecked)
             isRecursiveInst = true;
           else
             rechecked = true;
@@ -33609,9 +33609,9 @@ function generateChecks(doc, ctx, schema, accessor) {
         break;
       }
       case "length_equals": {
-        const exact = numericOperand(def.length, "length_equals");
-        const len = codePointLengthVar(doc, ctx, currentAccessor, `${currentAccessor}.length >= ${exact} && ${currentAccessor}.length <= ${def.length * 2}`);
-        doc.write(`if (${len} !== ${exact}) return INVALID;`);
+        const exact2 = numericOperand(def.length, "length_equals");
+        const len = codePointLengthVar(doc, ctx, currentAccessor, `${currentAccessor}.length >= ${exact2} && ${currentAccessor}.length <= ${def.length * 2}`);
+        doc.write(`if (${len} !== ${exact2}) return INVALID;`);
         break;
       }
       case "min_size":
@@ -46253,7 +46253,7 @@ var StdioServerTransport = class {
 };
 
 // src/updates.ts
-import { tmpdir } from "node:os";
+import { tmpdir as tmpdir2 } from "node:os";
 
 // src/http.ts
 import { createHash } from "node:crypto";
@@ -46329,11 +46329,11 @@ async function mapLimit(items, limit, fn) {
 }
 
 // src/programs.ts
-import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
-import { homedir as homedir2 } from "node:os";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, rmSync, statSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { homedir as homedir2, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join as join2, resolve } from "node:path";
-import { promisify } from "node:util";
 var windows = process.platform === "win32";
 var usual = () => {
   const home = homedir2();
@@ -46353,8 +46353,89 @@ function findProgram(name) {
 }
 var gitPath;
 var git = () => (gitPath ??= findProgram("git")) ?? resolve("/", "git-is-not-installed");
-var exec = promisify(execFile);
-var start = (program, args, options) => /\.[cm]?js$/.test(program) ? exec(process.execPath, [program, ...args], options) : exec(program, args, options);
+var running = /* @__PURE__ */ new Set();
+var folders = /* @__PURE__ */ new Set();
+function stop(child) {
+  if (!child.pid) return;
+  if (windows) spawnSync(join2(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"), ["/pid", String(child.pid), "/t", "/f"], { stdio: "ignore", windowsHide: true, timeout: 1e4 });
+  else try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch {
+  }
+}
+var watching = false;
+function watch() {
+  if (watching) return;
+  watching = true;
+  process.on("exit", () => {
+    for (const c of running) stop(c);
+    for (const f of folders) try {
+      rmSync(f, { recursive: true, force: true });
+    } catch {
+    }
+  });
+  for (const [signal, n] of [["SIGINT", 2], ["SIGTERM", 15], ["SIGHUP", 1]]) process.on(signal, () => process.exit(128 + n));
+}
+async function withFolder(name, use) {
+  watch();
+  const dir = await realpath(await mkdtemp(join2(tmpdir(), `repoguard-${name}-`)));
+  folders.add(dir);
+  try {
+    return await use(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    folders.delete(dir);
+  }
+}
+function awake(ms, done, now = () => Date.now()) {
+  const step = Math.min(1e3, ms);
+  let left2 = ms, last = now();
+  const timer = setInterval(() => {
+    const t = now();
+    left2 -= Math.min(Math.max(0, t - last), step * 5);
+    last = t;
+    if (left2 <= 0) {
+      clearInterval(timer);
+      done();
+    }
+  }, step);
+  return () => clearInterval(timer);
+}
+function start(program, args, { cwd, env, timeout, maxBuffer = 1024 * 1024 }) {
+  watch();
+  const script = /\.[cm]?js$/.test(program);
+  return new Promise((done, fail) => {
+    const child = spawn(script ? process.execPath : program, script ? [program, ...args] : args, { cwd, env, detached: !windows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const out = [], err = [];
+    let size = 0, killed = false, full = false, ended = false;
+    running.add(child);
+    const cancel = timeout ? awake(timeout, () => {
+      killed = true;
+      stop(child);
+    }) : void 0;
+    const take = (list3) => (b) => {
+      size += b.length;
+      if (size > maxBuffer) {
+        full = true;
+        stop(child);
+      } else list3.push(b);
+    };
+    child.stdout.on("data", take(out));
+    child.stderr.on("data", take(err));
+    const end = (problem2, code3) => {
+      if (ended) return;
+      ended = true;
+      cancel?.();
+      running.delete(child);
+      const stdout = Buffer.concat(out).toString("utf8"), stderr = Buffer.concat(err).toString("utf8");
+      if (problem2) fail(Object.assign(new Error(problem2 + (stderr ? `
+${stderr}` : "")), { stdout: full ? "" : stdout, stderr, killed, code: code3 }));
+      else done({ stdout, stderr });
+    };
+    child.on("error", (e) => end(e.message, e.code));
+    child.on("close", (code3, signal) => end(full ? "it printed too much" : killed || code3 !== 0 ? `Command failed (${signal ?? code3}): ${program}` : void 0, code3));
+  });
+}
 function howTo(what, tool2, program = "") {
   if (what === "upgrade" && /[\\/](homebrew|Cellar|\.?linuxbrew)[\\/]/i.test(program)) return `brew upgrade ${tool2}`;
   if (what === "upgrade" && /[\\/]scoop[\\/]/i.test(program)) return `scoop update ${tool2}`;
@@ -46366,7 +46447,7 @@ function howTo(what, tool2, program = "") {
 
 // src/selfupdate.ts
 import { createHash as createHash2, createPublicKey, verify } from "node:crypto";
-import { copyFile, readFile as readFile2, rename as rename2, rm, writeFile as writeFile2 } from "node:fs/promises";
+import { copyFile, readFile as readFile2, rename as rename2, rm as rm2, writeFile as writeFile2 } from "node:fs/promises";
 import { homedir as homedir3 } from "node:os";
 import { join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46450,12 +46531,12 @@ async function install(base2, r, current, target = INSTALLED) {
     }
     return true;
   } finally {
-    await rm(fresh, { force: true });
+    await rm2(fresh, { force: true });
   }
 }
 
 // src/version.ts
-var VERSION = "0.11.1";
+var VERSION = "0.12.0";
 var RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 var RELEASE_KEY = "MCowBQYDK2VwAyEA69Bh14nw+KDCoNeCBKvOLk3sO/2psYoOi6DskJ9kdy4=";
 
@@ -46472,7 +46553,7 @@ async function tool(name) {
   const program = process.env[`REPOGUARD_${name.toUpperCase()}`] ?? findProgram(name);
   if (!program) return void 0;
   const env = { ...process.env, TRIVY_DISABLE_TELEMETRY: "true", TRIVY_SKIP_VERSION_CHECK: "true", SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0" };
-  const { stdout } = await start(program, name === "trivy" ? ["version", "--format", "json"] : ["--version"], { timeout: 2e4, cwd: tmpdir(), env });
+  const { stdout } = await start(program, name === "trivy" ? ["version", "--format", "json"] : ["--version"], { timeout: 2e4, cwd: tmpdir2(), env });
   const have = number4(name === "trivy" ? JSON.parse(stdout).Version : stdout), latest = number4((await getJson(`https://formulae.brew.sh/api/formula/${name}.json`)).versions?.stable);
   return compareVersions(latest, have) > 0 ? `${name === "trivy" ? "Trivy" : "Semgrep"} ${latest} is available, this computer has ${have}. To update it: ${howTo("upgrade", name, program)}` : void 0;
 }
@@ -46550,7 +46631,7 @@ import { join as join4 } from "node:path";
 
 // src/safe.ts
 import { constants } from "node:fs";
-import { lstat, open as open2, realpath } from "node:fs/promises";
+import { lstat, open as open2, realpath as realpath2 } from "node:fs/promises";
 import { dirname, relative, sep } from "node:path";
 import { createContext, Script } from "node:vm";
 var CONTROL = /[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
@@ -46581,12 +46662,12 @@ function decode3(buf) {
   return buf.toString("utf8").replace(/^\ufeff/, "");
 }
 async function onlyInside(root, paths) {
-  const base2 = await realpath(root), folders = /* @__PURE__ */ new Map();
+  const base2 = await realpath2(root), folders2 = /* @__PURE__ */ new Map();
   const inside = [], outside = [];
   for (const path2 of paths) {
     const dir = dirname(path2);
-    if (!folders.has(dir)) folders.set(dir, realpath(dir).then((d) => isInside(base2, d), (e) => e.code === "ENOENT"));
-    if (!isInside(root, path2) || hasControl(relative(root, path2)) || !await folders.get(dir)) {
+    if (!folders2.has(dir)) folders2.set(dir, realpath2(dir).then((d) => isInside(base2, d), (e) => e.code === "ENOENT"));
+    if (!isInside(root, path2) || hasControl(relative(root, path2)) || !await folders2.get(dir)) {
       outside.push(path2);
       continue;
     }
@@ -46596,8 +46677,8 @@ async function onlyInside(root, paths) {
 }
 async function linkTarget(root, path2) {
   try {
-    const target = await realpath(path2);
-    return { state: isInside(await realpath(root), target) ? "inside" : "outside", path: target, file: (await lstat(target)).isFile() };
+    const target = await realpath2(path2);
+    return { state: isInside(await realpath2(root), target) ? "inside" : "outside", path: target, file: (await lstat(target)).isFile() };
   } catch {
     return { state: "broken" };
   }
@@ -46712,8 +46793,8 @@ async function addAccepted(root, a) {
 // src/code.ts
 import { createHash as createHash5 } from "node:crypto";
 import { existsSync as existsSync2 } from "node:fs";
-import { lstat as lstat5, mkdtemp as mkdtemp2, rm as rm3, writeFile as writeFile5 } from "node:fs/promises";
-import { availableParallelism, tmpdir as tmpdir3 } from "node:os";
+import { lstat as lstat5, writeFile as writeFile5 } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join as join8 } from "node:path";
 
 // src/inline.ts
@@ -46772,9 +46853,19 @@ function escapers(php) {
   const held = find(String.raw`(\$[a-z_]\w{0,100})\s{0,20}=\s{0,20}(?:static\s{1,20})?(?:function|fn)\s{0,20}`).filter((n) => /[a-z]/.test(n));
   return [.../* @__PURE__ */ new Set([...plain2, ...held])];
 }
+function oneOf(names) {
+  const sorted = [...new Set(names.map((n) => n.toLowerCase()))].sort(), safe = (c) => c.replace(/[^\w]/, "\\$&");
+  const fold = (list3, at) => {
+    const ends = list3.some((n) => n.length === at), groups = [...Map.groupBy(list3.filter((n) => n.length > at), (n) => n[at])];
+    if (!groups.length) return "";
+    const parts = groups.map(([c, l]) => safe(c) + fold(l, at + 1)), one2 = parts.length === 1 ? parts[0] : `(?:${parts.join("|")})`;
+    return ends ? `(?:${one2})?` : one2;
+  };
+  return fold(sorted, 0);
+}
 var HANDS_BACK = "echo|print|exit|die|eval|trim|ltrim|rtrim|chop|strval|strtolower|strtoupper|ucfirst|lcfirst|ucwords|substr|substr_replace|strstr|stristr|strrchr|strrev|strtr|str_replace|str_ireplace|str_pad|str_repeat|str_split|wordwrap|chunk_split|nl2br|sprintf|vsprintf|implode|join|explode|preg_replace|preg_replace_callback|preg_split|addslashes|stripslashes|stripcslashes|quotemeta|html_entity_decode|htmlspecialchars_decode|urldecode|rawurldecode|base64_decode|hex2bin|json_encode|json_decode|serialize|unserialize|var_export|print_r|http_build_query|parse_url|basename|dirname|pathinfo|iconv|utf8_encode|utf8_decode|filter_var|filter_var_array|settype|max|min|current|reset|end|next|prev|array_\\w+|mb_\\w+|compact|iterator_to_array|call_user_func|call_user_func_array|usort";
 var throughOwnCode = (passers, sinks = []) => {
-  const known = [...passers, ...sinks].map((n) => n.replace("$", "\\$"));
+  const known = [...sinks.map((n) => n.replace("$", "\\$")), ...passers.length ? [oneOf(passers)] : []];
   const functions = [HANDS_BACK, "request|filter_input|filter_input_array|get_query_var|file_get_contents", ...known].join("|");
   return { exact: true, "pattern-either": [
     { patterns: [{ pattern: "$F(...)" }, matches("$F", String.raw`(?i)^(?!\\?(${functions})$)[$a-z_\\][\w\\]*$`)] },
@@ -46909,6 +47000,46 @@ function shortPassers(php) {
   const start2 = new RegExp(String.raw`(\$[a-z_]\w{0,100})\s{0,20}=\s{0,20}(?:static\s{1,20})?fn\s{0,20}\(([^()]{0,300})\)\s{0,20}(?::\s{0,20}\??\w{1,50}\s{0,20})?=>\s{0,20}(?:(?:${HANDS_BACK})\s{0,5}\(\s{0,20})*(?:\(string\)\s{0,5})?(\$\w{1,100})\s{0,20}(?:[;,).]|\?[?:])`, "gi");
   return [...php.matchAll(start2)].filter((m) => /[a-z]/.test(m[1]) && m[2].split(/[\s,&=]+/).includes(m[3])).map((m) => m[1]);
 }
+var GIVEN = [{ patterns: [{ "focus-metavariable": "$GIVEN" }, { "pattern-inside": "function $OWN(..., $GIVEN, ...) { ... }" }] }];
+var FILE_ONLY_LOOKS = /^(file_exists|is_\w+|file(size|mtime|type|perms)|l?stat|touch|exif_read_data|mime_content_type|getimagesize|\w+_file)$/;
+var checkedFileRule = (own3) => {
+  const r = fileRule("", "MEDIUM", [own3, asKey, ...CHECKED]);
+  return { ...r, "pattern-sanitizers": r["pattern-sanitizers"].filter((s) => !CHECKS.some((c) => s.pattern === `${c}(...)`)) };
+};
+var KINDS = {
+  "php-sql-from-request": (_, p, own3) => sqlRule("", "MEDIUM", [...p.prints, ...own3], [
+    argument("$DB::$RUN($ARG, ...)", "$ARG", matches("$DB", String.raw`^\\?(\w+\\)*DB$`), matches("$RUN", `^(${RAW_SQL.join("|")})$`)),
+    argument("$Q->$RUN($ARG, ...)", "$ARG", matches("$RUN", "^(whereRaw|orWhereRaw|havingRaw|orderByRaw|groupByRaw|selectRaw|fromRaw)$")),
+    ...SQL_SINKS,
+    ...SQL_BUILT
+  ]),
+  "php-command-from-request": (_, p, own3) => commandRule("", "MEDIUM", { ...p, prints: [...p.prints, ...own3] }, CHECKED),
+  "php-file-name-from-request": (_, p, own3) => ({
+    ...checkedFileRule(throughOwnCode([...p.namesFile, ...own3], [...FILE_FIRST, ...FILE_SECOND, ...CHECKS])),
+    "pattern-sinks": [...FILE_FIRST.filter((f) => !FILE_ONLY_LOOKS.test(f)).map((f) => argument(`${f}($ARG, ...)`)), ...FILE_SECOND.filter((f) => !FILE_ONLY_LOOKS.test(f)).map((f) => argument(`${f}($FROM, $ARG, ...)`))]
+  }),
+  "php-include-from-request": (_, p, own3) => ({
+    ...checkedFileRule(throughOwnCode([...p.namesFile, ...own3], ["include", "include_once", "require", "require_once", ...CHECKS])),
+    severity: "ERROR",
+    message: "Visitor input decides which file is included, so a visitor can read or run other files on the server. Choose from a fixed list instead.",
+    metadata: meta3("Path Traversal", "HIGH", "MEDIUM"),
+    "pattern-sinks": each(["include($X)", "include_once($X)", "require($X)", "require_once($X)"])
+  }),
+  "php-code-from-request": (_, p, own3) => ({
+    ...commandRule("", "MEDIUM", { ...p, prints: [...p.prints, ...own3] }, CHECKED),
+    message: "Visitor input is run as PHP code, so a visitor may run code of their own. Do not use eval() for this.",
+    metadata: meta3("Code Injection", "HIGH", "MEDIUM"),
+    "pattern-sinks": [argument("eval($ARG)")]
+  }),
+  "echo-from-request": (escape2, p, own3) => echoRule(escape2, "", "MEDIUM", [throughOwnCode([...p.prints, ...own3], WRITES_PAGE), asKey])
+};
+var phpCarrierRules = (escape2) => JSON.stringify({ rules: Object.entries(KINDS).map(([id, make]) => ({ ...make(escape2, NO_PASSERS, []), id, severity: "INFO", message: "$GIVEN", "pattern-sources": GIVEN })) });
+var phpCallRules = (carriers, given, escape2, p) => JSON.stringify({ rules: [...Map.groupBy(carriers, (c) => c.kind)].map(([id, list3]) => {
+  const names = [...new Set(list3.map((c) => c.name))].sort(), rule = KINDS[id](escape2, p, names);
+  return { ...rule, id, ...given ? { message: "$GIVEN", "pattern-sources": GIVEN } : {}, "pattern-sinks": ["$F", "$O->$F", "$O::$F"].map((call2) => argument(`${call2}(..., $ARG, ...)`, "$ARG", matches("$F", String.raw`(?i)^\\?${oneOf(names)}$`))) };
+}) });
+var readsPhpInput = (text2) => PHP_READS.test(text2);
+var PHP_READS = new RegExp(String.raw`\$_(?:GET|POST|REQUEST|COOKIE)\b|\$_SERVER\s{0,9}\[\s{0,9}["']?(?:HTTP_|QUERY_STRING|REQUEST_URI|PATH_INFO|PHP_SELF)|\bfilter_input|php:\/\/input|\bget_query_var\s{0,9}\(|(?<![\w>:])request\s{0,9}\(|(?:request|req|input)(?:\(\))?\s{0,20}(?:->|::)\s{0,9}(?:(?:query|request|cookies|headers|attributes)\s{0,20}->\s{0,9})?(?:${READS})\s{0,9}\(|\buse\s+Illuminate\\Http\\Request\b`, "i");
 var phpRules = (escape2, passers) => [
   echoRule(escape2, "echo-from-request", "MEDIUM", [throughOwnCode(passers.prints, WRITES_PAGE), asKey], fromSession(passers)),
   // The same without that exception. It mostly finds stored data that was looked up with a visitor's id, so it is only a weak hint.
@@ -47119,11 +47250,11 @@ import { posix as posix2 } from "node:path";
 import { posix } from "node:path";
 
 // src/secrets.ts
-import { execFile as execFile2, spawn } from "node:child_process";
+import { execFile, spawn as spawn2 } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
-import { lstat as lstat3, open as open3, readFile as readFile5, realpath as realpath2 } from "node:fs/promises";
+import { lstat as lstat3, open as open3, readFile as readFile5, realpath as realpath3 } from "node:fs/promises";
 import { basename as basename2, dirname as dirname3, join as join6, resolve as resolve3, sep as sep3 } from "node:path";
-import { promisify as promisify2 } from "node:util";
+import { promisify } from "node:util";
 
 // src/lockfiles.ts
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
@@ -48242,8 +48373,8 @@ function csproj(text2) {
       if (/\bInclude=/.test(m[2])) unversioned.push(name);
       continue;
     }
-    const exact = /^\[?\s{0,10}(\d[\w.+-]*)\s{0,10}\]?$/.exec(version2)?.[1];
-    if (exact) c.add("NuGet", name, exact, { direct: true });
+    const exact2 = /^\[?\s{0,10}(\d[\w.+-]*)\s{0,10}\]?$/.exec(version2)?.[1];
+    if (exact2) c.add("NuGet", name, exact2, { direct: true });
     else c.gaps.push(`${name}: version ${version2} is not exact`);
   }
   if (c.deps.length) c.gaps.push("no packages.lock.json: only direct packages checked, not what they pull in");
@@ -48661,7 +48792,7 @@ async function collectDeps(root) {
 }
 
 // src/secrets.ts
-var run = promisify2(execFile2);
+var run = promisify(execFile);
 var TEST_FILE = /(^|\/)(tests?|__tests__|specs?|fixtures)\/|(^|\/)(test_[^/]*|[^/]*[._]test|[^/]*\.spec|conftest)\.\w+$/i;
 var NAMED = String.raw`(?:password|passwd|passphrase|secret|token|(?:api|access|secret|private|encryption|app)[_-]?key)`;
 var CREDENTIAL = "Hardcoded credential";
@@ -48730,8 +48861,8 @@ function findSecrets(text2, file4) {
       const prefix = m[1] === void 0 && rule !== "Private key" && rule !== "Azure storage key" ? `${value.slice(0, /^(SG\.|hf_)/.test(value) ? 3 : 4)}\u2026, ` : "";
       const hint = `${prefix}${value.length} chars`;
       if (rule === "Private key") {
-        const rest = text2.slice(end, end + 2e4), stop = rest.indexOf("-----END");
-        value += (stop < 0 ? rest.slice(0, 2e3) : rest.slice(0, stop)).replace(/\\[nr]|[\s"'+,]/g, "");
+        const rest = text2.slice(end, end + 2e4), stop2 = rest.indexOf("-----END");
+        value += (stop2 < 0 ? rest.slice(0, 2e3) : rest.slice(0, stop2)).replace(/\\[nr]|[\s"'+,]/g, "");
       }
       out.push({ file: file4, line, rule, hint, mark: createHash3("sha256").update(value).digest("hex") });
     }
@@ -48838,8 +48969,8 @@ async function projectFiles(root, nested) {
 var lastCommit = (root) => run(git(), [...SAFE_GIT, "-C", root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeout: 15e3, env: gitEnv() }).then(({ stdout }) => stdout.trim() || void 0, () => void 0);
 var committedText = (root, file4, commit = "HEAD") => run(git(), [...SAFE_GIT, "-C", root, "cat-file", "blob", `${commit}:./${file4}`], { encoding: "buffer", maxBuffer: MAX_FILE, timeout: 15e3, env: gitEnv() }).then(({ stdout }) => decode3(stdout), () => "");
 async function scanCommit(root, { all, paths, only }) {
-  const real = await realpath2(root), inside = async (p) => {
-    const at = await realpath2(p).catch(async () => join6(await realpath2(dirname3(p)).catch(() => dirname3(p)), basename2(p)));
+  const real = await realpath3(root), inside = async (p) => {
+    const at = await realpath3(p).catch(async () => join6(await realpath3(dirname3(p)).catch(() => dirname3(p)), basename2(p)));
     return at === real || at.startsWith(real + sep3) ? at : void 0;
   };
   const changed2 = await changedFiles(real, [], {}), added = all ? [real] : (await Promise.all(paths.map(inside))).filter((p) => p !== void 0);
@@ -48907,7 +49038,7 @@ async function scanHistory(root, timeoutMs = 9e4) {
   });
   if (shallow.stdout.trim() === "true")
     gaps.push({ file: "git history", reason: "shallow clone, older commits are not on this machine" });
-  const child = spawn(git(), [
+  const child = spawn2(git(), [
     ...safe,
     "log",
     "--all",
@@ -49050,14 +49181,14 @@ function withoutComments(text2, kind) {
   }
   return out;
 }
-function closing(text2, from, max = 6e4) {
+function closing(text2, from, max = 6e4, long = false) {
   const pair = { "(": ")", "{": "}", "[": "]" }, stack = [];
   let quote = "";
   for (let i = from; i < Math.min(text2.length, from + max); i++) {
     const c = text2[i];
     if (quote) {
       if (c === "\\") i++;
-      else if (c === quote || c === "\n" && quote !== "`") quote = "";
+      else if (c === quote || c === "\n" && quote !== "`" && !long) quote = "";
       continue;
     }
     if (c === '"' || c === "'" || c === "`") quote = c;
@@ -49123,7 +49254,7 @@ function functionsOf({ file: file4, kind, code: code3 }) {
     if (code3[at] === "(") at = closing(code3, at, 3e3);
     const gap = /^[^;{}()]{0,200}(?:=>\s*)?/.exec(code3.slice(at, at + 220))[0], arrow = /=>/.test(m[0] + gap), body = at + gap.length;
     if (code3[body] !== "{" && !arrow) continue;
-    const end = code3[body] === "{" ? closing(code3, body, 2e5) : expressionEnd(code3, body);
+    const end = code3[body] === "{" ? closing(code3, body, 2e5, kind === "php") : expressionEnd(code3, body);
     seen.add(m.index);
     const from = Math.max(code3.lastIndexOf("}", m.index), code3.lastIndexOf(";", m.index), code3.lastIndexOf("{", m.index)) + 1;
     out.push({ name: m[1], owner: classes.findLast((c) => c.start < m.index && m.index < c.end)?.name ?? "", start: m.index, end, text: code3.slice(m.index, end), file: file4, above: code3.slice(Math.max(from, m.index - 1500), m.index) });
@@ -49369,8 +49500,57 @@ var weight = (e) => (e.login.length ? 0 : e.maybe.length ? 4 : 8) + (e.changes ?
 
 // src/carry.ts
 var JS = /\.([cm]?[jt]s|[jt]sx)$/i;
+var PHP = /\.(php|phtml|inc)$/i;
 var canCarry = (file4) => JS.test(file4) || /\.py$/i.test(file4);
-var mayCarry = (file4, text2) => (JS.test(file4) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text2);
+var isPhp = (file4) => PHP.test(file4);
+var phpMay = (text2) => /\bfunction\b[^(){}]{0,100}\([^()]{0,1000}\$/i.test(text2) && /["']\s{0,20}(select\b[\s\S]{1,2000}\bfrom|update\b[\s\S]{1,500}\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s|(?:->|::|\b)(?:query|exec|executeQuery|executeStatement|createQuery|multi_query|real_query|get_(?:results|row|var|col)|prepare|raw|\w{1,20}Raw|select|selectOne|statement|unprepared|mysqli_(?:multi_)?query|pg_query|shell_exec|system|passthru|popen|proc_open|eval|write|setBody|setContent|response|Response|file|readfile|file_get_contents|file_put_contents|parse_ini_file|simplexml_load_file|highlight_file|fopen|unlink|copy|rename|mkdir|rmdir|opendir|scandir|glob|gz\w+|readgzfile|zip_open|chmod|chown|chgrp|symlink|link|readlink|tempnam|move_uploaded_file|show_source|opcache_compile_file)\s{0,9}\([^;]{0,1000}\$|\b(?:echo|print|exit|die|include|include_once|require|require_once)\b[^;]{0,1000}\$/i;
+var mayCarry = (file4, text2) => PHP.test(file4) ? phpMay(text2) : (JS.test(file4) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text2);
+var plainFunctions = (text2) => [...text2.matchAll(/(?<![\w$>:\\])function\s+&?\s*(\w+)\s*\(/g)].map((m) => m[1].toLowerCase());
+function phpNames(texts) {
+  const out = /* @__PURE__ */ new Map(), add = (k, f) => {
+    const l = out.get(k);
+    if (!l) out.set(k, [f]);
+    else if (!l.includes(f)) l.push(f);
+  };
+  for (const [f, text2] of texts) {
+    if (!/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait|interface|enum)\s+\w/m.test(text2)) for (const n of plainFunctions(text2)) add(`${n}()`, f);
+    for (const m of text2.matchAll(/^\s*(?:(?:abstract|final|readonly)\s+)*(?:class|trait)\s+(\w+)/gm)) add(m[1].toLowerCase(), f);
+  }
+  return out;
+}
+function phpImports(file4, text2, names) {
+  const out = /* @__PURE__ */ new Set(), shared = (f) => {
+    const a = f.split("/"), b = file4.split("/");
+    let n = 0;
+    while (n < a.length && a[n] === b[n]) n++;
+    return n;
+  };
+  const near = (list3 = []) => {
+    const best = Math.max(...list3.map(shared));
+    const l = list3.filter((f) => shared(f) === best);
+    return l.length <= 3 ? l : [];
+  };
+  const spaces = new Map([...text2.matchAll(/^\s*use\s+\\?([\w\\]+)(?:\s+as\s+(\w+))?\s*;/gm)].map((m) => {
+    const last = m[1].split("\\").at(-1);
+    return [(m[2] ?? last).toLowerCase(), m[1]];
+  }));
+  const ofClass = (last) => {
+    const full = spaces.get(last), real = full ? full.split("\\").at(-1).toLowerCase() : last, list3 = names.get(real) ?? [];
+    const tail = full ? `${full.split("\\").slice(-2).join("/")}.php`.toLowerCase() : "", exact2 = tail ? list3.filter((f) => f.toLowerCase().endsWith(tail)) : [];
+    for (const f of near(exact2.length ? exact2 : list3)) out.add(f);
+  };
+  for (const m of text2.matchAll(/(?<![\w$\\>])(?:new\s+)?\\?((?:\w+\\)*[A-Za-z_]\w*)\s*(\(|::|\s\$\w)/g)) {
+    const last = m[1].split("\\").at(-1).toLowerCase(), call2 = m[2] === "(" && !/^new\b/.test(m[0]);
+    if (call2) {
+      for (const f of near(names.get(`${last}()`))) out.add(f);
+      continue;
+    }
+    ofClass(last);
+  }
+  for (const m of text2.matchAll(/\b(?:extends|use|implements)\s+\\?([\w\\]+)/g)) ofClass(m[1].split("\\").at(-1).toLowerCase());
+  out.delete(file4);
+  return [...out];
+}
 function importsOf(file4, text2, files, ends) {
   const out = /* @__PURE__ */ new Set(), dir = posix2.dirname(file4);
   const near = (list3) => {
@@ -49418,6 +49598,29 @@ function importsOf(file4, text2, files, ends) {
   }
   return [...out];
 }
+function isArgument(text2, line, col, { name, at }) {
+  let from = 0;
+  for (let n = 1; n < line; n++) {
+    from = text2.indexOf("\n", from) + 1;
+    if (!from) return false;
+  }
+  const spot = from + col - 1, start2 = Math.max(0, spot - 5e3), near = text2.slice(start2, spot);
+  for (const m of [...near.matchAll(new RegExp(String.raw`(?<![\w$])${name}\s{0,20}\(`, "gi"))].reverse()) {
+    let n = 0, i = start2 + m.index + m[0].length;
+    for (; i < spot; i++) {
+      const c = text2[i];
+      if ("([{".includes(c)) i = closing(text2, i, 5e3, true) - 1;
+      else if (")]}".includes(c)) {
+        n = -1;
+        break;
+      } else if (c === '"' || c === "'") {
+        for (i++; i < text2.length && text2[i] !== c; i++) if (text2[i] === "\\") i++;
+      } else if (c === ",") n++;
+    }
+    if (n === at) return true;
+  }
+  return false;
+}
 function parameters(text2) {
   const arrow = /^[^(=]*=\s*(?:async\s+)?(\w+)\s*=>/.exec(text2);
   if (arrow) return [arrow[1]];
@@ -49441,7 +49644,8 @@ function parameters(text2) {
 }
 var COMMON_NAME = /^(get|find|first|all|value|load|fetch|read|call|invoke|make|create|handle|run|execute|exec|process|query|raw|update|delete|remove|save|search|add|set|list|send|write|open|request|post|put|patch|insert|upsert|select|start|parse|check|init|index|show|store|render|log)(One|Many|All|First|Item|Items|By[A-Z]\w*|_by_\w+|_one|_many|_all)?$/i;
 var word = (s) => s.replace(/\W/g, "").toLowerCase();
-function rightObject(text2, line, c) {
+function rightObject(text2, line, c, file4 = "") {
+  if (PHP.test(c.file)) return rightPhp(text2, line, c, file4);
   const before = text2.split("\n").slice(Math.max(0, line - 6), line).join("\n"), call2 = [...before.matchAll(new RegExp(String.raw`(?:([A-Za-z_$][\w$]*)\s*(?:\(\s*\))?\s*[?!]?\.\s*)?(?<![\w$])${c.name}\s*\(`, "g"))].at(-1), object3 = call2?.[1];
   if (!object3) return true;
   const made = new RegExp(String.raw`(?<![\w$.])${object3.replaceAll("$", "\\$")}\s*(?::[^=\n]{1,80})?=\s*(?:await\s+)?(new\s+)?([A-Z]\w*)\s*\(`).exec(text2);
@@ -49450,16 +49654,41 @@ function rightObject(text2, line, c) {
   const stem = posix2.basename(c.file).replace(/\.\w+$/, ""), own3 = [c.owner, stem === "index" || stem === "__init__" ? posix2.basename(posix2.dirname(c.file)) : stem, stem.split(".")[0]].map(word).filter((w) => w.length > 1), o = word(object3);
   return own3.some((w) => o.includes(w) || o.length > 3 && w.includes(o) && !/^(service|model|client|repo|repository|controller|manager|database|store)$/.test(o));
 }
+function rightPhp(text2, line, c, file4) {
+  const lines = text2.split("\n"), before = lines.slice(Math.max(0, line - 6), line).join("\n"), last = before.lastIndexOf("\n") + 1, own3 = c.owner.toLowerCase();
+  const found = [...before.matchAll(new RegExp(String.raw`(?:(\$\w+(?:\s*\??->\s*\w+)*(?:\(\s*\))?|[\w\\]+(?:\(\s*\))?|\))\s*(\??->|::)\s*)?(?<![\w$])${c.name}\s*\(`, "gi"))].filter((m) => !/\bfunction\s+&?$/.test(before.slice(0, m.index))), here = found.filter((m) => m.index + m[0].length > last);
+  return (here.length ? here : found.slice(-1)).some((m) => {
+    const object3 = m[1], stem = (s) => s.split("\\").at(-1).toLowerCase();
+    if (!m[2]) return !own3;
+    if (!own3) return false;
+    if (/^\$this$/i.test(object3) || /^(self|static|parent)$/i.test(object3)) return file4 === c.file || new RegExp(String.raw`\b(extends|use)\s[^;{]*\b${c.owner}\b`, "i").test(text2);
+    if (m[2] === "::") {
+      const as = new RegExp(String.raw`\buse\s+[\w\\]*?(\w+)\s+as\s+${stem(object3)}\s*;`, "i").exec(text2)?.[1];
+      return (as ?? stem(object3)).toLowerCase() === own3;
+    }
+    const name = /(\w+)(?:\(\s*\))?$/.exec(object3)?.[1];
+    if (!name) return !COMMON_NAME.test(c.name);
+    const made = new RegExp(String.raw`(?:\$|->\s*)${name}\s*=\s*&?\s*new\s+([\w\\]+)`, "i").exec(text2)?.[1] ?? new RegExp(String.raw`(?<![\w$>])([A-Z][\w\\]*)\s+&?\$${name}\b`).exec(text2)?.[1];
+    if (made) {
+      const t = stem(made);
+      return t === own3 || t.length > 4 && own3.length > 4 && (t.includes(own3) || own3.includes(t.replace(/interface$|contract$|^abstract/, "")));
+    }
+    if (!COMMON_NAME.test(c.name)) return true;
+    const o = word(name);
+    return o.includes(own3) || o.length > 3 && own3.includes(o);
+  });
+}
 function carriersFrom(file4, source, found) {
   if (!found.length) return [];
-  const kind = JS.test(file4) ? "js" : "py", code3 = withoutComments(source, kind), list3 = functionsOf({ file: file4, kind, code: code3 }), starts = [0];
+  const kind = JS.test(file4) ? "js" : PHP.test(file4) ? "php" : "py", code3 = withoutComments(source, kind), list3 = functionsOf({ file: file4, kind, code: code3 }), starts = [0];
   for (let i = code3.indexOf("\n"); i >= 0; i = code3.indexOf("\n", i + 1)) starts.push(i + 1);
   const out = /* @__PURE__ */ new Map();
   for (const f of found) {
-    const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = /^\w+$/.test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given}(?![\w$])`) : void 0;
+    const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = (kind === "php" ? /^\$\w+$/ : /^\w+$/).test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given.replace("$", "\\$")}(?![\w$])`) : void 0;
     if (!given) continue;
-    const place = (x) => parameters(x.text).filter((p, i) => kind === "js" || p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))).findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]));
+    const place = (x) => parameters(x.text).filter((p, i) => kind !== "py" || p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))).findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]));
     const fn = list3.filter((x) => x.start <= at && at < x.end && !/^\s*class\b/.test(x.text)).sort((a, b) => b.start - a.start).find((x) => place(x) >= 0), n = fn ? place(fn) : -1;
+    if (kind === "php" && fn && /^(?:(?:private|public|protected|readonly)\s+)*\??(int|float|bool)\s/i.test(parameters(fn.text)[n])) continue;
     if (!fn || n > 7 || !/^[A-Za-z_]\w*$/.test(fn.name) || /^(constructor|__\w+__)$/.test(fn.name)) continue;
     out.set(`${f.kind}|${fn.name}|${n}|${fn.owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file: file4, owner: fn.owner });
   }
@@ -49468,14 +49697,14 @@ function carriersFrom(file4, source, found) {
 
 // src/remember.ts
 import { createHash as createHash4 } from "node:crypto";
-import { realpath as realpath3, stat as stat2 } from "node:fs/promises";
+import { realpath as realpath4, stat as stat2 } from "node:fs/promises";
 var DAY2 = 24 * 36e5;
 var digest = (...parts) => createHash4("sha256").update(JSON.stringify(parts)).digest("hex");
 var META = ["category", "subcategory", "confidence", "likelihood", "impact", "vulnerability_class"];
 var short = (r) => ({ check_id: r.check_id, path: r.path, start: r.start, end: r.end, extra: { message: r.extra?.message, severity: r.extra?.severity, metadata: Object.fromEntries(META.filter((k) => k in (r.extra?.metadata ?? {})).map((k) => [k, r.extra.metadata[k]])) } });
 async function programStamp(program) {
   try {
-    const path2 = await realpath3(program), s = await stat2(path2);
+    const path2 = await realpath4(program), s = await stat2(path2);
     return `${path2}:${s.size}:${s.mtimeMs}`;
   } catch {
     return program;
@@ -49499,12 +49728,10 @@ async function remember(name, key, fresh) {
 
 // src/stage.ts
 import { constants as constants2 } from "node:fs";
-import { copyFile as copyFile2, lstat as lstat4, mkdir as mkdir2, mkdtemp, readFile as readFile6, realpath as realpath4, rm as rm2, writeFile as writeFile4 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
+import { copyFile as copyFile2, lstat as lstat4, mkdir as mkdir2, readFile as readFile6, writeFile as writeFile4 } from "node:fs/promises";
 import { dirname as dirname4, join as join7, relative as relative2 } from "node:path";
-async function withLocalCopy(root, files, use, change) {
-  const dir = await realpath4(await mkdtemp(join7(tmpdir2(), "repoguard-copy-")));
-  try {
+function withLocalCopy(root, files, use, change) {
+  return withFolder("copy", async (dir) => {
     await mapLimit(files, 16, async (path2) => {
       const to = join7(dir, relative2(root, path2));
       if (!isInside(dir, to) || to === dir || !(await lstat4(path2)).isFile()) return;
@@ -49512,10 +49739,8 @@ async function withLocalCopy(root, files, use, change) {
       if (change) await writeFile4(to, change(await readFile6(path2, "latin1")), "latin1");
       else await copyFile2(path2, to, constants2.COPYFILE_EXCL);
     });
-    return await use(dir);
-  } finally {
-    await rm2(dir, { recursive: true, force: true });
-  }
+    return use(dir);
+  });
 }
 
 // src/web.ts
@@ -49777,7 +50002,7 @@ async function scanSource(root, isTest, change) {
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed2] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   for (const { path: path2 } of changed2?.staged ?? []) if (CODE.test(path2)) gaps.push({ file: rel(root, path2), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
-  const helpers = /* @__PURE__ */ new Set(), short2 = /* @__PURE__ */ new Set(), takers = [], visited = [], hashes = /* @__PURE__ */ new Map();
+  const helpers = /* @__PURE__ */ new Set(), short2 = /* @__PURE__ */ new Set(), takers = [], visited = [], phpVisited = [], hashes = /* @__PURE__ */ new Map();
   const unknown2 = /* @__PURE__ */ new Map(), keepers = [];
   let input2 = false;
   let generated = 0, thirdParty = 0, tests = 0;
@@ -49824,6 +50049,7 @@ async function scanSource(root, isTest, change) {
         if (open4.length) unknown2.set(file4, open4);
         if (HAS_INPUT.test(text2)) {
           input2 = true;
+          if (readsPhpInput(text2)) phpVisited.push(path2);
           keepers.push({ path: path2, session: /\$_SESSION\s{0,9}\[[^\]\n]{1,100}\]\s{0,9}=(?!=)/.test(text2), names: new Set([...text2.matchAll(/\$([a-z_]\w{0,60})\s{0,20}=(?!=)/gi)].map((m) => m[1])) });
         }
         if (/\bfunction\b[^(){}]{0,100}\([^()]{0,300}\$/.test(text2) && /\breturn\b/.test(text2)) takers.push(path2);
@@ -49839,15 +50065,15 @@ async function scanSource(root, isTest, change) {
   const wanted = new Set([...unknown2.values()].flat());
   const helping = [.../* @__PURE__ */ new Set([...takers, ...keepers.filter((k) => k.session || [...k.names].some((n) => wanted.has(n))).map((k) => k.path)])];
   if (!picked.length) return { issues: [], files: 0, generated, thirdParty, tests, partly: 0, reused: 0, gaps };
-  const extra = await mkdtemp2(join8(tmpdir3(), "repoguard-rules-"));
-  try {
+  return withFolder("rules", async (extra) => {
     const texts = /* @__PURE__ */ new Map();
     const textOf = (file4) => {
       if (!texts.has(file4)) texts.set(file4, readProjectFile(join8(root, file4)).catch(() => ""));
       return texts.get(file4);
     };
     const { SEMGREP_APP_TOKEN: _, ...env } = process.env;
-    const scan = async (dir, jobs2, targets, configs) => {
+    const scan = async (dir, jobs2, targets, configs, count) => {
+      const seconds = Math.min(900, 240 + Math.ceil(count / 10));
       const args = [
         "scan",
         "--json",
@@ -49866,9 +50092,9 @@ async function scanSource(root, isTest, change) {
         "--",
         ...targets
       ];
-      const opts = { cwd: dir, timeout: 24e4, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
+      const opts = { cwd: dir, timeout: seconds * 1e3, maxBuffer: 512 * 1024 * 1024, env: { ...env, SEMGREP_SEND_METRICS: "off", SEMGREP_ENABLE_VERSION_CHECK: "0", PYTHONUTF8: "1" } };
       const out = await start(program, args, opts).catch((e) => {
-        if (e.killed) throw new Error("Semgrep did not finish within 240 seconds; scan a subfolder instead");
+        if (e.killed) throw new Error(`Semgrep did not finish within ${seconds} seconds; scan a subfolder instead`);
         if (!e.stdout) throw new Error(`Semgrep failed: ${e.message.split("\n")[0].slice(0, 200)}`);
         return { stdout: e.stdout };
       });
@@ -49891,11 +50117,11 @@ async function scanSource(root, isTest, change) {
       return list3.filter((_2, i) => can[i]);
     };
     const jobs = Math.max(1, Math.min(4, availableParallelism() >> 1));
-    const thorough = async (dir, configs, retry) => {
-      const first = await scan(dir, jobs, ["."], configs), early = await open4(first), rushed = retry ? [...new Set(early.map((u) => u.file))].slice(0, 40) : [];
+    const thorough = async (dir, configs, retry, count) => {
+      const first = await scan(dir, jobs, ["."], configs, count), early = await open4(first), rushed = retry ? [...new Set(early.map((u) => u.file))].slice(0, 40) : [];
       const scanned = new Set(first.paths.scanned.map((p) => clean(p)));
       if (rushed.length) report(`own code: second try for ${rushed.length} file(s)`);
-      const again = rushed.length ? await scan(dir, 1, rushed.flatMap((f) => [`./${f}`, ...existsSync2(join8(dir, f + INLINE)) ? [`./${f}${INLINE}`] : []]), configs).catch(() => void 0) : void 0;
+      const again = rushed.length ? await scan(dir, 1, rushed.flatMap((f) => [`./${f}`, ...existsSync2(join8(dir, f + INLINE)) ? [`./${f}${INLINE}`] : []]), configs, rushed.length).catch(() => void 0) : void 0;
       if (!again) return { scanned, results: first.results, errors: first.errors ?? [], unfinished: early };
       const redone = new Set(rushed);
       return {
@@ -49918,7 +50144,7 @@ async function scanSource(root, isTest, change) {
           const text2 = await readProjectFile(join8(dir, f), MAX_FILE2).catch(() => ""), scripts = /<script/i.test(text2) ? limited(text2.length, () => inlineScripts(text2)) : void 0;
           if (scripts) await writeFile5(join8(dir, f + INLINE), scripts, { flag: "wx" });
         });
-        const fresh2 = await thorough(dir, [...sets, file4], retry);
+        const fresh2 = await thorough(dir, [...sets, file4], retry, todo.length);
         const troubled2 = /* @__PURE__ */ new Set([...fresh2.unfinished.map((u) => u.file), ...fresh2.errors.filter((e) => e.path && [e.type].flat()[0] !== "PartialParsing").map((e) => clean(String(e.path)))]);
         const of = (list3) => Map.groupBy(list3.filter((x) => x.path), (x) => clean(String(x.path))), results = of(fresh2.results), errors = of(fresh2.errors);
         const whole = fresh2.errors.every((e) => e.path) ? todo.map((p) => rel(root, p)).filter((f) => fresh2.scanned.has(f) && !troubled2.has(f)) : [];
@@ -49941,16 +50167,22 @@ async function scanSource(root, isTest, change) {
       const kept = (id) => [...new Set((found?.results ?? []).filter((r) => String(r.check_id).split(".").at(-1) === id).map((r) => String(r.extra?.message).replace(/["'$]/g, "")))].filter((n) => /^\w{1,60}$/.test(n)).sort().slice(0, 500);
       return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
     };
-    const followed2 = async () => {
-      const start2 = visited.filter((p) => canCarry(p)).map((p) => rel(root, p));
+    const followed2 = async (php) => {
+      const mine = php ? isPhp : canCarry, tag = php ? "-php" : "", escape2 = [...helpers].sort();
+      const start2 = (php ? phpVisited : visited).filter((p) => mine(p)).map((p) => rel(root, p));
       if (!start2.length) return [];
-      const files = new Set(all.map((p) => rel(root, p)).filter((f) => canCarry(f) && !/(^|\/)(node_modules|vendor|\.venv|venv|site-packages)\//.test(f) && !/\.min\.\w+$|\.d\.ts$/.test(f) && !isTest(f)));
+      const files = new Set(all.map((p) => rel(root, p)).filter((f) => mine(f) && !/(^|\/)(node_modules|vendor|\.venv|venv|site-packages)\//.test(f) && !/\.min\.\w+$|\.d\.ts$/.test(f) && !isTest(f)));
       const ends = Map.groupBy(files, (f) => f.slice(f.lastIndexOf("/") + 1)), loads = /* @__PURE__ */ new Map();
+      const names = php && phpNames(new Map((await mapLimit([...files].slice(0, 2e4), 16, async (f) => {
+        const text2 = await textOf(f);
+        return text2.length > MAX_FILE2 ? [] : [[f, text2]];
+      })).flat()));
+      const importing = (f, text2) => names ? phpImports(f, text2, names) : importsOf(f, text2, files, ends);
       const loadsOf = async (f) => {
         if (!loads.has(f)) {
           const text2 = await textOf(f);
           hashes.set(join8(root, f), digest(text2));
-          loads.set(f, text2.length > MAX_FILE2 || text2.length / text2.split("\n").length > 400 ? [] : limited(text2.length, () => importsOf(f, text2, files, ends)));
+          loads.set(f, text2.length > MAX_FILE2 || text2.length / text2.split("\n").length > 400 ? [] : limited(text2.length, () => importing(f, text2)));
         }
         return loads.get(f);
       };
@@ -49968,7 +50200,10 @@ async function scanSource(root, isTest, change) {
       const far = new Set(near);
       for (const f of near) for (const x of await loadsOf(f)) far.add(x);
       const path2 = (f) => join8(root, f), where2 = (r) => clean(String(r.path));
-      const which = (r, list3) => list3[Number(/-(\d+)$/.exec(String(r.check_id))?.[1] ?? -1)];
+      const which = (r, list3) => {
+        const id = String(r.check_id).split(".").at(-1), n = Number(/-(\d+)$/.exec(id)?.[1] ?? -1);
+        return php ? list3.filter((c) => c.kind === id) : list3.slice(n, n + 1);
+      };
       const carriers = async (results, kind) => {
         const out = [];
         for (const [f, list3] of [...Map.groupBy(results, where2)].sort(([a], [b]) => a < b ? -1 : 1)) {
@@ -49985,28 +50220,37 @@ async function scanSource(root, isTest, change) {
         return mayCarry(f, await textOf(f)) ? [f] : [];
       })).flat();
       if (!may.length) return [];
-      const direct = await carriers((await round("carry", may.map(path2), carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
+      const direct = await carriers((await round(`carry${tag}`, may.map(path2), php ? phpCarrierRules(escape2) : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
       if (!direct.length) return [];
-      const first = direct.slice(0, 150), calls2 = async (f, list3) => {
+      const calls2 = async (f, list3) => {
         const text2 = await textOf(f), near2 = await reachOf(f);
         return list3.some((c) => near2.has(c.file) && text2.includes(c.name));
       };
-      const between2 = (await mapLimit([...near], 16, async (f) => await calls2(f, first) ? [f] : [])).flat();
+      const early = /* @__PURE__ */ new Set();
+      for (const f of direct.length > 150 ? start2.slice(0, 2e3) : []) {
+        const text2 = await textOf(f), near2 = await reachOf(f), called = new Set(text2.match(/\w+(?=\s{0,9}\()/g));
+        for (const c of direct) if (called.has(c.name) && near2.has(c.file)) early.add(c);
+      }
+      const first = [...early, ...direct.filter((c) => !early.has(c))].slice(0, php ? 600 : 150);
+      const between3 = (await mapLimit([...near], 16, async (f) => await calls2(f, first) ? [f] : [])).flat();
       const fits2 = async (list3, results) => (await Promise.all(results.map(async (r) => {
-        const c = which(r, list3);
-        return c && (await reachOf(where2(r))).has(c.file) && rightObject(await textOf(where2(r)), r.start.line, c) ? [r] : [];
+        const near2 = await reachOf(where2(r)), text2 = await textOf(where2(r)), c = which(r, list3).find((c2) => near2.has(c2.file) && (!php || isArgument(text2, r.start.line, r.start.col, c2)) && rightObject(text2, r.start.line, c2, where2(r)));
+        return c ? [{ ...r, through: c }] : [];
       }))).flat();
-      const second = between2.length ? await carriers(await fits2(first, (await round("carry-on", between2.map(path2), callRules(first, true), [], false)).results), (r) => which(r, first)?.kind) : [];
-      const known = new Set(first.map((c) => `${c.kind}|${c.name}|${c.at}|${c.file}`)), both = [...first, ...second.filter((c) => !known.has(`${c.kind}|${c.name}|${c.at}|${c.file}`))].slice(0, 300);
+      const second = between3.length ? await carriers(await fits2(first, (await round(`carry-on${tag}`, between3.map(path2), php ? phpCallRules(first, true, escape2, NO_PASSERS) : callRules(first, true), [], false)).results), (r) => r.through.kind) : [];
+      const known = new Set(first.map((c) => `${c.kind}|${c.name}|${c.at}|${c.file}`)), both = [...first, ...second.filter((c) => !known.has(`${c.kind}|${c.name}|${c.at}|${c.file}`))].slice(0, php ? 900 : 300);
       const readers = (await mapLimit(start2, 16, async (f) => await calls2(f, both) ? [f] : [])).flat();
       if (!readers.length) return [];
-      const found = await fits2(both, (await round("carried", readers.map(path2), callRules(both, false), [], false)).results);
-      return found.map((r) => ({ ...r, check_id: `${which(r, both).kind}-through-function` }));
+      const found = await fits2(both, (await round(`carried${tag}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
+      return found.map((r) => ({ ...r, check_id: `${r.through.kind}-through-function`, ...php ? { extra: { ...r.extra, message: `${r.extra?.message} It goes there through ${r.through.name}() in ${r.through.file}.` } } : {} }));
     };
-    const [visitor, passers, beyond] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : void 0, findPassers(), followed2().catch((e) => {
-      gaps.push({ file: "own code", reason: `could not follow visitor input into other JavaScript and Python files: ${String(e.message).slice(0, 200)}` });
+    const calmly = (what, work) => work.catch((e) => {
+      gaps.push({ file: "own code", reason: `could not follow visitor input into other ${what} files: ${String(e.message).slice(0, 200)}` });
       return [];
-    })]);
+    });
+    const passing = findPassers();
+    const [visitor, passers, ...others] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : void 0, passing, calmly("JavaScript and Python", followed2()), calmly("PHP", passing.then((p) => followed2(p)))]);
+    const beyond = others.flat();
     const main = await round("own", picked, ownRules([...helpers].sort(), passers), RULESETS);
     const report2 = { results: [...main.results, ...visitor?.results ?? [], ...beyond], errors: [...main.errors, ...visitor?.errors ?? []], unfinished: [...main.unfinished, ...visitor?.unfinished ?? []] };
     for (const path2 of picked) {
@@ -50057,9 +50301,7 @@ async function scanSource(root, isTest, change) {
       return { ...i, id: n > 1 ? `${id}-${n}` : id };
     });
     return { issues, files: picked.length, generated, thirdParty, tests, partly, reused: reused.size, gaps };
-  } finally {
-    await rm3(extra, { recursive: true, force: true });
-  }
+  });
 }
 
 // src/interactive.ts
@@ -50349,20 +50591,15 @@ function markerApplies(marker, python2) {
 }
 
 // src/second.ts
-import { mkdtemp as mkdtemp4, rm as rm5, writeFile as writeFile7 } from "node:fs/promises";
-import { tmpdir as tmpdir5 } from "node:os";
-import { join as join12 } from "node:path";
+import { writeFile as writeFile7 } from "node:fs/promises";
+import { join as join11 } from "node:path";
 
 // src/trivy.ts
-import { mkdtemp as mkdtemp3, rm as rm4 } from "node:fs/promises";
-import { tmpdir as tmpdir4 } from "node:os";
-import { join as join11 } from "node:path";
 var MINIMUM = "0.72.0";
 async function trivy(args, timeout, extraEnv = {}) {
   const program = process.env.REPOGUARD_TRIVY ?? findProgram("trivy");
   if (!program) return `Trivy is not installed. To install it: ${howTo("install", "trivy")}`;
-  const cwd = await mkdtemp3(join11(tmpdir4(), "repoguard-trivy-"));
-  try {
+  return withFolder("trivy", async (cwd) => {
     const opts = { cwd, maxBuffer: 512 * 1024 * 1024, env: { ...process.env, ...extraEnv, TRIVY_DISABLE_TELEMETRY: "true", TRIVY_SKIP_VERSION_CHECK: "true" } };
     const version2 = String(JSON.parse((await start(program, ["version", "--format", "json"], { ...opts, timeout: 2e4 })).stdout).Version);
     if (compareVersions(version2, MINIMUM) < 0) return `Trivy ${version2} is too old; ${MINIMUM} or newer is needed because of known security problems. To update it: ${howTo("upgrade", "trivy", program)}`;
@@ -50377,9 +50614,7 @@ async function trivy(args, timeout, extraEnv = {}) {
     if (typeof report2?.SchemaVersion !== "number") throw new Error("Trivy gave an unexpected answer");
     report2.unreadable = [...new Set([...stderr.matchAll(/^\S+\s+ERROR\s[^\n]*?\bfile_path="([^"\n]{1,500})"/gm)].map((m) => m[1].replace(/\\+/g, "/")))];
     return report2;
-  } finally {
-    await rm4(cwd, { recursive: true, force: true });
-  }
+  });
 }
 
 // src/second.ts
@@ -50408,9 +50643,8 @@ async function look(pkgs) {
   const components = purls.flatMap((u, i) => u ? [{ type: "library", name: pkgs[i].name, version: pkgs[i].version, purl: u, "bom-ref": `p${i}` }] : []);
   const out = pkgs.map(() => []);
   if (!components.length) return out;
-  const dir = await mkdtemp4(join12(tmpdir5(), "repoguard-list-"));
-  try {
-    const file4 = join12(dir, "packages.cdx.json");
+  return withFolder("list", async (dir) => {
+    const file4 = join11(dir, "packages.cdx.json");
     await writeFile7(file4, JSON.stringify({ bomFormat: "CycloneDX", specVersion: "1.5", version: 1, components }));
     const report2 = await trivy(["sbom", "--scanners", "vuln", "--cache-backend", "memory", "--offline-scan", file4], 18e4);
     if (typeof report2 === "string") return report2;
@@ -50420,9 +50654,7 @@ async function look(pkgs) {
       out[Number(at)].push(v);
     }
     return out;
-  } finally {
-    await rm5(dir, { recursive: true, force: true });
-  }
+  });
 }
 var namedVersions = (text2) => [...String(text2).matchAll(/(?:^|[,\s|])(<=?|[>=~^]*)\s*v?(\d[\w.+-]*)/g)].filter((m) => !m[1].startsWith("<")).map((m) => m[2]);
 async function secondOpinion(pkgs, known) {
@@ -50797,7 +51029,7 @@ function sarif(e) {
 
 // src/tools.ts
 import { lstat as lstat9, readFile as readFile8, realpath as realpath7, writeFile as writeFile8 } from "node:fs/promises";
-import { basename as basename5, dirname as dirname9, join as join15, resolve as resolve5 } from "node:path";
+import { basename as basename5, dirname as dirname9, join as join14, resolve as resolve5 } from "node:path";
 
 // src/ai.ts
 import { createHash as createHash6 } from "node:crypto";
@@ -51188,7 +51420,7 @@ async function scanConfigFiles(root) {
 
 // src/dockerfile.ts
 import { readdir as readdir2 } from "node:fs/promises";
-import { basename as basename3, dirname as dirname7, join as join13 } from "node:path";
+import { basename as basename3, dirname as dirname7, join as join12 } from "node:path";
 function fits(pattern, name) {
   const parts = pattern.slice(0, 500).match(/\*+|\[[^\]]{1,100}\]|\\?[^]/g) ?? [];
   let at = /* @__PURE__ */ new Set([0]);
@@ -51256,13 +51488,13 @@ async function copiedIntoImage(root) {
     const own3 = `${basename3(path2)}.dockerignore`;
     const names = await readdir2(dir);
     const ignoreFile = names.includes(own3) ? own3 : ".dockerignore";
-    const rules = names.includes(ignoreFile) ? await readProjectFile(join13(dir, ignoreFile)).catch((e) => {
-      gaps.push({ file: rel(root, join13(dir, ignoreFile)), reason: `could not be read (${e.message}), so nothing counts as ignored` });
+    const rules = names.includes(ignoreFile) ? await readProjectFile(join12(dir, ignoreFile)).catch((e) => {
+      gaps.push({ file: rel(root, join12(dir, ignoreFile)), reason: `could not be read (${e.message}), so nothing counts as ignored` });
       return "";
     }) : "";
     for (const name of names.sort()) {
       const s = SENSITIVE.find((x) => x.test.test(name));
-      if (s && !TEMPLATE2.test(name) && !dockerIgnores(rules, name)) found.push({ dockerfile: rel(root, path2), name, priority: s.priority, why: s.why, ignoreFile: rel(root, join13(dir, ignoreFile)) });
+      if (s && !TEMPLATE2.test(name) && !dockerIgnores(rules, name)) found.push({ dockerfile: rel(root, path2), name, priority: s.priority, why: s.why, ignoreFile: rel(root, join12(dir, ignoreFile)) });
     }
   }
   return { found, dockerfiles: dockerfiles.length, gaps };
@@ -51325,9 +51557,9 @@ function fixCommand(o, name, version2, dev) {
 }
 
 // src/image.ts
-import { execFile as execFile3 } from "node:child_process";
-import { promisify as promisify3 } from "node:util";
-var run2 = promisify3(execFile3);
+import { execFile as execFile2 } from "node:child_process";
+import { promisify as promisify2 } from "node:util";
+var run2 = promisify2(execFile2);
 async function docker(...args) {
   const program = findProgram("docker");
   if (!program) throw new Error("Docker is not installed");
@@ -51658,7 +51890,7 @@ async function checkRuntimes(runtimes2, gaps) {
 
 // src/usage.ts
 import { lstat as lstat8, readdir as readdir3 } from "node:fs/promises";
-import { extname, join as join14 } from "node:path";
+import { extname, join as join13 } from "node:path";
 var LANG = {
   ".js": "npm",
   ".mjs": "npm",
@@ -51731,24 +51963,24 @@ async function importNames(root, venv, wanted) {
   const out = /* @__PURE__ */ new Map();
   if ((await linkTarget(root, venv)).state !== "inside") return out;
   const list3 = (dir) => readdir3(dir).catch(() => []);
-  const sites = [...(await list3(join14(venv, "lib"))).filter((l) => l.startsWith("python")).map((l) => join14(venv, "lib", l, "site-packages")), join14(venv, "Lib", "site-packages")];
+  const sites = [...(await list3(join13(venv, "lib"))).filter((l) => l.startsWith("python")).map((l) => join13(venv, "lib", l, "site-packages")), join13(venv, "Lib", "site-packages")];
   for (const site of sites) for (const info of await list3(site)) {
     const name = pyName(/^(.+?)-[^-]+\.dist-info$/.exec(info)?.[1] ?? "");
     if (!wanted.has(name) || out.has(name)) continue;
-    const record2 = await readProjectFile(join14(site, info, "RECORD"), 8 * 1024 * 1024).catch(() => "");
-    const folders = /* @__PURE__ */ new Set(), found = /* @__PURE__ */ new Set();
+    const record2 = await readProjectFile(join13(site, info, "RECORD"), 8 * 1024 * 1024).catch(() => "");
+    const folders2 = /* @__PURE__ */ new Set(), found = /* @__PURE__ */ new Set();
     for (const line of record2.split("\n")) {
       const folder = /^((?:[A-Za-z_]\w*\/)+)__init__\.py,/.exec(line)?.[1];
-      if (folder) folders.add(folder);
+      if (folder) folders2.add(folder);
       const single = /^([A-Za-z_]\w*)(?:\.py|\.[\w-]+\.(?:so|pyd)),/.exec(line)?.[1];
       if (single) found.add(single);
     }
-    for (const f of folders) {
+    for (const f of folders2) {
       const parts = f.split("/").slice(0, -1);
-      if (!parts.some((_, i) => i > 0 && folders.has(`${parts.slice(0, i).join("/")}/`))) found.add(parts.join("."));
+      if (!parts.some((_, i) => i > 0 && folders2.has(`${parts.slice(0, i).join("/")}/`))) found.add(parts.join("."));
     }
     if (!found.size) {
-      for (const l of (await readProjectFile(join14(site, info, "top_level.txt")).catch(() => "")).split(/\r?\n/)) if (/^[A-Za-z_]\w*$/.test(l)) found.add(l);
+      for (const l of (await readProjectFile(join13(site, info, "top_level.txt")).catch(() => "")).split(/\r?\n/)) if (/^[A-Za-z_]\w*$/.test(l)) found.add(l);
     }
     out.set(name, [...found].filter((n) => !/^(tests?|docs?|examples?|scripts|benchmarks?)$/.test(n)));
   }
@@ -51966,7 +52198,7 @@ async function dependencies(a, remember2 = true) {
   const matching = a.package ? sorted.filter((r) => r.name.toLowerCase() === a.package.toLowerCase()) : sorted;
   if (a.package && !matching.length) out.push("", all.some((d) => d.name.toLowerCase() === a.package.toLowerCase()) ? `${a.package}: no open vulnerabilities in the installed version` : `${a.package}: not found among this project's packages`);
   const shown = matching.slice(0, a.limit ?? 20);
-  const venvs = [...new Set(shown.filter((r) => r.ecosystem === "PyPI").flatMap((r) => where2.get(resultKey(r)).origins.flatMap((o) => o.manager === "venv" ? [join15(root, o.file)] : [".venv", "venv", "env"].map((v) => join15(root, dirname9(o.file), v)))))];
+  const venvs = [...new Set(shown.filter((r) => r.ecosystem === "PyPI").flatMap((r) => where2.get(resultKey(r)).origins.flatMap((o) => o.manager === "venv" ? [join14(root, o.file)] : [".venv", "venv", "env"].map((v) => join14(root, dirname9(o.file), v)))))];
   const [{ usage, skipped }, plans] = await Promise.all([findUsage(root, shown.map((r) => ({ ...r, namespaces: where2.get(resultKey(r)).namespaces })), venvs), plan(project, sorted.map((r) => ({ r, dep: where2.get(resultKey(r)) })), warnings)]);
   if (skipped) warnings.push(`${skipped} source file(s) were too large, unreadable or over the limit, so "Used in" may be incomplete`);
   const todoOf = (r) => {
@@ -52493,7 +52725,7 @@ var REPORT = "repoguard-report.md";
 var REPORT_MARK = "<!-- Created by repoguard. It is replaced on the next run. -->";
 async function saveReport(a) {
   const root = await rootOf(a.path);
-  const target = join15(root, REPORT);
+  const target = join14(root, REPORT);
   const existing = await lstat9(target).catch(() => void 0);
   if (existing && (!existing.isFile() || !(await readFile8(target, "utf8")).startsWith(REPORT_MARK))) throw new Error(`${target} exists and was not created by repoguard, so it was left alone`);
   const { overview, results } = await withSharedListings(() => everything({ ...a, path: root }, true));
@@ -52592,10 +52824,70 @@ async function cli(args) {
 }
 
 // src/guard.ts
-import { existsSync as existsSync5 } from "node:fs";
+import { existsSync as existsSync6 } from "node:fs";
 import { readFile as readFile9 } from "node:fs/promises";
 import { homedir as homedir5 } from "node:os";
-import { dirname as dirname10, join as join16 } from "node:path";
+import { dirname as dirname11, join as join16 } from "node:path";
+
+// src/brings.ts
+var KNOWN = { npm: "NPM", PyPI: "PYPI", "crates.io": "CARGO", Maven: "MAVEN" };
+var WALKED = /* @__PURE__ */ new Set(["npm", "PyPI", "Packagist", "RubyGems"]);
+var MOST = 200;
+async function newestFor(ecosystem, name, spec) {
+  const fits2 = (await listedVersions(ecosystem, name)).map((v) => v.version).filter((v) => satisfies(ecosystem, v, spec)).sort(compareVersions);
+  return fits2.findLast((v) => !isPrerelease(v)) ?? fits2.at(-1);
+}
+async function walked(root) {
+  const found = /* @__PURE__ */ new Map();
+  let partly = false, layer = [root];
+  const id = (n) => root.ecosystem === "PyPI" ? pyName(n) : n.toLowerCase();
+  for (let depth = 0; layer.length && depth < 8; depth++) {
+    const needs = (await mapLimit(layer, 8, async (p) => {
+      const m = await packageMeta(p.ecosystem, p.name, p.version);
+      if (!m) partly = true;
+      return m?.needs ?? [];
+    })).flat().filter((n) => !n.peer && !n.optional && !/\bextra\s*[=!]=/.test(n.marker ?? "") && !/^(npm|file|git|https?|workspace|link):|\//.test(n.spec) && id(n.name) !== id(root.name) && !found.has(id(n.name)));
+    const fresh = [...new Map(needs.map((n) => [id(n.name), n])).values()], room = MOST - found.size;
+    if (fresh.length > room) partly = true;
+    layer = (await mapLimit(fresh.slice(0, room), 8, async (n) => {
+      const version2 = await newestFor(root.ecosystem, n.name, n.spec || "*").catch((e) => {
+        if (e instanceof NotFound) return void 0;
+        throw e;
+      });
+      if (!version2) {
+        partly = true;
+        return [];
+      }
+      return [{ ecosystem: root.ecosystem, name: n.name, version: version2 }];
+    })).flat();
+    for (const p of layer) found.set(id(p.name), p);
+  }
+  return { list: [...found.values()], ...partly || layer.length ? { partly: true } : {} };
+}
+async function brings(root) {
+  const { ecosystem, name, version: version2 } = root, system = KNOWN[ecosystem];
+  if (!system && !WALKED.has(ecosystem) && ecosystem !== "Go") return void 0;
+  const key = `brings:${ecosystem}:${name}@${version2}`, hit = await cacheGet(key);
+  if (hit && hit.ageMs < 24 * 36e5) return hit.value;
+  let out;
+  if (system) try {
+    const nodes = (await getJson(`https://api.deps.dev/v3/systems/${system}/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version2)}:dependencies`)).nodes;
+    if (!Array.isArray(nodes)) throw new Error("deps.dev gave an unexpected answer");
+    out = { list: nodes.filter((n) => n?.relation !== "SELF" && n?.versionKey?.name && n.versionKey.version).slice(0, 1e3).map((n) => ({ ecosystem, name: String(n.versionKey.name), version: String(n.versionKey.version) })) };
+  } catch (e) {
+    if (!(e instanceof NotFound)) throw e;
+  }
+  if (!out && ecosystem === "Go") {
+    const path2 = (s) => s.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`).split("/").map(encodeURIComponent).join("/");
+    const mod = await getText(`https://proxy.golang.org/${path2(name)}/@v/${path2(`v${version2}`)}.mod`);
+    const lines = [...mod.matchAll(/^\s*(?:require\s+)?([\w.~-]+\.[\w.~-]+\/[^\s]+)\s+v(\d[\w.+-]*)\s*(?:\/\/.*)?$/gm)].filter((m) => !mod.slice(0, m.index).match(/^(replace|exclude|retract)\s*\([^)]*$/m));
+    out = { list: lines.map((m) => ({ ecosystem, name: m[1], version: m[2] })) };
+  }
+  if (!out && WALKED.has(ecosystem)) out = await walked(root);
+  if (!out) throw new Error("the list is not public yet");
+  await cacheSet(key, out);
+  return out;
+}
 
 // src/commands.ts
 import { posix as posix3, win32 } from "node:path";
@@ -52665,8 +52957,60 @@ var SPEC = {
   Packagist: withVersion(":", /^[\w.-]+\/[\w.-]+$/),
   "crates.io": withVersion("@", /^[A-Za-z][\w-]*$/),
   RubyGems: withVersion(":", /^[A-Za-z][\w.-]*$/),
-  NuGet: withVersion("@", /^[A-Za-z][\w.-]*$/)
+  NuGet: withVersion("@", /^[A-Za-z][\w.-]*$/),
+  // Go downloads a module from an address. A part inside a module, such as /cmd/tool, is sorted out later.
+  Go: withVersion("@", /^[a-z0-9][\w-]*(\.[\w-]+)+\/[\w.~/-]*[\w~-]$/i),
+  Maven: (s) => {
+    const [group, artifact, version2] = s.split(":");
+    return /^[\w.-]+$/.test(group ?? "") && /^[\w.-]+$/.test(artifact ?? "") ? { name: `${group}:${artifact}`, ...version2 && /^\d[\w.+-]*$/.test(version2) ? { version: version2 } : {} } : void 0;
+  },
+  Pub: (s) => {
+    const m = /^(?:dev:|override:)?([a-z_]\w*)(?::["']?(.*?)["']?)?$/.exec(s);
+    return m && !m[2]?.includes("{") ? { name: m[1], ...m[2] && /^\d+\.\d+\.\d+[\w.+-]*$/.test(m[2]) ? { version: m[2] } : {} } : void 0;
+  }
 };
+var starter = (s) => {
+  const m = /^(@[^/@]+)?\/?([^@]*)(@.*)?$/.exec(s);
+  return !m || /[:\\]|\/.*\//.test(s) || !m[1] && s.includes("/") ? s : m[1] ? `${m[1]}/create${m[2] ? `-${m[2]}` : ""}${m[3] ?? ""}` : `create-${m[2]}${m[3] ?? ""}`;
+};
+function builds(program, args) {
+  const verb = args.find((a) => !a.startsWith("-")), after = (...o) => {
+    const i = args.findIndex((a) => o.includes(a));
+    return i >= 0 ? args[i + 1] : void 0;
+  };
+  switch (program) {
+    case "npm":
+    case "pnpm":
+    case "yarn":
+    case "bun": {
+      const at = after("--prefix", "--cwd", "--dir", "-C"), words2 = args.filter((a, i) => !a.startsWith("-") && !VALUE.test(args[i - 1] ?? "") && args[i - 1] !== "-C");
+      return words2.length === 1 && /^(install|i|in|ci|update|up|clean-install)$/.test(words2[0]) || program === "yarn" && !words2.length && !args.some((a) => /^(-v|--version|-h|--help)$/.test(a)) ? { tool: "npm", ...at ? { at } : {} } : void 0;
+    }
+    case "python":
+    case "python3":
+    case "py": {
+      const i = args.indexOf("-m");
+      return i >= 0 && args[i + 1] === "pip" ? builds("pip", args.slice(i + 2)) : void 0;
+    }
+    case "uv":
+      return verb === "pip" ? builds("pip", args.slice(args.indexOf("pip") + 1)) : void 0;
+    case "pip":
+    case "pip3":
+      return verb === "install" && args.some((a) => /^(-r|--requirement)/.test(a)) ? { tool: "pip" } : void 0;
+    // These download and run whatever the project file names, whichever part of the build is asked for.
+    case "mvn":
+    case "mvnw":
+    case "mvnd":
+      return verb && verb !== "clean" && !/^dependency:get$/.test(verb) ? { tool: "maven" } : void 0;
+    case "gradle":
+    case "gradlew":
+    case "gradlew.bat":
+      return verb && !/^(wrapper|init|help|tasks)$/.test(verb) ? { tool: "gradle" } : void 0;
+    case "go":
+      return verb && /^(build|run|test|install|get|mod|vet|generate)$/.test(verb) && !(verb === "mod" && args.includes("init")) ? { tool: "go" } : void 0;
+  }
+  return void 0;
+}
 function installs(program, args) {
   const words2 = args.filter((a) => !a.startsWith("-")), after = (...verbs) => {
     const i = args.findIndex((a, k) => !a.startsWith("-") && !VALUE.test(args[k - 1] ?? ""));
@@ -52684,6 +53028,7 @@ function installs(program, args) {
     case "pnpm":
     case "yarn":
     case "bun":
+      if (words2[0] === "create" || program === "npm" && /^(init|innit)$/.test(words2[0] ?? "")) return (rest = after(words2[0])) && { ecosystem: "npm", rest: rest.map((a) => a.startsWith("-") ? a : starter(a)), runs: true, one: true };
       if (rest = program === "yarn" ? after("add") ?? nested("global", "add") : after("install", "i", "in", "ins", "add")) return { ecosystem: "npm", rest };
       return (rest = after("dlx", "x", "exec", "create")) && !(program === "yarn" && words2[0] === "exec") && !(program === "pnpm" && words2[0] === "exec") && words2[0] !== "create" ? { ecosystem: "npm", rest, runs: true, one: true } : void 0;
     case "npx":
@@ -52719,15 +53064,32 @@ function installs(program, args) {
     case "bundle":
       return (rest = after("add")) && { ecosystem: "RubyGems", rest };
     case "dotnet": {
+      if (args[0] === "tool") return /^(install|update)$/.test(args[1] ?? "") ? { ecosystem: "NuGet", rest: args.slice(2), one: true } : void 0;
       const i = args.indexOf("package");
-      return args[0] === "add" && i > 0 ? { ecosystem: "NuGet", rest: args.slice(i + 1), one: true } : void 0;
+      return args[0] === "add" && i > 0 || i === 0 && args[1] === "add" ? { ecosystem: "NuGet", rest: args.slice(i === 0 ? 2 : i + 1), one: true } : void 0;
     }
+    case "nuget":
+      return (rest = after("install")) && { ecosystem: "NuGet", rest, one: true };
+    // Only "go run" with a version downloads something.
+    case "go":
+      return (rest = after("get", "install")) ? { ecosystem: "Go", rest: rest.filter((a) => !a.startsWith("-")) } : (rest = after("run")) && /@/.test(rest.find((a) => !a.startsWith("-")) ?? "") ? { ecosystem: "Go", rest: rest.filter((a) => !a.startsWith("-")), runs: true, one: true } : void 0;
+    case "mvn":
+    case "mvnw":
+    case "mvnd": {
+      const a = args.map((a2) => /^-Dartifact=(.+)$/.exec(a2)?.[1]).find(Boolean);
+      return a && words2.some((w) => /^(\S+:)?dependency(-plugin)?(:[\d.]+)?:get$|:get$/.test(w)) ? { ecosystem: "Maven", rest: [a], one: true } : void 0;
+    }
+    case "dart":
+    case "flutter":
+      return (rest = nested("pub", "add")) ? { ecosystem: "Pub", rest } : (rest = nested("pub", "global")) && rest[0] === "activate" ? { ecosystem: "Pub", rest: rest.slice(1), one: true } : void 0;
+    case "deno":
+      return (rest = after("add", "install", "i")) && { ecosystem: "npm", rest: rest.filter((a) => a.startsWith("npm:")).map((a) => a.slice(4)) };
   }
   return void 0;
 }
 function planOf(line, cwd) {
   const path2 = /^[A-Za-z]:[\\/]|^\\\\/.test(cwd) ? win32 : posix3;
-  const out = { packages: [], commits: [] }, added = [];
+  const out = { packages: [], commits: [], builds: [] }, added = [];
   let dir = cwd;
   const at = (from, to) => /[$`*?~]/.test(to) ? from : path2.resolve(from, to);
   for (let words2 of simpleCommands(line)) {
@@ -52764,6 +53126,8 @@ function planOf(line, cwd) {
       }
       continue;
     }
+    const build2 = builds(program, args);
+    if (build2) out.builds.push({ dir: build2.at ? at(dir, build2.at) : dir, tool: build2.tool });
     const found = installs(program, args);
     if (!found || args.some((a) => OTHER_SOURCE.test(a) && !(found.runs && !/registry|index/.test(a)))) continue;
     for (let i = 0; i < found.rest.length && out.packages.length < 40; i++) {
@@ -52786,23 +53150,109 @@ function planOf(line, cwd) {
       if (found.one) break;
     }
     if (found.ecosystem === "NuGet") {
-      const v = args[args.findIndex((a) => /^(-v|--version)$/.test(a)) + 1], p = out.packages.at(-1);
+      const v = args[args.findIndex((a) => /^(-v|--version|-Version)$/.test(a)) + 1], p = out.packages.at(-1);
       if (p && v && v !== args[0] && /^\d+(\.\d+)+[\w.-]*$/.test(v)) p.version = v;
     }
   }
   return out;
 }
 
+// src/newdeps.ts
+import { existsSync as existsSync5 } from "node:fs";
+import { basename as basename6, dirname as dirname10, join as join15 } from "node:path";
+var FILES = {
+  npm: /^package\.json$/,
+  pip: /^requirements[\w.-]*\.txt$/,
+  maven: /^pom\.xml$/,
+  go: /^go\.mod$/,
+  gradle: /^(build\.gradle(\.kts)?|libs\.versions\.toml)$/
+};
+var exact = (v) => v && /^\d[\w.+-]*$/.test(v) ? { version: v } : {};
+var between2 = (s, tag) => {
+  const out = [];
+  for (let i = 0; ; ) {
+    const a = s.indexOf(`<${tag}>`, i), b = a < 0 ? -1 : s.indexOf(`</${tag}>`, a);
+    if (b < 0) return out;
+    out.push(s.slice(a + tag.length + 2, b));
+    i = b;
+  }
+};
+var READ = {
+  npm(text2) {
+    const d = JSON.parse(text2);
+    return ["dependencies", "devDependencies", "optionalDependencies"].flatMap((k) => Object.entries(d?.[k] ?? {})).flatMap(([name, raw]) => {
+      const alias = /^npm:(.+)$/.exec(String(raw)), spec = alias ? npmSpec(alias[1]) : npmSpec(name), range = String(raw);
+      if (!spec) return [];
+      if (alias) return [{ ecosystem: "npm", ...spec }];
+      return /^[\^~<>=\dvx*|\s.\w+-]*$/i.test(range) && !/^(file|link|git|workspace|https?)/.test(range) ? [{ ecosystem: "npm", ...spec, .../^\d+\.\d+\.\d+[\w.+-]*$/.test(range) ? { version: range } : /\d/.test(range) ? { spec: range } : {} }] : [];
+    });
+  },
+  // A list with its own source of packages holds names that are nobody else's business.
+  pip: (text2) => (/^\s*(-i|--(extra-)?index-url|--find-links|-f)\b/m.test(text2) ? [] : text2.split(/\r?\n/)).flatMap((l) => {
+    const line = l.replace(/(^|\s)#.*$/, "").split(";")[0].replace(/\s--hash.*$|\\$/g, "").trim();
+    if (!line || line.startsWith("-") || /[/:]/.test(line)) return [];
+    const p = pySpec(line), range = /^[\w.-]+(?:\[[^\]]*\])?\s*([<>~!=].*)$/.exec(line)?.[1];
+    return p ? [{ ecosystem: "PyPI", ...p, ...!p.version && range ? { spec: range } : {} }] : [];
+  }),
+  maven(text2) {
+    const xml = text2.replace(/<!--[\s\S]*?-->/g, ""), props = new Map(between2(xml, "properties").flatMap((p) => [...p.matchAll(/<([\w.-]{1,200})>([^<]{0,500})<\//g)].map((m) => [m[1], m[2].trim()])));
+    const mine = between2(xml.replace(/<(parent|dependencies|dependencyManagement|build|profiles|reporting)>[\s\S]*?<\/\1>/g, ""), "groupId")[0]?.trim();
+    return ["dependency", "plugin", "parent", "extension"].flatMap((t) => between2(xml, t).flatMap((block) => {
+      const own3 = block.replace(/<(exclusions|dependencies|configuration)>[\s\S]*?<\/\1>/g, ""), of = (k) => between2(own3, k)[0]?.trim().replace(/\$\{([^}]{1,200})\}/g, (all, p) => props.get(p) ?? all);
+      const group = of("groupId") ?? (t === "plugin" ? "org.apache.maven.plugins" : ""), name = `${group}:${of("artifactId")}`;
+      return /^[\w.-]+:[\w.-]+$/.test(name) && of("artifactId") && group !== mine && group !== "${project.groupId}" ? [{ ecosystem: "Maven", name, ...exact(of("version")) }] : [];
+    }));
+  },
+  gradle(text2, file4) {
+    if (file4.endsWith(".toml")) {
+      const t = parse3(text2), version2 = (v) => typeof v === "string" ? v : v?.ref ? version2(t.versions?.[v.ref]) : v?.strictly ?? v?.require ?? v?.prefer;
+      return Object.values(t.libraries ?? {}).flatMap((l) => {
+        const [g, a, v] = typeof l === "string" ? l.split(":") : [...String(l?.module ?? `${l?.group}:${l?.name}`).split(":"), version2(l?.version)];
+        return g && a && g !== "undefined" ? [{ ecosystem: "Maven", name: `${g}:${a}`, ...exact(v) }] : [];
+      });
+    }
+    const code3 = text2.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, "$1");
+    return [...code3.matchAll(/\b(?:\w{0,40}(?:implementation|api|compile|compileOnly|runtimeOnly|annotationProcessor)|classpath|kapt\w{0,20}|ksp\w{0,20}|developmentOnly)\s{0,9}\(?\s{0,9}(?:(?:platform|enforcedPlatform)\s{0,9}\(\s{0,9})?["']([\w.-]{1,200}):([\w.-]{1,200})(?::([^"':@]{1,100}))?/gi)].map((m) => ({ ecosystem: "Maven", name: `${m[1]}:${m[2]}`, ...exact(m[3]) }));
+  },
+  go: (text2) => [...text2.matchAll(/^\s*(?:require\s+)?([\w.~-]+\.[\w.~-]+\/[^\s]+)\s+v(\d[\w.+-]*)[ \t]*$/gm)].filter((m) => !/^(replace|exclude|retract)\s*\([^)]*$/m.test(text2.slice(0, m.index))).map((m) => ({ ecosystem: "Go", name: m[1], version: m[2] }))
+};
+async function newlyWritten(dir, tool2) {
+  let root = dir;
+  while (!existsSync5(join15(root, ".git"))) {
+    if (root === dirname10(root)) return { root: dir, packages: [] };
+    root = dirname10(root);
+  }
+  const files = [...(await changedFiles(root, [], {})).files].filter((f) => FILES[tool2].test(basename6(f)) && !/(^|\/)(node_modules|vendor|target|build)\//.test(rel(root, f))), out = [];
+  for (const f of files.slice(0, 50)) {
+    const text2 = await readProjectFile(f).catch(() => ""), read = (t) => {
+      try {
+        return t.trim() ? limited(t.length, () => READ[tool2](t, f)) : [];
+      } catch {
+        return [];
+      }
+    };
+    const id = (p) => `${p.name}|${p.version ?? ""}|${p.spec ?? ""}`, old = new Set(read(await committedText(root, rel(root, f))).map(id));
+    out.push(...read(text2).filter((p) => !old.has(id(p))).map((p) => ({ ...p, dir: dirname10(f), written: true })));
+  }
+  return { root, packages: out };
+}
+
 // src/guard.ts
 var MANIFEST = { npm: ["package.json"], PyPI: ["pyproject.toml", "requirements.txt", "Pipfile"], Packagist: ["composer.json"], "crates.io": ["Cargo.toml"], RubyGems: ["Gemfile"], NuGet: [] };
 var text = (path2) => readFile9(path2, "utf8").catch(() => "");
 async function alreadyUsed(p) {
+  if (p.written) return false;
   const name = p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const f of MANIFEST[p.ecosystem] ?? []) if (new RegExp(String.raw`(^|["'\s])${name}(?![\w./-])`, "im").test(await text(join16(p.dir, f)))) return true;
   return false;
 }
 async function ownRegistry(p) {
   if (isPrivateName(p.name)) return true;
+  if (p.ecosystem === "Go") {
+    const kept = (await Promise.all([join16(homedir5(), "Library", "Application Support", "go", "env"), join16(homedir5(), ".config", "go", "env"), join16(process.env.APPDATA ?? homedir5(), "go", "env")].map(text))).join("\n");
+    const set2 = (k) => process.env[k] ?? new RegExp(String.raw`^${k}=(.*)$`, "m").exec(kept)?.[1]?.trim() ?? "", proxy = set2("GOPROXY");
+    return !!proxy && !/^(https:\/\/proxy\.golang\.org|direct)/.test(proxy) || `${set2("GOPRIVATE")},${set2("GONOPROXY")}`.split(",").map((s) => s.trim().replace(/\/?\*$/, "")).some((s) => s && (s.startsWith("*.") ? p.name.split("/")[0].endsWith(s.slice(1)) : p.name === s || p.name.startsWith(`${s}/`)));
+  }
   if (p.ecosystem === "PyPI") return !!(process.env.PIP_INDEX_URL || process.env.PIP_EXTRA_INDEX_URL || process.env.UV_INDEX_URL);
   if (p.ecosystem !== "npm") return false;
   const scope = p.name.startsWith("@") ? p.name.split("/")[0].toLowerCase() : void 0;
@@ -52814,36 +53264,82 @@ async function ownRegistry(p) {
 }
 var isLocal = (p) => {
   if (!p.runs || p.ecosystem !== "npm") return false;
-  for (let d = p.dir; ; d = dirname10(d)) {
-    if (existsSync5(join16(d, "node_modules", ".bin", p.name)) || existsSync5(join16(d, "node_modules", p.name))) return true;
-    if (d === dirname10(d)) return false;
+  for (let d = p.dir; ; d = dirname11(d)) {
+    if (existsSync6(join16(d, "node_modules", ".bin", p.name)) || existsSync6(join16(d, "node_modules", p.name))) return true;
+    if (d === dirname11(d)) return false;
   }
 };
+async function goModule(p) {
+  const parts = p.name.split("/").slice(0, 10), names = parts.map((_, i2) => parts.slice(0, i2 + 1).join("/")).slice(1).reverse();
+  const all = await Promise.all(names.map((n) => registryInfo("Go", n, p.version))), i = all.findIndex(Boolean);
+  return i < 0 ? void 0 : { name: names[i], info: all[i] };
+}
 async function judge(p) {
   if (isLocal(p) || await ownRegistry(p)) return void 0;
   const label = plain(`${p.name}${p.version ? ` ${p.version}` : ""}`, 120);
-  const info = await registryInfo(p.ecosystem, p.name, p.version), like = lookalike(p.ecosystem, p.name);
+  if (p.spec) {
+    const version3 = await newestFor(p.ecosystem, p.name, p.spec).catch(() => void 0);
+    if (version3) p = { ...p, version: version3 };
+  }
+  const module = p.ecosystem === "Go" ? await goModule(p) : void 0;
+  if (module) p = { ...p, name: module.name };
+  const info = module?.info ?? (p.ecosystem === "Go" ? void 0 : await registryInfo(p.ecosystem, p.name, p.version)), like = lookalike(p.ecosystem, p.name);
+  if (!info && (p.ecosystem === "Go" || p.ecosystem === "Maven")) return { level: "unknown", text: `${label}: it is not in the public list, so it is private, very new or misspelled${like ? `. Did you mean ${like}?` : ""}` };
   if (!info) return { level: "stop", text: `${label} does not exist on ${p.ecosystem}, so the name is misspelled or invented${like ? `. Did you mean ${like}?` : ""}` };
   if (p.version && !info.version && (p.ecosystem === "npm" || p.ecosystem === "PyPI")) return { level: "stop", text: `${plain(p.name, 100)} has no version ${plain(p.version, 40)}; the latest is ${plain(info.latest, 40)}` };
   const version2 = info.version ?? p.version ?? info.latest, warnings = [], gaps = [];
-  const [results, doubts, used] = await Promise.all([checkPackages([{ ecosystem: p.ecosystem, name: p.ecosystem === "PyPI" ? pyName(p.name) : p.name, version: version2 }], warnings, gaps), doubtfulNames([p]), alreadyUsed(p)]);
-  const r = [...results.values()][0], bad = r?.findings.find((f) => f.malicious), full = `${plain(p.name, 100)} ${plain(version2, 40)}`;
+  const self3 = { ecosystem: p.ecosystem, name: p.ecosystem === "PyPI" ? pyName(p.name) : p.name, version: version2 };
+  let along, missed = "";
+  try {
+    along = await inTime(brings(self3), 5e3);
+  } catch (e) {
+    missed = plain(e.message, 150);
+  }
+  const [results, doubts, used] = await Promise.all([checkPackages([self3, ...along?.list ?? []], warnings, gaps), doubtfulNames([p]), alreadyUsed(p)]);
+  const isSelf = (x) => x.name === self3.name && x.version === self3.version;
+  const r = [...results.values()].find(isSelf), bad = r?.findings.find((f) => f.malicious), full = `${plain(p.name, 100)} ${plain(version2, 40)}`;
   if (bad) return { level: "stop", text: `${full} is known malware (${bad.id})` };
+  const others = [...results.values()].filter((x) => !isSelf(x)), worst = (x) => `${plain(x.name, 100)} ${plain(x.version, 40)}`;
+  const trap = others.find((x) => x.findings.some((f) => f.malicious));
+  if (trap) return { level: "stop", text: `${full} brings along ${worst(trap)}, which is known malware (${trap.findings.find((f) => f.malicious).id})` };
   const asks = [], age = info.firstPublished ? Math.floor((Date.now() - Date.parse(info.firstPublished)) / 864e5) : Infinity;
   if (doubts.length) asks.push(`the name looks like the well-known package ${like}`);
   if (age < 30) asks.push(`the package is only ${age} day(s) old`);
   const serious = r?.findings.filter((f) => f.priority === "now" || f.priority === "soon") ?? [];
-  if (serious.length) asks.push(`it has ${serious.length} serious known vulnerabilit${serious.length === 1 ? "y" : "ies"} (${serious.slice(0, 3).map((f) => f.cves[0] ?? f.id).join(", ")})${serious[0].fixed ? `; fixed in ${plain(serious[0].fixed, 40)}` : ""}`);
+  const fixes = serious.map((f) => f.fixed), fixed = fixes.every((v) => v !== void 0) ? fixes.sort(compareVersions).at(-1) : void 0;
+  if (serious.length) asks.push(`it has ${serious.length} serious known vulnerabilit${serious.length === 1 ? "y" : "ies"} (${serious.slice(0, 3).map((f) => f.cves[0] ?? f.id).join(", ")})${fixed ? `; fixed in ${plain(fixed, 40)}` : ""}`);
+  const attacked = others.filter((x) => x.findings.some((f) => f.priority === "now")), risky = others.filter((x) => !attacked.includes(x) && x.findings.some((f) => f.priority === "soon"));
+  const which = (l) => `${l.slice(0, 3).map((x) => {
+    const f = x.findings.find((f2) => f2.priority === "now" || f2.priority === "soon");
+    return `${worst(x)} (${f.cves[0] ?? f.id})`;
+  }).join(", ")}${l.length > 3 ? ` and ${l.length - 3} more` : ""}`;
+  if (attacked.length) asks.push(`it brings along ${which(attacked)}, with a vulnerability that attackers use now`);
   if (asks.length && !used) return { level: "ask", text: `${full}: ${asks.join("; ")}` };
   if (gaps.length && !r) return { level: "unknown", text: `${full} completely: ${plain(gaps[0].reason, 300)}` };
-  const notes = [...asks, ...warnings.filter((w) => !/^The second/.test(w)).slice(0, 1).map((w) => plain(w, 200)), ...r && !serious.length ? [`${r.findings.length} known issue(s), none urgent`] : [], ...info.notes.filter((n) => !/^runs a script/.test(n)).map((n) => plain(n, 200))];
-  return { level: notes.length ? "note" : "ok", text: notes.length ? `${full}: ${notes.join("; ")}` : full };
+  if (missed) return { level: "unknown", text: `the packages that ${full} brings along (${missed}); the package itself ${serious.length || r ? "has known issues" : "is fine"}` };
+  const notes = [...asks, ...risky.length ? [`brings along ${which(risky)} with serious known vulnerabilities`] : [], ...warnings.filter((w) => !/^The second/.test(w)).slice(0, 1).map((w) => plain(w, 200)), ...r && !serious.length ? [`${r.findings.length} known issue(s), none urgent`] : [], ...info.notes.filter((n) => !/^runs a script/.test(n)).map((n) => plain(n, 200))];
+  const count = along?.list.length ?? 0, whole = `${full}${count ? ` and ${along.partly ? `${count} of the packages` : `${count} package${count === 1 ? "" : "s"}`} it brings along` : ""}`;
+  return { level: notes.length ? "note" : "ok", text: notes.length ? `${full}: ${notes.join("; ")}` : whole };
+}
+var DAY3 = 24 * 36e5;
+var MOST2 = 30;
+async function written(b, silent, safe) {
+  const { root, packages } = await newlyWritten(b.dir, b.tool), key = `written:${root}`, told = (await cacheGet(key))?.value ?? {}, now = Date.now();
+  const id = (p) => `${p.ecosystem}|${p.name}|${p.version ?? p.spec ?? ""}`, open4 = [...new Map(packages.map((p) => [id(p), p])).values()].filter((p) => !(now - (told[id(p)] ?? 0) < DAY3));
+  if (!open4.length) return [];
+  const list3 = open4.slice(0, MOST2), verdicts = await mapLimit(list3, 8, (p) => safe(plain(p.name, 100), () => judge(p)));
+  const done = list3.filter((_, i) => {
+    const l = verdicts[i]?.level;
+    return l !== "stop" && !(l === "ask" && silent);
+  });
+  await cacheSet(key, { ...Object.fromEntries(Object.entries(told).filter(([, t]) => now - t < DAY3)), ...Object.fromEntries(done.map((p) => [id(p), now])) });
+  return [...verdicts, ...open4.length > MOST2 ? [{ level: "unknown", text: `${open4.length - MOST2} more new packages in the project files; use scan_dependencies` }] : []];
 }
 async function secretsIn(c) {
   let root = c.dir;
-  while (!existsSync5(join16(root, ".git"))) {
-    if (root === dirname10(root)) return void 0;
-    root = dirname10(root);
+  while (!existsSync6(join16(root, ".git"))) {
+    if (root === dirname11(root)) return void 0;
+    root = dirname11(root);
   }
   const [r, accepted] = await Promise.all([scanCommit(root, c), AcceptedRisks.load(root)]);
   const found = r.secrets.filter((s) => !accepted.covers([`secret-${s.mark.slice(0, 8)}`], s.file, s.file));
@@ -52859,7 +53355,8 @@ async function hook(input2, ms = 12e3) {
   const call2 = JSON.parse(input2), command = call2?.tool_input?.command;
   if (call2?.hook_event_name !== "PreToolUse" || typeof command !== "string" || typeof call2.cwd !== "string") return "";
   const plan2 = planOf(command, call2.cwd);
-  if (!plan2.packages.length && !plan2.commits.length || !await isOn(call2.cwd)) return "";
+  if (!plan2.packages.length && !plan2.commits.length && !plan2.builds.length || !await isOn(call2.cwd)) return "";
+  const silent = ["auto", "bypassPermissions", "dontAsk"].includes(call2.permission_mode);
   const safe = async (what, work) => {
     try {
       return await inTime(work(), ms);
@@ -52868,15 +53365,17 @@ async function hook(input2, ms = 12e3) {
     }
   };
   const unique = [...new Map(plan2.packages.map((p) => [`${p.ecosystem}|${p.name}|${p.version}`, p])).values()];
-  const verdicts = (await Promise.all([mapLimit(unique, 8, (p) => safe(plain(p.name, 100), () => judge(p))), mapLimit(plan2.commits, 2, (c) => safe("passwords in this commit", () => secretsIn(c)))])).flat().filter((v) => v !== void 0);
+  const builds2 = [...new Map(plan2.builds.map((b) => [`${b.tool}|${b.dir}`, b])).values()].slice(0, 5);
+  const fromFiles = mapLimit(builds2, 2, (b) => inTime(written(b, silent, safe), ms * 1.5).catch((e) => /inside a git repository/.test(e.message) ? [] : [{ level: "unknown", text: `new packages in the project files: ${plain(e.message, 200)}` }])).then((l) => l.flat());
+  const verdicts = (await Promise.all([fromFiles, mapLimit(unique, 8, (p) => safe(plain(p.name, 100), () => judge(p))), mapLimit(plan2.commits, 2, (c) => safe("passwords in this commit", () => secretsIn(c)))])).flat().filter((v) => v !== void 0);
   if (!verdicts.length) return "";
   const of = (...l) => verdicts.filter((v) => l.includes(v.level)).map((v) => v.text);
-  const stop = of("stop"), ask = of("ask"), unknown2 = of("unknown"), note = of("note");
-  if (stop.length || ask.length) {
-    const silent = ["auto", "bypassPermissions", "dontAsk"].includes(call2.permission_mode), refuse = stop.length > 0 || silent;
-    const why = `repoguard: ${[...stop, ...ask].join(". ")}.${unknown2.length ? ` Not checked: ${unknown2.join(". ")}.` : ""}`;
+  const stop2 = of("stop"), ask = of("ask"), unknown2 = of("unknown"), note = of("note");
+  if (stop2.length || ask.length) {
+    const refuse = stop2.length > 0 || silent;
+    const why = `repoguard: ${[...stop2, ...ask].join(". ")}.${unknown2.length ? ` Not checked: ${unknown2.join(". ")}.` : ""}`;
     const next = refuse ? " Do not work around this check. Tell the user what was stopped, and use another package or remove the value if that is clearly right." : "";
-    return JSON.stringify({ systemMessage: `${stop.length ? "\u{1F534}" : "\u{1F7E0}"} ${why}`, hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: refuse ? "deny" : "ask", permissionDecisionReason: why + next } });
+    return JSON.stringify({ systemMessage: `${stop2.length ? "\u{1F534}" : "\u{1F7E0}"} ${why}`, hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: refuse ? "deny" : "ask", permissionDecisionReason: why + next } });
   }
   const good = [...of("ok"), ...note];
   return JSON.stringify({
@@ -52944,7 +53443,7 @@ async function listOutdated(a) {
   if (warnings.length) out.push("", "Warnings:", ...warnings.slice(0, 10).map((w) => `  - ${cell(w, 200)}`));
   return out.join("\n");
 }
-var KINDS = ["free", "library", "unknown", "share", "network", "restricted"];
+var KINDS2 = ["free", "library", "unknown", "share", "network", "restricted"];
 var MEANS = {
   free: "Use it freely; keep the license text",
   library: "Fine to use; share your changes to the package itself",
@@ -52965,7 +53464,7 @@ function one(id) {
 function licenseKind(expression) {
   const parts = expression.match(/\(|\)|[^\s()]+/g) ?? [];
   let i = 0;
-  const pick2 = (a, b, most) => KINDS.indexOf(a) > KINDS.indexOf(b) === most ? a : b;
+  const pick2 = (a, b, most) => KINDS2.indexOf(a) > KINDS2.indexOf(b) === most ? a : b;
   const atom = () => {
     if (parts[i] === "(") {
       i++;
@@ -53047,7 +53546,7 @@ async function scanLicenses(a) {
   });
   const known = looked.filter((l) => l !== void 0);
   const flagged = known.filter((l) => l.kind !== "free" && l.kind !== "library" && !accepted.covers([`license-${l.dep.name}`], l.dep.name, `license of ${l.dep.name}`));
-  flagged.sort((x, y) => Number(!!x.dep.dev) - Number(!!y.dep.dev) || KINDS.indexOf(y.kind) - KINDS.indexOf(x.kind) || x.dep.name.localeCompare(y.dep.name));
+  flagged.sort((x, y) => Number(!!x.dep.dev) - Number(!!y.dep.dev) || KINDS2.indexOf(y.kind) - KINDS2.indexOf(x.kind) || x.dep.name.localeCompare(y.dep.name));
   const besides = `${accepted.used.length ? ` (besides ${accepted.used.length} accepted)` : ""}`, open4 = failed.length > 0 || gaps.length > 0;
   const status = flagged.length ? `REVIEW: ${flagged.length} of ${known.length} packages have a license to look at${besides}${open4 ? " (and part was not checked)" : ""}` : open4 ? `INCOMPLETE: no license to look at in the ${known.length} packages checked${besides}, but part was not checked` : `CLEAN: no license to look at in ${known.length} packages${besides}`;
   const count = Map.groupBy(known, (l) => l.license || "not stated"), limit = a.limit ?? 50, out = [status, `Scanned: ${root}`];

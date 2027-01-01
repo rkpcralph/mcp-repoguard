@@ -71,12 +71,12 @@ export function withoutComments(text: string, kind: Kind): string {
   return out;
 }
 /** The index after the bracket that closes the one at `from`. Text between quotes does not count. */
-export function closing(text: string, from: number, max = 60_000): number {
+export function closing(text: string, from: number, max = 60_000, /** Text between quotes can go on for several lines, as in PHP. */ long = false): number {
   const pair: Record<string, string> = { "(": ")", "{": "}", "[": "]" }, stack: string[] = [];
   let quote = "";
   for (let i = from; i < Math.min(text.length, from + max); i++) {
     const c = text[i]!;
-    if (quote) { if (c === "\\") i++; else if (c === quote || (c === "\n" && quote !== "`")) quote = ""; continue; }
+    if (quote) { if (c === "\\") i++; else if (c === quote || (c === "\n" && quote !== "`" && !long)) quote = ""; continue; }
     if (c === '"' || c === "'" || c === "`") quote = c;
     else if (pair[c]) stack.push(pair[c]!);
     else if (c === stack.at(-1)) { stack.pop(); if (!stack.length) return i + 1; }
@@ -124,7 +124,7 @@ export function functionsOf({ file, kind, code }: Source): Fn[] {
     if (code[at] === "(") at = closing(code, at, 3000);
     const gap = /^[^;{}()]{0,200}(?:=>\s*)?/.exec(code.slice(at, at + 220))![0], arrow = /=>/.test(m[0] + gap), body = at + gap.length;
     if (code[body] !== "{" && !arrow) continue;
-    const end = code[body] === "{" ? closing(code, body, 200_000) : expressionEnd(code, body);
+    const end = code[body] === "{" ? closing(code, body, 200_000, kind === "php") : expressionEnd(code, body);
     seen.add(m.index);
     const from = Math.max(code.lastIndexOf("}", m.index), code.lastIndexOf(";", m.index), code.lastIndexOf("{", m.index)) + 1;
     out.push({ name: m[1]!, owner: classes.findLast((c) => c.start < m.index && m.index < c.end)?.name ?? "", start: m.index, end, text: code.slice(m.index, end), file, above: code.slice(Math.max(from, m.index - 1500), m.index) });
