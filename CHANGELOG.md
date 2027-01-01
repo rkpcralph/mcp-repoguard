@@ -2,6 +2,15 @@
 
 What changed in each version, newest first. Installed copies update themselves after a release.
 
+## 0.15.0 (not released yet)
+
+- `scan_code` finds mistakes in Rust web projects (Actix Web, Axum and Rocket): database commands, commands, file names, addresses, redirects and pages made from visitor input.
+- `scan_code` finds more in C, and for the first time mistakes in C++. Its result says that most memory mistakes need other tools.
+- `review_access` lists the addresses and login checks of Actix Web, Axum and Rocket projects.
+- vcpkg projects are checked, including what their packages pull in.
+- Conan and vcpkg packages are also compared with what osv.dev knows about the source code of about 45 well-known C and C++ libraries. Results for C and C++ packages are never called complete, because many public reports are not tied to a package.
+- Versions such as 1.1.1l are placed after 1.1.1, as OpenSSL means them.
+
 ## 0.14.0 (not released yet)
 
 - `review_access` also lists the pages and login checks of Spring, JAX-RS, ASP.NET, Ruby on Rails and Go projects.

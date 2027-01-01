@@ -7,9 +7,10 @@ import { mapLimit } from "./http.ts";
 import { type Pom, readPom } from "./pom.ts";
 import { parse as parseToml } from "smol-toml";
 import { parse as yaml } from "yaml";
+import { type VcpkgFile, isOwn, readVcpkg } from "./clibs.ts";
 import { type GradleFile, gradleProject } from "./gradle.ts";
 
-export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv" | "packages.config" | "cocoapods" | "conan";
+export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv" | "packages.config" | "cocoapods" | "conan" | "vcpkg";
 /** Where a package comes from. `via` runs from the direct dependency down to the parent; undefined fields mean "not recorded in this file". */
 export interface Origin { file: string; manager: Manager; direct?: boolean; via?: string[]; /** Packages in the same file that depend on this one. */ usedBy?: User[]; /** Path of the interpreter inside a virtual environment. */ python?: string; /** Not installed here: the version a new install would get. */ expected?: boolean; /** The parent or BOM that sets this version. */ from?: string }
 export interface Unresolved { file: string; name: string; spec: string; gap: Gap }
@@ -19,12 +20,12 @@ export interface Declared { file: string; ecosystem: string; name: string; spec:
 export interface Dep { ecosystem: string; name: string; version: string; dev?: boolean; /** PHP namespaces the package provides. */ namespaces?: string[]; /** Versions of other packages that this PHP package refuses to be installed with. */ refuses?: Record<string, string>; origins: Origin[] }
 export interface Gap { file: string; reason: string }
 /** A file that lists only what the project asks for. What those packages pull in has to be looked up. */
-export interface Loose { file: string; ecosystem: string; manager: Manager; gap?: Gap; /** Versions the project sets for packages it does not ask for itself. */ managed?: Map<string, string>; /** Per package, what it may not pull in. */ excluded?: Map<string, string[]>; /** Maven: packages without a version of their own. */ open?: (Open & { gap: Gap })[]; /** Maven: the same, for packages wherever they come from. */ never?: Map<string, string[]>; /** Maven: which parent or BOM sets a version. */ from?: Map<string, string>; /** .NET: what the project is built for. */ frameworks?: string[]; /** What a build.gradle says. */ gradle?: GradleFile }
+export interface Loose { file: string; ecosystem: string; manager: Manager; gap?: Gap; /** Versions the project sets for packages it does not ask for itself. */ managed?: Map<string, string>; /** Per package, what it may not pull in. */ excluded?: Map<string, string[]>; /** Maven: packages without a version of their own. */ open?: (Open & { gap: Gap })[]; /** Maven: the same, for packages wherever they come from. */ never?: Map<string, string[]>; /** Maven: which parent or BOM sets a version. */ from?: Map<string, string>; /** .NET: what the project is built for. */ frameworks?: string[]; /** What a build.gradle says. */ gradle?: GradleFile; /** What a vcpkg.json says. */ vcpkg?: VcpkgFile }
 export interface Open { name: string; version?: string; dev: boolean; reason: string }
 /** The PHP version a project runs on: fixed in its settings, or only the lowest one it says it accepts. */
 export interface Php { version: string; fixed: boolean }
 type Found = Omit<Dep, "origins"> & { direct?: boolean; via?: string[]; usedBy?: User[] };
-interface Parsed { declared?: [string, string][]; /** Ecosystem of `declared`, when it is not Python. */ declaredIn?: string; ruby?: string; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean; open?: Open[]; pom?: Pom; frameworks?: string[]; /** Maven: see Loose. */ managed?: Map<string, string>; excluded?: Map<string, string[]> }
+interface Parsed { declared?: [string, string][]; /** Ecosystem of `declared`, when it is not Python. */ declaredIn?: string; ruby?: string; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean; open?: Open[]; pom?: Pom; frameworks?: string[]; /** Maven: see Loose. */ managed?: Map<string, string>; excluded?: Map<string, string[]>; vcpkg?: VcpkgFile }
 type Sibling = (name: string) => string | undefined;
 
 const PUBLIC_HOSTS = new Set([
@@ -492,6 +493,7 @@ function podLock(text: string): Parsed {
   return c.done((lock.DEPENDENCIES ?? []).map((d: unknown) => id(read(d)?.name ?? "")));
 }
 
+const FEW_REPORTS = "public reports about C and C++ libraries are often not tied to a package, so a flaw can be missing here";
 /** "zlib/1.2.13#revision%time", or with "@company/channel" for a package of your own. */
 const conanRef = (s: unknown) => { const m = /^([\w.+-]+)\/([^@#%\s]+)(?:@([^#%\s]*))?/.exec(String(s)); return m ? { name: m[1]!, version: m[2]!, ...(m[3] && m[3] !== "_/_" ? { source: "git:" } : {}) } : undefined; };
 function conanLock(text: string): Parsed {
@@ -501,6 +503,7 @@ function conanLock(text: string): Parsed {
   const ids = new Map(nodes.flatMap(([k, n]) => { const d = conanRef(n.ref); return d ? [[k, { ...d, id: `${d.name}@${d.version}`, n }] as const] : []; }));
   const needs = (n: any) => (n.requires ?? []).map((k: string) => ids.get(String(k))?.id);
   for (const d of ids.values()) c.add("ConanCenter", d.name, d.version, { source: d.source, needs: needs(d.n) });
+  if (c.deps.length) c.gaps.push(FEW_REPORTS);
   return c.done(nodes.filter(([k]) => !ids.has(k)).flatMap(([, n]) => needs(n)));
 }
 function conanText(text: string): Parsed {
@@ -510,8 +513,19 @@ function conanText(text: string): Parsed {
     if (!d) continue;
     if (/^\[/.test(d.version)) c.gaps.push(`${d.name}: version ${d.version} is not exact`); else c.add("ConanCenter", d.name, d.version, { direct: true, dev: m[1] !== "requires", source: d.source });
   }
+  if (c.deps.length) c.gaps.push(FEW_REPORTS);
   c.gaps.push("no conan.lock: only direct packages checked, not what they pull in");
   return c.done();
+}
+
+/** vcpkg decides the versions through a moment in its own history, so most are only known after looking that up. */
+function vcpkgJson(text: string, sibling: Sibling): Parsed {
+  const c = new Collector("vcpkg"), v = readVcpkg(text, sibling("vcpkg-configuration.json"));
+  const own = v.needs.filter((n) => isOwn(v, n.name)), open = v.needs.filter((n) => !own.includes(n) && !v.fixed.has(n.name));
+  for (const n of v.needs) if (v.fixed.has(n.name)) c.add("vcpkg", n.name, v.fixed.get(n.name), { direct: true, ...(own.includes(n) ? { source: "git:" } : {}) });
+  if (v.needs.length) c.gaps.push(FEW_REPORTS);
+  if (open.length && !v.baseline) c.gaps.push(`${open.slice(0, 5).map((n) => n.name).join(", ")}${open.length > 5 ? ` and ${open.length - 5} more` : ""}: no version, because there is no "builtin-baseline"`);
+  return { ...c.done(), partial: true, vcpkg: v };
 }
 
 function pubLock(text: string): Parsed {
@@ -584,11 +598,11 @@ const PARSERS: Record<string, (text: string, sibling: Sibling) => Parsed> = {
   "package-lock.json": npmLock, "npm-shrinkwrap.json": npmLock, "pnpm-lock.yaml": pnpmLock, "yarn.lock": yarnLock, "bun.lock": bunLock,
   "uv.lock": pythonLock("uv"), "poetry.lock": pythonLock("poetry"), "Cargo.lock": cargoLock, "composer.lock": composerLock,
   "Gemfile.lock": gemfileLock, "go.mod": goMod, "packages.lock.json": nugetLock, "packages.config": packagesConfig, "Directory.Packages.props": csproj, "pom.xml": pom,
-  "gradle.lockfile": gradleLock, "Pipfile.lock": pipfileLock, "pdm.lock": pdmLock, "pubspec.lock": pubLock, "mix.lock": mixLock, "Package.resolved": swiftResolved, "pylock.toml": pylock, "renv.lock": renvLock, "Podfile.lock": podLock, "conan.lock": conanLock, "conanfile.txt": conanText,
+  "gradle.lockfile": gradleLock, "Pipfile.lock": pipfileLock, "pdm.lock": pdmLock, "pubspec.lock": pubLock, "mix.lock": mixLock, "Package.resolved": swiftResolved, "pylock.toml": pylock, "renv.lock": renvLock, "Podfile.lock": podLock, "conan.lock": conanLock, "conanfile.txt": conanText, "vcpkg.json": vcpkgJson,
 };
-const SIBLINGS: Record<string, string> = { "yarn.lock": "package.json", "poetry.lock": "pyproject.toml", "pdm.lock": "pyproject.toml", "composer.lock": "composer.json" };
+const SIBLINGS: Record<string, string> = { "yarn.lock": "package.json", "poetry.lock": "pyproject.toml", "pdm.lock": "pyproject.toml", "composer.lock": "composer.json", "vcpkg.json": "vcpkg-configuration.json" };
 const PROJECT_FILE = /\.(cs|fs|vb)proj$/;
-const UNSUPPORTED = /^(bun\.lockb|deno\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conanfile\.py|vcpkg\.json|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock)$/;
+const UNSUPPORTED = /^(bun\.lockb|deno\.lock|Cartfile\.resolved|rebar\.lock|stack\.yaml\.lock|cabal\.project\.freeze|conanfile\.py|build\.sbt|environment\.ya?ml|setup\.py|setup\.cfg|cpanfile|Manifest\.toml|paket\.lock)$/;
 const LOCKED_BY: Record<string, string[]> = {
   "package.json": ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"],
   "pyproject.toml": ["uv.lock", "poetry.lock", "pdm.lock", "pylock.toml"],
@@ -788,6 +802,10 @@ export async function collectDeps(root: string): Promise<Collected> {
             gaps.push(gap);
             loose.push({ file, ecosystem: "NuGet", manager: "nuget", gap, frameworks: parsed.frameworks });
           }
+        } else if (parsed.vcpkg) {
+          if (!parsed.vcpkg.needs.length) continue;
+          const gap = { file, reason: "the versions and what the packages pull in were not looked up" };
+          if (parsed.vcpkg.baseline) { gaps.push(gap); loose.push({ file, ecosystem: "vcpkg", manager: "vcpkg", gap, vcpkg: parsed.vcpkg }); }
         } else if (parsed.partial) {
           const env = await environment(path);
           const have = new Set(env?.parsed.deps.map((d) => pyName(d.name)));

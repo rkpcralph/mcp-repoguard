@@ -469,6 +469,7 @@ export async function code(a: { path?: string; limit?: number; weak?: boolean; c
   if (left.length) out.push(`Left out: ${left.join(", ")}`);
   if (r.partly) out.push(`Read partly: ${r.partly} template file(s) in which Semgrep skipped some lines`);
   if (r.reused) out.push(`Unchanged: ${r.reused} of ${r.files} files are the same as in a scan less than a day ago, so that result was used`);
+  if (r.native) out.push("C and C++: most memory mistakes, such as writing past the end, cannot be found this way, so finding none says little. Also use compiler warnings, clang-tidy or AddressSanitizer.");
   if (hints && !a.weak) out.push(`Weak hints: ${hints}, usually harmless and not listed; ask for them with "weak"`);
   const issues = a.weak ? open : open.filter((i) => i.sure !== "hint");
   const limit = a.limit ?? 30;

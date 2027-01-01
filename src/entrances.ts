@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import { mapLimit } from "./http.ts";
 import type { Gap } from "./lockfiles.ts";
 import { type MoreKind, findMore, moreFunctions } from "./frameworks.ts";
+import { rustCode } from "./rust.ts";
 import { limited, readProjectFile, rel } from "./safe.ts";
 import { nestedRepos, projectFiles } from "./secrets.ts";
 
@@ -14,11 +15,11 @@ export interface AiCall { file: string; line: number }
 export interface Entrances { entrances: Entrance[]; ai: AiCall[]; files: number; included: number; notes: string[]; gaps: Gap[] }
 
 type Kind = "php" | "js" | "py" | MoreKind;
-const kindOf = (file: string): Kind | undefined => (/\.php$/i.test(file) ? "php" : /\.([cm]?[jt]s|[jt]sx)$/i.test(file) ? "js" : /\.py$/i.test(file) ? "py" : /\.(java|kt)$/i.test(file) ? "java" : /\.cs$/i.test(file) ? "cs" : /\.rb$/i.test(file) ? "rb" : /\.go$/i.test(file) ? "go" : undefined);
-const SKIP = /(^|\/)(node_modules|vendor|dist|build|target|bin|obj|\.next|migrations?|database\/(factories|seeders))\/|\.min\.\w+$|\.d\.ts$|\.blade\.php$|\.config\.[cm]?[jt]s$/i;
+const kindOf = (file: string): Kind | undefined => (/\.php$/i.test(file) ? "php" : /\.([cm]?[jt]s|[jt]sx)$/i.test(file) ? "js" : /\.py$/i.test(file) ? "py" : /\.(java|kt)$/i.test(file) ? "java" : /\.cs$/i.test(file) ? "cs" : /\.rb$/i.test(file) ? "rb" : /\.go$/i.test(file) ? "go" : /\.rs$/i.test(file) ? "rs" : undefined);
+const SKIP = /(^|\/)(node_modules|vendor|dist|build|target|benches|bin|obj|\.next|migrations?|database\/(factories|seeders))\/|\.min\.\w+$|\.d\.ts$|\.blade\.php$|\.config\.[cm]?[jt]s$/i;
 
 /** Names that say somebody has to be logged in, or allowed. */
-const AUTH_NAME = /^(?!.*(csrf|flash|password_?reset|forgot))\w*?(log(ged)?_?in_?(required|check)|(require|need|check|ensure|verify|is|must|assert|validate)_?(s_)?(be_?)?\w{0,20}(auth|login|logged|signed|signin|session|admin|user|role|permission|token|jwt|access|member|owner)|authorize\w*|can_\w+|auth(enticate[ds]?|_?required|_?guard|_?middleware|_?check)?$|current_?user|login_?required|permission|protect(ed)?$|is_?granted|deny_?access|requires$|is_?\w{0,20}(moderator|staff)|user_can|logged_?in|get_?server_?session|guard$)/i;
+const AUTH_NAME = /^(?!.*(csrf|flash|password_?reset|forgot|_opt(ional)?$))\w*?(log(ged)?_?in_?(required|check)|(require|need|check|ensure|verify|is|must|assert|validate)_?(s_)?(be_?)?\w{0,20}(auth|login|logged|signed|signin|session|admin|user|role|permission|token|jwt|access|member|owner)|authorize\w*|can_\w+|auth(enticate[ds]?|_?required|_?guard|_?middleware|_?check)?$|current_?user|login_?required|permission|protect(ed)?$|is_?granted|deny_?access|requires$|is_?\w{0,20}(moderator|staff)|user_can|logged_?in|(reject|deny|block)_?\w{0,10}(anonymous|guest|unauth\w*)|get_?server_?session|guard$)/i;
 /** Code that looks at who the visitor is. */
 const KNOWS: Record<Kind, RegExp> = {
   php: /\$_SESSION\s*\[(?!\s*["'](csrf|flash|lang|locale|token|_token|message))|\bAuth::|\bGate::|->user\(\)|HTTP_AUTHORIZATION|PHP_AUTH_USER|\bis_user_logged_in\b|\bcurrent_user_can\b|denyAccessUnlessGranted|->isGranted\(|\bauth\(\)/,
@@ -28,6 +29,7 @@ const KNOWS: Record<Kind, RegExp> = {
   cs: /\bUser\??\.(Identity|FindFirst|FindFirstValue|IsInRole|Claims|HasClaim)\b|\bHttpContext\??\.(User|Session)\b|\b_?([uU]serManager|[sS]ignInManager)\.\w+\(\s*(User|HttpContext\.User)\b|\b_?([cC]urrentUser|[uU]serContext)\w*\./,
   rb: /\bcurrent_(user|admin|account)\b|\bsession\[|\buser_signed_in\?|\bauthorize!?(?=[\s(])|\bpolicy_scope\b|\bCurrent\.(user|session|account)\b/,
   go: /\bContext\(\)\.Value\(|\.(Get|MustGet|Value|Locals)\("(user|claims|uid|auth|session|account)\w*"|\bjwt\.Parse|Header\.Get\("Authorization"|\.BasicAuth\(|\bsession\.(Get|Values)\b/i,
+  rs: /\bextensions(_mut)?\(\)\s*\.get::<[^>]{0,80}(User|Claims|Auth|Session|Identity)|\bdecode::<|\bget(_one|_all)?\(\s*&?(?:\w+::)*"?AUTHORIZATION\b|\bsession\s*\.\s*get(::<|\(|_?\w{0,20}(user|account)\w{0,10}\()|\bAuthorization<\s*(\w+::)*(Bearer|Basic)|\bauth(_session)?\.user\b|\b(BearerAuth|BasicAuth)\b|\bget_private\("\w*(user|auth|session)|\bidentity\.id\(|\bcurrent_user\b/i,
 };
 const ROLE = /["']?\b(role|is_?admin|is_?staff|is_?superuser|permission|can)\b["']?|\bhas(Role|Permission|_role|_perm)|user_can|authorize\(|Gate::|isGranted/i;
 const CSRF = /csrf|xsrf|wp_verify_nonce|checkToken|verify_?token/i;
@@ -42,6 +44,7 @@ const CHANGES: Record<Kind, RegExp> = {
   cs: /"\s*(insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\bSaveChanges(Async)?\(|\bExecute(NonQuery|SqlRaw|Sql|Delete|Update)(Async)?\(|\bFile\.(Write\w*|Delete|Move|Create)\(|\.(Send|SendMail)(Async)?\(/i,
   rb: /\.(save|create|update|destroy|delete|insert)(_all|_attributes?|_columns?)?!?(?=[\s(.]|$)|\bdeliver_(now|later)\b|\bFile\.(write|delete)\b/m,
   go: /"\s*(insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\.(Save|Create|Delete|Updates?|InsertOne|UpdateOne|DeleteOne)\(|\bos\.(Remove|RemoveAll|WriteFile|Rename|Create)\(|\bsmtp\.SendMail\(/i,
+  rs: /"\s*(insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\b(insert_into|diesel::(update|delete))\(|(\.|::)(create|update|delete|save|execute|(insert|update|delete|replace)_(one|many))\(|\bfs::(write|remove_\w+|rename)\(|\bFile::create\(/i,
 };
 const ID = String.raw`(?:[a-z]\w{0,30}?[_-]?)?(?:id|uid|uuid|ids|key|number|nr|user|username|email|account|order|invoice|file|name|slug|ref|r|k|p)`;
 const IDS: Record<Kind, RegExp> = {
@@ -52,12 +55,14 @@ const IDS: Record<Kind, RegExp> = {
   cs: new RegExp(String.raw`(?<=[(,]\s{0,40}(?:\[[^\]]{1,80}\]\s{0,9})?)(?:int|long|string|Guid|System\.Guid)\??\s{1,9}(${ID})\b(?=\s{0,9}[,)=])|\b(?:Query|Form|Cookies|RouteValues)\[\s{0,3}"(${ID})"`, "gi"),
   rb: new RegExp(String.raw`\b(?:params|cookies)(?:\[|\.(?:require|fetch|expect)\(\s{0,3}|\.dig\()[:"'](${ID})\b`, "g"),
   go: new RegExp(String.raw`\.?(?:Param|Params|Query|PathValue|URLParam|FormValue|PostForm|DefaultQuery|QueryParam|Get)\((?:\w{1,20},\s{0,3})?"(${ID})"`, "g"),
+  rs: new RegExp(String.raw`\b(?:path|query|params|form|body|payload|data|input|info)(?:\.into_inner\(\)|\.0)?\.(${ID})\b(?!\s*\()|\bPath\(\(?\s*(?:\w{1,40},\s*){0,3}(${ID})\b`, "g"),
 };
 const AI_CALL = /\bchat\.completions\.(create|parse)\(|\bmessages\.(create|stream)\(|\bresponses\.(create|parse)\(|\b(generateText|streamText|generateObject|streamObject)\(|\bmodels?\.(generate_content(_stream)?|generateContent(Stream)?)\(|\b(ChatOpenAI|ChatAnthropic)\(|api\.(openai|anthropic|mistral|groq)\.(com|ai)\/|generativelanguage\.googleapis\.com|\/api\/(chat|generate)["'`]|\bInvokeModel|\brole["']?\s*(?:=>|:)\s*["'](?:system|developer)["']/;
 
 const lineAt = (text: string, i: number) => { let n = 1; for (let at = text.indexOf("\n"); at >= 0 && at < i; at = text.indexOf("\n", at + 1)) n++; return n; };
 /** Blanks comments, so a check that is switched off does not count. Lines stay where they are. */
 export function withoutComments(text: string, kind: Kind): string {
+  if (kind === "rs") return rustCode(text);
   let out = "", quote = "";
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!, two = text.slice(i, i + 2);
@@ -146,7 +151,7 @@ export function functionsOf({ file, kind, code }: Source): Fn[] {
   return out;
 }
 
-const COMMON = /^(async|fetch|http|form|data|function|get|set|find|first|all|run|call|exec|execute|handle|index|show|store|update|create|delete|make|main|init|load|save|send|next|then|post|put|patch|listen|route|use|map|filter|push|log|error|render(_template)?|json|redirect|view|test|constructor|__construct|process|request|response)$/i;
+const COMMON = /^(async|to_json|status|list|count|login|logout|add|remove|insert|build|parse|connect|read|write|lock|fetch|http|form|data|function|get|set|find|first|all|run|call|exec|execute|handle|index|show|store|update|create|delete|make|main|init|load|save|send|next|then|post|put|patch|listen|route|use|map|filter|push|log|error|render(_template)?|json|redirect|view|test|constructor|__construct|process|request|response)$/i;
 const CALL = /(?<![\w$])(\w{4,60})\s*\(/g;
 
 export async function findEntrances(root: string, isTest: (f: string) => boolean): Promise<Entrances> {
@@ -161,7 +166,7 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
   const slow = (s: Source) => { if (!gaps.some((g) => g.file === s.file)) gaps.push({ file: s.file, reason: "is too slow to read, so its pages are not listed" }); };
   for (const s of sources) {
     try { fns.set(s, limited(s.code.length, () => functionsOf(s))); } catch { fns.set(s, []); slow(s); }
-    for (const f of fns.get(s)!) byName.set(f.name, [...(byName.get(f.name) ?? []), f]);
+    for (const f of fns.get(s)!) { const l = byName.get(f.name); if (l) l.push(f); else byName.set(f.name, [f]); }
   }
 
   // Which functions know who the visitor is: they look at the session themselves, or call one that does, at most two steps away.
@@ -178,7 +183,7 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
     const login = new Set<string>(), maybe = new Set<string>();
     const at = (i: number) => (offset === undefined ? "" : ` (line ${lineAt(s.code, offset + i)})`);
     for (const m of text.matchAll(CALL)) {
-      if (/\b(function|def|class)\s*$/.test(text.slice(Math.max(0, m.index - 12), m.index)) || CSRF.test(m[1]!) || ((s.kind === "java" || s.kind === "cs") && !/[({=]/.test(text.slice(0, m.index)))) continue;
+      if (/\b(function|def|class|fn|func(\s*\([^()\n]*\))?)\s*$/.test(text.slice(Math.max(0, m.index - 80), m.index)) || CSRF.test(m[1]!) || (s.kind === "rs" && /^(Not|Un)_?authorized/i.test(m[1]!)) || ((s.kind === "java" || s.kind === "cs") && !/[({=]/.test(text.slice(0, m.index)))) continue;
       if (AUTH_NAME.test(m[1]!)) login.add(`${m[1]}${at(m.index)}`); else if (knowing.has(m[1]!)) maybe.add(`${m[1]}${at(m.index)}`);
     }
     const direct = KNOWS[s.kind].exec(text);
@@ -324,8 +329,8 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
   }); } catch { slow(s); }
   const more = sources.filter((s) => s.kind !== "php" && s.kind !== "js" && s.kind !== "py");
   if (more.length) try {
-    limited(more.reduce((n, s) => n + s.code.length, 0) * 4, () => findMore({ sources: more, fnsOf: (s) => fns.get(s) ?? [], byName, notes, inPath, names, add: (f) => add(f.source, f.start, f.what, f.text, f) }));
-  } catch { gaps.push({ file: "Java, C#, Ruby and Go files", reason: "are too slow to read, so not all of their pages are listed" }); }
+    limited(more.reduce((n, s) => n + s.code.length, 0) * 4, () => findMore({ sources: more, fnsOf: (s) => fns.get(s) ?? [], byName, notes, inPath, names, knows: (t) => KNOWS.rs.test(t), add: (f) => add(f.source, f.start, f.what, f.text, f) }));
+  } catch { gaps.push({ file: "Java, C#, Ruby, Go and Rust files", reason: "are too slow to read, so not all of their pages are listed" }); }
   const ai = sources.flatMap((s) => { const m = AI_CALL.exec(s.code); return m ? [{ file: s.file, line: lineAt(s.code, m.index) }] : []; });
   if (files.some((f) => /(^|\/)config\/packages\/security\.ya?ml$/.test(rel(root, f)))) notes.add("config/packages/security.yaml can ask for a login too. Compare its access_control with the list.");
   if (files.some((f) => /(^|\/)\.ht(access|passwd)$/.test(rel(root, f)))) notes.add("An .htaccess file can close folders too. This list does not take that into account.");

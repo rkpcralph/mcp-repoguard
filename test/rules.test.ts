@@ -261,3 +261,80 @@ test("own rules: C# and what the registry misses in Java", { skip: semgrep ? fal
   assert.deepEqual([...missed("bad.cs", CS_MISTAKES), ...missed("alone.cs", CS_ALONE), ...missed("Bad.java", JAVA_MISTAKES)], []);
   assert.deepEqual([...wrong("ok.cs", CS_HARMLESS), ...wrong("Ok.java", JAVA_HARMLESS)], []);
 });
+const RS_MISTAKES = String.raw`
+#[get("/x?<name>")] async fn a1(name: &str, db: &State<Db>) -> Html<String> { RawHtml(format!("<b>{}</b>", name)) }
+async fn a2(State(pool): State<PgPool>, Path(name): Path<String>) -> Result<String, E> { let sql = format!("select * from u where n='{}'", name); sqlx::query(&sql).fetch_all(&pool).await?; Ok("".into()) }
+async fn a3(Json(body): Json<Login>) -> impl IntoResponse { Redirect::to(&body.next) }
+async fn a4(Path(p): Path<String>) -> impl IntoResponse { tokio::fs::read_to_string(PathBuf::from("/data").join(p)).await.unwrap() }
+async fn a5(Query(q): Query<Q>, State(s): State<App>) -> impl IntoResponse { s.http_client.get(q.url).send().await.unwrap(); }
+async fn a6(req: HttpRequest) -> HttpResponse { let n = req.match_info().get("n").unwrap(); Command::new("bash").args(["-c", n]).spawn(); HttpResponse::Ok().finish() }
+async fn a7(Form(f): Form<Q>) -> String { let c = Command::new(f.program).output(); String::new() }
+async fn a8(q: web::Query<Q>, client: web::Data<Client>) -> HttpResponse { client.query_one(&format!("select * from u where n='{}'", q.name), &[]).await; HttpResponse::Ok().finish() }
+async fn a9(q: web::Query<Q>) -> HttpResponse { let u = format!("https://{}/x", q.host); reqwest::get(u).await; HttpResponse::Ok().finish() }
+pub async fn b1(q: web::Query<Q>) -> HttpResponse { sqlx::query_as::<_, User>(&format!("select * from u order by {}", q.sort)).fetch_all(&db).await; HttpResponse::Ok().finish() }
+`.trim().split("\n");
+const RS_HARMLESS = String.raw`
+async fn a(Path(id): Path<i64>, State(db): State<Pool>) -> String { sqlx::query(&format!("select {}", id)).fetch_all(&db).await; String::new() }
+async fn b(Query(q): Query<Q>, State(db): State<Pool>) -> String { sqlx::query("select * from u where n=$1").bind(q.name).fetch_all(&db).await; String::new() }
+async fn c(Query(q): Query<Q>, State(db): State<Pool>) -> String { sqlx::query!("select * from u where n=$1", q.name).fetch_all(&db).await; String::new() }
+async fn d(Query(q): Query<Q>) -> String { Command::new("git").arg(q.name).output(); String::new() }
+async fn e(Query(q): Query<Q>) -> Html<String> { Html(format!("<b>{}</b>", html_escape::encode_text(&q.name))) }
+async fn f(Path(p): Path<String>) -> String { let n = std::path::Path::new(&p).file_name().unwrap(); std::fs::read_to_string(n).unwrap() }
+async fn g(Path(id): Path<String>) -> Redirect { Redirect::to(&format!("/orders/{}", id)) }
+async fn h(Path(id): Path<String>) -> String { reqwest::get(format!("https://api.example.com/x/{}", id)).await; String::new() }
+async fn i(Query(q): Query<Q>, State(s): State<App>) -> String { let u = s.load_user(&q.name).await; std::fs::read_to_string(u.path).unwrap() }
+async fn j(Query(q): Query<Q>) -> Html<String> { Html(Page { name: q.name }.render().unwrap()) }
+async fn k(Query(q): Query<Q>) -> String { let n: i32 = q.n.parse().unwrap(); std::fs::read_to_string(format!("/d/{}", q.n.len())).unwrap() }
+async fn l(Query(q): Query<Q>, map: Extension<Map>) -> String { map.get(&q.name).unwrap().to_string() }
+fn m(path: &str) -> String { std::fs::read_to_string(path).unwrap() }
+async fn n(Query(q): Query<Q>) -> Result<Redirect, E> { if !is_safe_url(&q.next) { return Err(E); } Ok(Redirect::to(&q.next)) }
+`.trim().split("\n");
+const C_MISTAKES = String.raw`
+void a(MYSQL *c, char *n) { char q[300]; snprintf(q, 300, "select * from u where n='%s'", n); mysql_query(c, q); }
+void b(char *n) { char q[300] = "ping "; strcat(q, n); system(q); }
+void c1(void) { char q[300]; fgets(q, 300, stdin); system(q); }
+void d(int s) { char q[300]; recv(s, q, 300, 0); FILE *f = popen(q, "r"); }
+void e(char *m) { syslog(LOG_ERR, m); }
+void f(char *m) { char b[9]; sprintf(b, "%-5s", m); use(b); }
+`.trim().split("\n");
+const C_HARMLESS = String.raw`
+void a(char *m) { printf(FMT, m); printf("%s", m); printf(_("hello")); printf(FMT); }
+void b(void) { system("clear"); }
+void c1(char *m) { char b[20]; snprintf(b, sizeof(b), "%s", m); sprintf(b, "%d", 5); }
+void d(sqlite3 *db) { sqlite3_exec(db, "create table x(a)", 0, 0, 0); }
+void e(char *m, int n) { char b[10]; if (n > 10) { return; } memcpy(b, m, n); use(b); }
+void f(char *m) { char b[10]; memcpy(b, m, sizeof(b)); use(b); }
+void g(char *m, int n) { char b[10]; if (n > (int)sizeof(b)) return; memcpy(b, m, n); use(b); }
+void h(CURL *c) { curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L); curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L); }
+void i(sqlite3 *db, char *n) { sqlite3_prepare_v2(db, "select * from u where n=?", -1, &s, 0); sqlite3_bind_text(s, 1, n, -1, 0); }
+`.trim().split("\n");
+const CPP_MISTAKES = String.raw`
+void a(sqlite3 *db, const std::string &n) { std::string q = "delete from u where n='" + n + "'"; sqlite3_prepare_v2(db, q.c_str(), -1, &s, 0); }
+void b(const std::string &n) { std::string c = "ls "; c += n; std::system(c.c_str()); }
+void c() { std::string n; std::cin >> n; std::system(n.c_str()); }
+void d() { A *p = new A(); delete p; p->run(); }
+void e() { A *p = new A(); delete p; delete p; }
+void f(char *o, char *m) { char b[9]; strcat(b, m); }
+void g() { SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, nullptr); }
+`.trim().split("\n");
+const CPP_HARMLESS = String.raw`
+void a() { int *p = new int[3]; delete[] p; }
+void b() { A *p = new A(); delete p; p = new A(); p->run(); delete p; }
+void c(char *b) { strcpy(b, "fixed"); }
+void d(const std::string &n) { std::string s = "hello " + n; std::cout << s; }
+void e(sqlite3 *db) { std::string q = "select 1"; sqlite3_exec(db, q.c_str(), 0, 0, 0); }
+void f(A *p, bool x) { if (x) { delete p; return; } p->run(); delete p; }
+void g(int k) { A *p = make(); switch (k) { case 1: delete p; break; case 2: delete p; break; } }
+A::~A() { delete a; delete b; }
+`.trim().split("\n");
+test("own rules: Rust, C and C++", { skip: semgrep ? false : "Semgrep is not installed" }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "rg-rules-")), bad: Record<string, string[]> = { "bad.rs": RS_MISTAKES, "bad.c": C_MISTAKES, "bad.cpp": CPP_MISTAKES }, ok: Record<string, string[]> = { "ok.rs": RS_HARMLESS, "ok.c": C_HARMLESS, "ok.cpp": CPP_HARMLESS };
+  await writeFile(join(dir, "rules.json"), ownRules([]));
+  for (const [f, lines] of Object.entries({ ...bad, ...ok })) await writeFile(join(dir, f), [f.endsWith(".rs") ? "use a::b;" : '#define FMT "%s\\n"', ...lines].join("\n"));
+  const { stdout } = await promisify(execFile)(semgrep!, ["scan", "--metrics=off", "--disable-version-check", "--no-git-ignore", "--quiet", "--json", "--config", "rules.json", ...Object.keys({ ...bad, ...ok })], { cwd: dir, maxBuffer: 1e8 }), out = JSON.parse(stdout);
+  assert.deepEqual(out.errors, []);
+  // A weak hint is not reported as a mistake.
+  const lines = (file: string, hints: boolean) => new Set(out.results.filter((r: any) => r.path === file && (hints || r.extra.metadata.confidence !== "LOW")).map((r: any) => r.start.line - 2));
+  assert.deepEqual(Object.entries(bad).flatMap(([f, list]) => list.filter((_, i) => !lines(f, true).has(i))), []);
+  assert.deepEqual(Object.entries(ok).flatMap(([f, list]) => list.filter((_, i) => lines(f, false).has(i))), []);
+});

@@ -164,3 +164,74 @@ test("Go: a router that is handed to another file keeps its address and its chec
 test("gRPC services are named as not listed", async () => {
   assert.match((await list({ "Program.cs": "app.MapGrpcService<OrderService>();" })).notes, /Program\.cs offers services over gRPC/);
 });
+
+test("Actix: scopes, functions that add routes, wraps and parameters", async () => {
+  const { rows, all } = await list({
+    "src/main.rs": `use actix_web::{web, App};
+mod shop;
+// .wrap(from_fn(require_login)) in a comment { does not count
+fn main() { let c = '{'; let t = r#"a " { b"#; let s: &'static str = "two
+lines {"; HttpServer::new(move || App::new().wrap(Logger::default()).route("/health", web::get().to(health))
+  .service(web::scope("/admin").wrap(HttpAuthentication::bearer(check)).route("/users/{id}", web::delete().to(shop::drop_user)).service(web::resource("/all").route(web::get().to(shop::all))))
+  .service(web::scope("/api").configure(shop::config)).service(login).configure(|cfg| { cfg.service(web::scope("/in").service(shop::inner)); })) }
+async fn health() -> String { String::new() }
+#[post("/login")] async fn login(f: web::Form<Login>) -> String { String::new() }
+#[cfg(test)] mod tests { #[get("/only-in-test")] async fn t() {} }`,
+    "src/shop.rs": `use actix_web::web;
+pub fn config(cfg: &mut web::ServiceConfig) { cfg.service((list_items, save_item)).service(web::resource("/r").get(all).post(maybe)); }
+#[get("/items")] async fn list_items() -> String { String::new() }
+#[post("/items", wrap = "from_fn(require_login)")] async fn save_item(db: web::Data<Db>) -> String { String::new() }
+#[put("/inner/{id}")] async fn inner(me: Person, id: web::Path<i32>) -> String { String::new() }
+pub async fn drop_user(path: web::Path<i32>) -> String { String::new() }
+pub async fn all() -> String { String::new() }
+async fn maybe(me: Option<Person>) -> String { String::new() }
+impl FromRequest for Person { fn from_request(req: &HttpRequest, _: &mut Payload) -> Self::Future { let t = req.headers().get(header::AUTHORIZATION); todo() } }`,
+  });
+  assert.deepEqual(rows, {
+    "GET /health": "", "DELETE /admin/users/{id}": "HttpAuthentication", "GET /admin/all": "HttpAuthentication", "GET /api/items": "", "POST /api/items": "require_login",
+    "GET /api/r": "", "POST /api/r": "", "POST /login": "", "PUT /in/inner/{id}": "parameter Person",
+  });
+  const drop = all.find((e) => e.what.startsWith("DELETE"))!;
+  assert.deepEqual([drop.file, drop.line, drop.changes, drop.ids], ["src/shop.rs", 6, true, ["id"]]);
+});
+test("Axum: a layer only counts for the routes above it, also over files and variables", async () => {
+  const { rows } = await list({
+    "src/main.rs": `use axum::{Router, routing::{get, post}};
+async fn main() {
+  let auth = middleware::from_fn_with_state(state.clone(), require_user);
+  let inside = Router::new().route("/me", get(me).put(save_me)).route_layer(auth).route("/open", get(open));
+  let mut app = Router::new().nest("/api", inside).nest("/orders", orders::router()).merge(users::router().layer(from_fn(require_admin)));
+  app = app.route("/inline/:id", post(|Path(id): Path<i32>| async move { delete_it(id).await })).fallback(open);
+  axum::serve(l, app).await;
+}
+async fn me() {} async fn save_me() {} async fn open() {}`,
+    "src/orders.rs": `use axum::Router;
+pub fn router() -> Router<App> { Router::new().route("/", get(index)).route("/{id}", get(show).delete(remove).layer(RequireAuthorizationLayer::bearer("x"))) }
+async fn index(claims: Claims) {} async fn show() {} async fn remove() {}`,
+    "src/users/mod.rs": `use axum::Router;
+pub fn router() -> Router<App> { Router::new().route("/users", get(index)) }
+async fn index() {}`,
+  });
+  assert.deepEqual(rows, {
+    "GET /api/me": "require_user", "PUT /api/me": "require_user", "GET /api/open": "", "GET /orders": "parameter Claims", "GET /orders/{id}": "RequireAuthorizationLayer", "DELETE /orders/{id}": "RequireAuthorizationLayer",
+    "GET /users": "require_admin", "POST /inline/:id": "",
+  });
+});
+test("Rocket: mounts, lists of routes and guards, also those made by a macro", async () => {
+  const { rows, notes } = await list({
+    "src/main.rs": `#[macro_use] extern crate rocket;
+pub use api::routes as api_routes;
+#[launch] fn rocket() -> _ { rocket::build().mount("/", routes![index, admin]).mount([base, "/api"].concat(), api_routes()) }
+#[get("/?<q>")] fn index(q: &str) -> String { String::new() }
+#[get("/admin")] fn admin(_t: AdminToken) -> String { String::new() }
+impl<'r> FromRequest<'r> for AdminToken { async fn from_request(r: &'r Request<'_>) -> Outcome<Self, ()> { let c = r.cookies().get("x"); decode_admin(c) } }
+macro_rules! guards { ($n:ident) => { impl<'r> FromRequest<'r> for $n { async fn from_request(r: &'r Request<'_>) -> Outcome<Self, ()> { AdminToken::from_request(r).await } } } }
+guards!(Boss);`,
+    "src/api.rs": `pub fn routes() -> Vec<rocket::Route> { let mut all = routes![show]; all.append(&mut routes![drop_it]); all }
+#[get("/x/<id>")] fn show(id: i32) -> String { String::new() }
+#[delete("/x/<id>")] fn drop_it(id: i32, _b: Boss) -> String { String::new() }`,
+    "src/w.rs": 'fn w() { let r = warp::path("x"); }',
+  });
+  assert.deepEqual(rows, { "GET /": "", "GET /admin": "parameter AdminToken", "GET /api/x/<id>": "", "DELETE /api/x/<id>": "parameter Boss" });
+  assert.match(notes, /src\/w\.rs uses a Rust web framework whose addresses are not listed/);
+});
