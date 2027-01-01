@@ -2,6 +2,13 @@
 
 What changed in each version, newest first. Installed copies update themselves after a release.
 
+## 0.13.0 (not released yet)
+
+- Maven: versions set by a parent or BOM are found, as in most Spring projects. Those packages were not checked before.
+- Maven: what comes along is worked out with Maven's own rules, so excluded packages and packages used only to build a library are no longer reported.
+- .NET: projects without a lockfile are also checked for what their packages pull in.
+- `scan_licenses` knows the licenses of R packages from CRAN.
+
 ## 0.12.0 (not released yet)
 
 - Automatic checks also look at the packages that a new package brings along, and stop an install that brings malware.

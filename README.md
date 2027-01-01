@@ -90,7 +90,7 @@ It also lists everything that starts by itself, even when nothing is wrong with 
 
 - **Names**: fake packages often copy a well-known name with a small change. `check_package` and `scan_dependencies` compare names with the most used packages of npm, PyPI, RubyGems, crates.io, Packagist and NuGet. The list is part of repoguard. For npm, a name that looks suspicious is looked up to see how often it is downloaded.
 - **Versions**: `list_outdated` shows what is behind. Outdated is not the same as unsafe.
-- **Licenses**: `scan_licenses` shows what packages say about themselves. It is not legal advice. Licenses of R and Bioconductor packages cannot be looked up yet, and the result says so.
+- **Licenses**: `scan_licenses` shows what packages say about themselves. It is not legal advice. Licenses of Bioconductor packages cannot be looked up, and the result says so.
 
 To accept a name or license you have checked, use `accept_risk` with `name-<package>` or `license-<package>`.
 
@@ -217,7 +217,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.12.0
+          - uses: rkpcralph/mcp-repoguard@v0.13.0
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 
@@ -256,8 +256,8 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 | npm, pnpm, Yarn and Bun (`bun.lock`) lockfiles, `uv.lock`, `poetry.lock`, `Cargo.lock`, `composer.lock`, `Gemfile.lock`, `packages.lock.json`, `Pipfile.lock`, `pdm.lock`, `pubspec.lock`, `mix.lock`, `Package.resolved`, `pylock.toml`, `renv.lock` (R) | Fully checked |
 | `go.mod`, `gradle.lockfile` | Fully checked, but the file does not say what pulls a package in |
 | `requirements*.txt`, `*-requirements.txt`, `requirements/*.txt`, `pyproject.toml` without a lockfile | Uses the versions installed in `.venv`, `venv` or `env` next to or above the file; a package that is not installed there is checked in the version a new install would get today. Without such a folder, what the packages in a requirements file pull in is looked up, so the result is never `CLEAN` |
-| `pom.xml` | The packages it lists with a version, and what those pull in according to deps.dev. Maven can choose other versions, so the result is never `CLEAN`. Packages whose version comes from a parent or BOM are reported as not checked |
-| `.csproj`, `Directory.Packages.props` | Direct packages only, so the result is never `CLEAN` |
+| `pom.xml` | The packages it lists and what those pull in, worked out with the rules of Maven. Versions set by a parent or BOM are read from the project itself or Maven Central. Maven can still choose other versions, so the result is never `CLEAN` |
+| `.csproj`, `Directory.Packages.props` | The packages it lists and what those pull in for the target framework, worked out with the rules of NuGet. The result is never `CLEAN`: for that, make a `packages.lock.json` |
 | `bun.lockb`, Deno, CocoaPods, Carthage, Conan, vcpkg, Conda, sbt, `setup.py` and a few more | Recognised and reported as not checked |
 
 "Used in" works for JavaScript, TypeScript, Python, PHP, Go, Rust and Ruby. For Python packages with a different import name, it looks in the virtual environment.
@@ -266,7 +266,7 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 
 ## What leaves your machine
 
-Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` and the automatic check of packages also ask the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; to see what a package brings along, the automatic check also asks deps.dev or, for Go, proxy.golang.org; for a `pom.xml`, or a requirements file without a virtual environment, `scan_dependencies` asks deps.dev and sometimes PyPI what the packages pull in; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex or pub.dev, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
+Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` and the automatic check of packages also ask the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; to see what a package brings along, the automatic check also asks deps.dev or, for Go, proxy.golang.org; for a `pom.xml`, a .NET project without a lockfile or a requirements file without a virtual environment, `scan_dependencies` asks deps.dev and sometimes PyPI what the packages pull in, and it gets the parents and BOMs of a `pom.xml` from repo.maven.apache.org by their name, unless they are in the project or listed in `REPOGUARD_PRIVATE_PACKAGES`; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex, pub.dev or, for R, crandb.r-pkg.org, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
 
 Packages that a lockfile shows as coming from a private registry are withheld. Some formats do not record the registry (Yarn 2+, `go.mod`, and `requirements.txt` and `.venv` when the index is configured elsewhere), so list private names yourself. Packages installed straight from a git address are withheld too, and `GOPRIVATE` is respected:
 
@@ -286,7 +286,7 @@ A project from someone else can be scanned safely. Links to places outside the p
 - Installed packages and caches (`node_modules`, `.venv`, `vendor` filled by Composer, and similar) are left out. Folders such as `build` and `dist` are searched.
 - Libraries copied into a project by hand, or loaded from another website, are not checked for vulnerabilities.
 - Git repositories inside the scanned folder are included in the secret scan, with their history.
-- Without a lockfile, `scan_dependencies` works out which packages come along with those in a `pom.xml` or requirements file. Exclusions and versions set under `dependencyManagement` in that same `pom.xml` are respected, but the versions you really get can differ. Only a lockfile or virtual environment shows those.
+- Without a lockfile, `scan_dependencies` works out which packages come along with those in a `pom.xml`, .NET project or requirements file. The versions you really get can differ: only a lockfile or virtual environment shows those. For Maven, profiles and repositories of your own are not taken into account.
 - It shows where a package is imported, not whether your code calls the vulnerable part.
 - `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. In files over 2 MB, which are nearly always built by a program, only keys with a recognizable shape are found; files over 20 MB are reported as not checked. The history search stops after 90 seconds and says so.
 - `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. In JavaScript, TypeScript, Python and PHP it follows visitor input that is passed to a function in another file, through at most two functions of your own. It shows those places as "possible". Other routes between files are missed.
@@ -304,6 +304,8 @@ Something wrong or unclear? [Open an issue](https://github.com/rkpcralph/mcp-rep
     npm install
     npm run typecheck && npm test && npm run build
     node test/live.mjs    # uses the real services
+
+Keep the folder on a local disk: on a network drive the tests take 80 seconds or more instead of about 25.
 
 Once a month, GitHub refreshes the list of popular package names, takes small package updates that are at least a week old, rebuilds and tests, and opens a pull request with the result (`.github/workflows/upkeep.yml`). It never merges or releases by itself.
 

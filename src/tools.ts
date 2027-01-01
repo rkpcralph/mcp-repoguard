@@ -90,7 +90,7 @@ function origin(o: Origin): string {
   if (o.expected && o.via?.length) return `${o.file}, pulled in by ${o.via.join(" > ")}: the version a new install gets`;
   if (o.expected) return `${o.file}: not installed here, this is the version a new install gets`;
   if (o.via?.length) return `${o.file}, pulled in by ${o.via.length > 5 ? [...o.via.slice(0, 2), "…", o.via.at(-1)].join(" > ") : o.via.join(" > ")}`;
-  return `${o.file}${o.direct === true ? ", direct dependency" : o.direct === false ? ", indirect dependency" : ""}`;
+  return `${o.file}${o.from ? `, version set by ${o.from}` : o.direct === true ? ", direct dependency" : o.direct === false ? ", indirect dependency" : ""}`;
 }
 
 function usageLine(u: Usage | undefined, indirect: boolean): string | undefined {

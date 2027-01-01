@@ -4,12 +4,13 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { between, hasControl, linkTarget, limited, plain, readProjectFile, without, rel } from "./safe.ts";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { mapLimit } from "./http.ts";
+import { type Pom, readPom } from "./pom.ts";
 import { parse as parseToml } from "smol-toml";
 import { parse as yaml } from "yaml";
 
 export type Manager = "npm" | "pnpm" | "yarn" | "bun" | "pip" | "venv" | "uv" | "poetry" | "cargo" | "composer" | "bundler" | "go" | "nuget" | "maven" | "gradle" | "pipenv" | "pdm" | "pub" | "mix" | "swift" | "pylock" | "renv";
 /** Where a package comes from. `via` runs from the direct dependency down to the parent; undefined fields mean "not recorded in this file". */
-export interface Origin { file: string; manager: Manager; direct?: boolean; via?: string[]; /** Packages in the same file that depend on this one. */ usedBy?: User[]; /** Path of the interpreter inside a virtual environment. */ python?: string; /** Not installed here: the version a new install would get. */ expected?: boolean }
+export interface Origin { file: string; manager: Manager; direct?: boolean; via?: string[]; /** Packages in the same file that depend on this one. */ usedBy?: User[]; /** Path of the interpreter inside a virtual environment. */ python?: string; /** Not installed here: the version a new install would get. */ expected?: boolean; /** The parent or BOM that sets this version. */ from?: string }
 export interface Unresolved { file: string; name: string; spec: string; gap: Gap }
 export interface User { name: string; version: string; hidden?: boolean }
 /** A version limit that the project itself sets. */
@@ -17,11 +18,12 @@ export interface Declared { file: string; ecosystem: string; name: string; spec:
 export interface Dep { ecosystem: string; name: string; version: string; dev?: boolean; /** PHP namespaces the package provides. */ namespaces?: string[]; /** Versions of other packages that this PHP package refuses to be installed with. */ refuses?: Record<string, string>; origins: Origin[] }
 export interface Gap { file: string; reason: string }
 /** A file that lists only what the project asks for. What those packages pull in has to be looked up. */
-export interface Loose { file: string; ecosystem: string; manager: Manager; gap?: Gap; /** Versions the project sets for packages it does not ask for itself. */ managed?: Map<string, string>; /** Per package, what it may not pull in. */ excluded?: Map<string, string[]> }
+export interface Loose { file: string; ecosystem: string; manager: Manager; gap?: Gap; /** Versions the project sets for packages it does not ask for itself. */ managed?: Map<string, string>; /** Per package, what it may not pull in. */ excluded?: Map<string, string[]>; /** Maven: packages without a version of their own. */ open?: (Open & { gap: Gap })[]; /** Maven: the same, for packages wherever they come from. */ never?: Map<string, string[]>; /** Maven: which parent or BOM sets a version. */ from?: Map<string, string>; /** .NET: what the project is built for. */ frameworks?: string[] }
+export interface Open { name: string; version?: string; dev: boolean; reason: string }
 /** The PHP version a project runs on: fixed in its settings, or only the lowest one it says it accepts. */
 export interface Php { version: string; fixed: boolean }
 type Found = Omit<Dep, "origins"> & { direct?: boolean; via?: string[]; usedBy?: User[] };
-interface Parsed { declared?: [string, string][]; /** Ecosystem of `declared`, when it is not Python. */ declaredIn?: string; ruby?: string; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean; /** Maven: see Loose. */ managed?: Map<string, string>; excluded?: Map<string, string[]> }
+interface Parsed { declared?: [string, string][]; /** Ecosystem of `declared`, when it is not Python. */ declaredIn?: string; ruby?: string; python?: string; php?: Php; interpreter?: string; manager: Manager; deps: Found[]; gaps: string[]; /** Other requirement files this one reads. */ includes?: string[]; /** .NET packages whose version is kept elsewhere. */ unversioned?: string[]; /** Requirements without an exact version. */ unpinned?: string[]; /** The file lists only what the project asks for, perhaps not what that pulls in. */ partial?: boolean; open?: Open[]; pom?: Pom; frameworks?: string[]; /** Maven: see Loose. */ managed?: Map<string, string>; excluded?: Map<string, string[]> }
 type Sibling = (name: string) => string | undefined;
 
 const PUBLIC_HOSTS = new Set([
@@ -366,8 +368,8 @@ function csproj(text: string): Parsed {
     if (exact) c.add("NuGet", name, exact, { direct: true });
     else c.gaps.push(`${name}: version ${version} is not exact`);
   }
-  if (c.deps.length) c.gaps.push("no packages.lock.json: only direct packages checked, not what they pull in");
-  return { ...c.done(), unversioned };
+  const frameworks = [...xml.matchAll(/<TargetFrameworks?>([^<]{1,500})</g)].flatMap((m) => m[1]!.split(";")).map((f) => f.trim()).filter((f) => /^[\w.-]+$/.test(f));
+  return { ...c.done(), unversioned, partial: true, frameworks };
 }
 
 function pom(text: string): Parsed {
@@ -380,16 +382,21 @@ function pom(text: string): Parsed {
     name: `${fill(tag(d, "groupId"))}:${fill(tag(d, "artifactId"))}`, version: fill(tag(d, "version")), scope: tag(d, "scope"),
   }));
   const managed = new Map(between(xml, "<dependencyManagement>", "</dependencyManagement>").flatMap(blocks).map((d) => [d.name, d.version]));
+  const open: Open[] = [];
   for (const d of blocks(without(xml, "<dependencyManagement>", "</dependencyManagement>"))) {
     const version = d.version ?? managed.get(d.name);
     if (version && /^\d[\w.+-]*$/.test(version)) c.add("Maven", d.name, version, { direct: true, dev: d.scope === "test" });
-    else c.gaps.push(`${d.name}: version comes from a parent, BOM or range`);
+    else {
+      const reason = `${plain(d.name, 200)}: version comes from a parent, BOM or range`;
+      c.gaps.push(reason);
+      if (!version || version.includes("${")) open.push({ name: d.name, ...(version ? { version } : {}), dev: d.scope === "test", reason });
+    }
   }
   const excluded = new Map(between(uncomment(text), "<dependency>", "</dependency>").flatMap((d) => {
     const names = between(d, "<exclusion>", "</exclusion>").map((e) => `${fill(tag(e, "groupId"))}:${fill(tag(e, "artifactId")) ?? "*"}`), own = without(d, "<exclusions>", "</exclusions>");
     return names.length ? [[`${fill(tag(own, "groupId"))}:${fill(tag(own, "artifactId"))}`, names] as const] : [];
   }));
-  return { ...c.done(), partial: true, managed: new Map([...managed].flatMap(([n, v]) => (v && /^\d[\w.+-]*$/.test(v) ? [[n, v] as const] : []))), excluded };
+  return { ...c.done(), partial: true, open, pom: readPom(text), managed: new Map([...managed].flatMap(([n, v]) => (v && /^\d[\w.+-]*$/.test(v) ? [[n, v] as const] : []))), excluded };
 }
 
 function gradleLock(text: string): Parsed {
@@ -623,7 +630,7 @@ export async function walk(root: string, onFile: (path: string, name: string) =>
   return gaps;
 }
 
-export interface Collected { deps: Dep[]; gaps: Gap[]; files: string[]; declared: Declared[]; /** Python version per virtual environment. */ pythons: Map<string, string>; /** PHP version per composer.lock. */ phps: Map<string, Php>; /** Ruby version per Gemfile.lock. */ rubies: Map<string, string>; /** Requirements whose version is not known here. */ unresolved: Unresolved[]; loose: Loose[]; /** Folders left out because a tool filled them. */ skipped: string[] }
+export interface Collected { deps: Dep[]; gaps: Gap[]; files: string[]; declared: Declared[]; /** Python version per virtual environment. */ pythons: Map<string, string>; /** PHP version per composer.lock. */ phps: Map<string, Php>; /** Ruby version per Gemfile.lock. */ rubies: Map<string, string>; /** Requirements whose version is not known here. */ unresolved: Unresolved[]; loose: Loose[]; poms: Map<string, Pom>; /** Folders left out because a tool filled them. */ skipped: string[] }
 
 export async function collectDeps(root: string): Promise<Collected> {
   if (!(await stat(root)).isDirectory()) throw new Error(`${root} is not a directory`);
@@ -648,6 +655,7 @@ export async function collectDeps(root: string): Promise<Collected> {
   const rubies = new Map<string, string>();
   const unresolved: Unresolved[] = [];
   const loose: Loose[] = [];
+  const poms = new Map<string, Pom>();
   const unknown = (file: string, name: string, parsed: Parsed, reason: string) => {
     const gap = { file, reason };
     gaps.push(gap);
@@ -713,10 +721,16 @@ export async function collectDeps(root: string): Promise<Collected> {
         for (const i of parsed.includes ?? []) if (!all.has(resolve(dirname(path), i))) gaps.push({ file, reason: `also reads ${plain(i, 100)}, which was not checked` });
         if (parsed.unversioned?.length && !above(dirname(path), (d) => all.has(join(d, "Directory.Packages.props")))) gaps.push({ file, reason: `${parsed.unversioned.slice(0, 5).join(", ")}: no version found` });
         if (parsed.manager === "maven" && parsed.partial) {
+          if (parsed.pom) poms.set(file, parsed.pom);
+          const gap = parsed.deps.length ? { file, reason: "Maven has no lockfile: only direct packages checked, not what they pull in" } : undefined;
+          if (gap) gaps.push(gap);
+          const open = (parsed.open ?? []).flatMap((o) => { const g = gaps.find((g) => g.file === file && g.reason === plain(o.reason)); return g ? [{ ...o, gap: g }] : []; });
+          loose.push({ file, ecosystem: "Maven", manager: "maven", ...(gap ? { gap } : {}), managed: parsed.managed, excluded: parsed.excluded, open });
+        } else if (parsed.manager === "nuget" && parsed.partial) {
           if (parsed.deps.length) {
-            const gap = { file, reason: "Maven has no lockfile: only direct packages checked, not what they pull in" };
+            const gap = { file, reason: "no packages.lock.json: only direct packages checked, not what they pull in" };
             gaps.push(gap);
-            loose.push({ file, ecosystem: "Maven", manager: "maven", gap, managed: parsed.managed, excluded: parsed.excluded });
+            loose.push({ file, ecosystem: "NuGet", manager: "nuget", gap, frameworks: parsed.frameworks });
           }
         } else if (parsed.partial) {
           const env = await environment(path);
@@ -762,5 +776,5 @@ export async function collectDeps(root: string): Promise<Collected> {
       gaps.push({ file, reason: `could not be read (${(e as NodeJS.ErrnoException).code ?? (/^is /.test((e as Error).message) ? (e as Error).message : "not valid")})` }); // the parser's own message can quote the file
     }
   }
-  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, loose, skipped: skipped.sort() };
+  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, loose, poms, skipped: skipped.sort() };
 }

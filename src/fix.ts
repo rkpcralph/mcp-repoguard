@@ -29,7 +29,7 @@ export function fixCommand(o: Origin, name: string, version: string, dev: boolea
       case "pub": return nested ? `dart pub upgrade ${name}` : `dart pub add ${dev ? "dev:" : ""}${name}:^${version}`;
       case "mix": return `mix deps.update ${name}; if mix.exs limits the version, change it first`;
       case "swift": return `set ${name} to at least ${version} in Package.swift or Xcode, then swift package update`;
-      case "maven": return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version} under dependencyManagement in ${o.file}` : `set ${name} to ${version} in ${o.file}`;
+      case "maven": if (o.from && SAFE.test(o.from)) return `upgrade ${o.from}, or set ${name} to ${version} under dependencyManagement in ${o.file}`; return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version} under dependencyManagement in ${o.file}` : `set ${name} to ${version} in ${o.file}`;
       case "pylock": return `ask for ${name}>=${version} in your requirements, then make ${basename(o.file)} again`;
       case "renv": return `Rscript -e 'renv::install("${name}@${version}"); renv::snapshot()'`;
       case "gradle": return `set ${name} to ${version} in the build file, then gradle dependencies --write-locks`;
