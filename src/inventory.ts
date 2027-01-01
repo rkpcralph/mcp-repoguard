@@ -110,7 +110,12 @@ async function licenseOf(d: Dep): Promise<string | undefined> {
     for (const v of (await getJson(`https://repo.packagist.org/p2/${id}.json`)).packages?.[id] ?? []) { if (v.license) license = v.license; if (String(v.version).replace(/^v/, "") === d.version) { found = list(license === "__unset" ? [] : license).join(" OR "); break; } }
   } else if (d.ecosystem === "Hex") found = list((await getJson(`https://hex.pm/api/packages/${encodeURIComponent(d.name)}`)).meta?.licenses).join(" AND ");
   else if (d.ecosystem === "Pub") found = ((await getJson(`https://pub.dev/api/packages/${encodeURIComponent(d.name)}/score`)).tags ?? []).flatMap((t: string) => { const m = /^license:(?!fsf-libre|osi-approved|unknown)(.+)$/.exec(t); return m ? [m[1]!.toUpperCase()] : []; }).join(" AND ");
-  else if (d.ecosystem === "CRAN" || d.ecosystem === "Bioconductor") throw new Error("no license source for R packages");
+  else if (d.ecosystem === "CRAN") {
+    if (!/^[A-Za-z][\w.]*$/.test(d.name)) return undefined;
+    // R writes "GPL (>= 2) | MIT + file LICENSE": "|" is a choice, and the file only adds the names of the makers.
+    const said = String((await getJson(`https://crandb.r-pkg.org/${d.name}/${encodeURIComponent(d.version)}`)).License ?? "");
+    found = said.split("|").map((l) => l.replace(/\+\s*file LICEN[CS]E/i, "").replace(/\([^)]*\)/g, "").replace(/Mozilla Public License\s*/i, "MPL-").replace(/^\s*CC (BY|0)/i, (_, x) => (x === "0" ? "CC0" : "CC-BY")).trim()).filter(Boolean).join(" OR ");
+  } else if (d.ecosystem === "Bioconductor") throw new Error("no license source for these packages");
   else return undefined;
   await cacheSet(key, found ?? "");
   return found;

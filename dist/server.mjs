@@ -6624,7 +6624,7 @@ var require_discriminator = __commonJS({
     var util_1 = require_util();
     var error62 = {
       message: ({ params: { discrError, tagName } }) => discrError === types_1.DiscrError.Tag ? `tag "${tagName}" must be string` : `value of tag "${tagName}" must be in oneOf`,
-      params: ({ params: { discrError, tag, tagName } }) => (0, codegen_1._)`{error: ${discrError}, tag: ${tagName}, tagValue: ${tag}}`
+      params: ({ params: { discrError, tag: tag2, tagName } }) => (0, codegen_1._)`{error: ${discrError}, tag: ${tagName}, tagValue: ${tag2}}`
     };
     var def = {
       keyword: "discriminator",
@@ -6645,18 +6645,18 @@ var require_discriminator = __commonJS({
         if (!oneOf2)
           throw new Error("discriminator: requires oneOf keyword");
         const valid = gen.let("valid", false);
-        const tag = gen.const("tag", (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(tagName)}`);
-        gen.if((0, codegen_1._)`typeof ${tag} == "string"`, () => validateMapping(), () => cxt.error(false, { discrError: types_1.DiscrError.Tag, tag, tagName }));
+        const tag2 = gen.const("tag", (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(tagName)}`);
+        gen.if((0, codegen_1._)`typeof ${tag2} == "string"`, () => validateMapping(), () => cxt.error(false, { discrError: types_1.DiscrError.Tag, tag: tag2, tagName }));
         cxt.ok(valid);
         function validateMapping() {
           const mapping = getMapping();
           gen.if(false);
           for (const tagValue in mapping) {
-            gen.elseIf((0, codegen_1._)`${tag} === ${tagValue}`);
+            gen.elseIf((0, codegen_1._)`${tag2} === ${tagValue}`);
             gen.assign(valid, applyTagSchema(mapping[tagValue]));
           }
           gen.else();
-          cxt.error(false, { discrError: types_1.DiscrError.Mapping, tag, tagName });
+          cxt.error(false, { discrError: types_1.DiscrError.Mapping, tag: tag2, tagName });
           gen.endIf();
         }
         function applyTagSchema(schemaProp) {
@@ -7612,12 +7612,12 @@ var require_directives = __commonJS({
        * Given a fully resolved tag, returns its printable string form,
        * taking into account current tag prefixes and defaults.
        */
-      tagString(tag) {
+      tagString(tag2) {
         for (const [handle, prefix] of Object.entries(this.tags)) {
-          if (tag.startsWith(prefix))
-            return handle + escapeTagName(tag.substring(prefix.length));
+          if (tag2.startsWith(prefix))
+            return handle + escapeTagName(tag2.substring(prefix.length));
         }
-        return tag[0] === "!" ? tag : `!<${tag}>`;
+        return tag2[0] === "!" ? tag2 : `!<${tag2}>`;
       }
       toString(doc) {
         const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
@@ -8596,7 +8596,7 @@ ${indent}${start2}${value}${end}`;
       const str = value.replace(/\n+/g, `$&
 ${indent}`);
       if (actualString) {
-        const test = (tag) => tag.default && tag.tag !== "tag:yaml.org,2002:str" && tag.test?.test(str);
+        const test = (tag2) => tag2.default && tag2.tag !== "tag:yaml.org,2002:str" && tag2.test?.test(str);
         const { compat, tags } = ctx.doc.schema;
         if (tags.some(test) || compat?.some(test))
           return quotedString(value, ctx);
@@ -8726,9 +8726,9 @@ var require_stringify = __commonJS({
         anchors$1.add(anchor2);
         props.push(`&${anchor2}`);
       }
-      const tag = node3.tag ?? (tagObj.default ? null : tagObj.tag);
-      if (tag)
-        props.push(doc.directives.tagString(tag));
+      const tag2 = node3.tag ?? (tagObj.default ? null : tagObj.tag);
+      if (tag2)
+        props.push(doc.directives.tagString(tag2));
       return props.join(" ");
     }
     function stringify2(item, ctx, onComment, onChompKeep) {
@@ -8936,7 +8936,7 @@ var require_merge = __commonJS({
       }),
       stringify: () => MERGE_KEY
     };
-    var isMergeKey = (ctx, key) => (merge2.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge2.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge2.tag && tag.default);
+    var isMergeKey = (ctx, key) => (merge2.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge2.identify(key.value)) && ctx?.doc.schema.tags.some((tag2) => tag2.tag === merge2.tag && tag2.default);
     function addMergeToJSMap(ctx, map2, value) {
       const source = resolveAliasValue(ctx, value);
       if (identity.isSeq(source))
@@ -9603,14 +9603,14 @@ var require_bool = __commonJS({
 var require_stringifyNumber = __commonJS({
   "node_modules/yaml/dist/stringify/stringifyNumber.js"(exports) {
     "use strict";
-    function stringifyNumber({ format, minFractionDigits, tag, value }) {
+    function stringifyNumber({ format, minFractionDigits, tag: tag2, value }) {
       if (typeof value === "bigint")
         return String(value);
       const num = typeof value === "number" ? value : Number(value);
       if (!isFinite(num))
         return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
-      if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
+      if (!format && minFractionDigits && (!tag2 || tag2 === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
         if (i < 0) {
           i = n.length;
@@ -10485,17 +10485,17 @@ var require_tags = __commonJS({
         }
       }
       if (Array.isArray(customTags)) {
-        for (const tag of customTags)
-          tags = tags.concat(tag);
+        for (const tag2 of customTags)
+          tags = tags.concat(tag2);
       } else if (typeof customTags === "function") {
         tags = customTags(tags.slice());
       }
       if (addMergeTag)
         tags = tags.concat(merge2.merge);
-      return tags.reduce((tags2, tag) => {
-        const tagObj = typeof tag === "string" ? tagsByName[tag] : tag;
+      return tags.reduce((tags2, tag2) => {
+        const tagObj = typeof tag2 === "string" ? tagsByName[tag2] : tag2;
         if (!tagObj) {
-          const tagName = JSON.stringify(tag);
+          const tagName = JSON.stringify(tag2);
           const keys2 = Object.keys(tagsByName).map((key) => JSON.stringify(key)).join(", ");
           throw new Error(`Unknown custom tag ${tagName}; use one of ${keys2}`);
         }
@@ -10735,7 +10735,7 @@ var require_Document = __commonJS({
           options = replacer;
           replacer = void 0;
         }
-        const { aliasDuplicateObjects, anchorPrefix, flow, keepUndefined, onTagObj, tag } = options ?? {};
+        const { aliasDuplicateObjects, anchorPrefix, flow, keepUndefined, onTagObj, tag: tag2 } = options ?? {};
         const { onAnchor, setAnchors, sourceObjects } = anchors.createNodeAnchors(
           this,
           // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
@@ -10750,7 +10750,7 @@ var require_Document = __commonJS({
           schema: this.schema,
           sourceObjects
         };
-        const node3 = createNode.createNode(value, tag, ctx);
+        const node3 = createNode.createNode(value, tag2, ctx);
         if (flow && identity.isCollection(node3))
           node3.flow = true;
         setAnchors();
@@ -11009,7 +11009,7 @@ var require_resolve_props = __commonJS({
       let reqSpace = false;
       let tab = null;
       let anchor2 = null;
-      let tag = null;
+      let tag2 = null;
       let newlineAfterProp = null;
       let comma = null;
       let found = null;
@@ -11055,7 +11055,7 @@ var require_resolve_props = __commonJS({
               commentSep += token.source;
             atNewline = true;
             hasNewline = true;
-            if (anchor2 || tag)
+            if (anchor2 || tag2)
               newlineAfterProp = token;
             hasSpace = true;
             break;
@@ -11071,9 +11071,9 @@ var require_resolve_props = __commonJS({
             reqSpace = true;
             break;
           case "tag": {
-            if (tag)
+            if (tag2)
               onError(token, "MULTIPLE_TAGS", "A node can have at most one tag");
-            tag = token;
+            tag2 = token;
             start2 ?? (start2 = token.offset);
             atNewline = false;
             hasSpace = false;
@@ -11081,7 +11081,7 @@ var require_resolve_props = __commonJS({
             break;
           }
           case indicator:
-            if (anchor2 || tag)
+            if (anchor2 || tag2)
               onError(token, "BAD_PROP_ORDER", `Anchors and tags must be after the ${token.source} indicator`);
             if (found)
               onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.source} in ${flow ?? "collection"}`);
@@ -11119,7 +11119,7 @@ var require_resolve_props = __commonJS({
         comment,
         hasNewline,
         anchor: anchor2,
-        tag,
+        tag: tag2,
         newlineAfterProp,
         end,
         start: start2 ?? end
@@ -11216,8 +11216,8 @@ var require_resolve_block_map = __commonJS({
     var utilFlowIndentCheck = require_util_flow_indent_check();
     var utilMapIncludes = require_util_map_includes();
     var startColMsg = "All mapping items must start at the same column";
-    function resolveBlockMap({ composeNode, composeEmptyNode }, ctx, bm, onError, tag) {
-      const NodeClass = tag?.nodeClass ?? YAMLMap.YAMLMap;
+    function resolveBlockMap({ composeNode, composeEmptyNode }, ctx, bm, onError, tag2) {
+      const NodeClass = tag2?.nodeClass ?? YAMLMap.YAMLMap;
       const map2 = new NodeClass(ctx.schema);
       if (ctx.atRoot)
         ctx.atRoot = false;
@@ -11320,8 +11320,8 @@ var require_resolve_block_seq = __commonJS({
     var YAMLSeq = require_YAMLSeq();
     var resolveProps = require_resolve_props();
     var utilFlowIndentCheck = require_util_flow_indent_check();
-    function resolveBlockSeq({ composeNode, composeEmptyNode }, ctx, bs, onError, tag) {
-      const NodeClass = tag?.nodeClass ?? YAMLSeq.YAMLSeq;
+    function resolveBlockSeq({ composeNode, composeEmptyNode }, ctx, bs, onError, tag2) {
+      const NodeClass = tag2?.nodeClass ?? YAMLSeq.YAMLSeq;
       const seq = new NodeClass(ctx.schema);
       if (ctx.atRoot)
         ctx.atRoot = false;
@@ -11421,10 +11421,10 @@ var require_resolve_flow_collection = __commonJS({
     var utilMapIncludes = require_util_map_includes();
     var blockMsg = "Block collections are not allowed within flow collections";
     var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
-    function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
+    function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag2) {
       const isMap = fc.start.source === "{";
       const fcName = isMap ? "flow map" : "flow sequence";
-      const NodeClass = tag?.nodeClass ?? (isMap ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const NodeClass = tag2?.nodeClass ?? (isMap ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
       const coll = new NodeClass(ctx.schema);
       coll.flow = true;
       const atRoot = ctx.atRoot;
@@ -11612,8 +11612,8 @@ var require_compose_collection = __commonJS({
     var resolveBlockMap = require_resolve_block_map();
     var resolveBlockSeq = require_resolve_block_seq();
     var resolveFlowCollection = require_resolve_flow_collection();
-    function resolveCollection(CN, ctx, token, onError, tagName, tag) {
-      const coll = token.type === "block-map" ? resolveBlockMap.resolveBlockMap(CN, ctx, token, onError, tag) : token.type === "block-seq" ? resolveBlockSeq.resolveBlockSeq(CN, ctx, token, onError, tag) : resolveFlowCollection.resolveFlowCollection(CN, ctx, token, onError, tag);
+    function resolveCollection(CN, ctx, token, onError, tagName, tag2) {
+      const coll = token.type === "block-map" ? resolveBlockMap.resolveBlockMap(CN, ctx, token, onError, tag2) : token.type === "block-seq" ? resolveBlockSeq.resolveBlockSeq(CN, ctx, token, onError, tag2) : resolveFlowCollection.resolveFlowCollection(CN, ctx, token, onError, tag2);
       const Coll = coll.constructor;
       if (tagName === "!" || tagName === Coll.tagName) {
         coll.tag = Coll.tagName;
@@ -11638,12 +11638,12 @@ var require_compose_collection = __commonJS({
       if (!tagToken || !tagName || tagName === "!" || tagName === YAMLMap.YAMLMap.tagName && expType === "map" || tagName === YAMLSeq.YAMLSeq.tagName && expType === "seq") {
         return resolveCollection(CN, ctx, token, onError, tagName);
       }
-      let tag = ctx.schema.tags.find((t) => t.tag === tagName && t.collection === expType);
-      if (!tag) {
+      let tag2 = ctx.schema.tags.find((t) => t.tag === tagName && t.collection === expType);
+      if (!tag2) {
         const kt = ctx.schema.knownTags[tagName];
         if (kt?.collection === expType) {
           ctx.schema.tags.push(Object.assign({}, kt, { default: false }));
-          tag = kt;
+          tag2 = kt;
         } else {
           if (kt) {
             onError(tagToken, "BAD_COLLECTION_TYPE", `${kt.tag} used for ${expType} collection, but expects ${kt.collection ?? "scalar"}`, true);
@@ -11653,13 +11653,13 @@ var require_compose_collection = __commonJS({
           return resolveCollection(CN, ctx, token, onError, tagName);
         }
       }
-      const coll = resolveCollection(CN, ctx, token, onError, tagName, tag);
-      const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
+      const coll = resolveCollection(CN, ctx, token, onError, tagName, tag2);
+      const res = tag2.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
       const node3 = identity.isNode(res) ? res : new Scalar.Scalar(res);
       node3.range = coll.range;
       node3.tag = tagName;
-      if (tag?.format)
-        node3.format = tag.format;
+      if (tag2?.format)
+        node3.format = tag2.format;
       return node3;
     }
     exports.composeCollection = composeCollection;
@@ -12081,18 +12081,18 @@ var require_compose_scalar = __commonJS({
     function composeScalar(ctx, token, tagToken, onError) {
       const { value, type, comment, range } = token.type === "block-scalar" ? resolveBlockScalar.resolveBlockScalar(ctx, token, onError) : resolveFlowScalar.resolveFlowScalar(token, ctx.options.strict, onError);
       const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
-      let tag;
+      let tag2;
       if (ctx.options.stringKeys && ctx.atKey) {
-        tag = ctx.schema[identity.SCALAR];
+        tag2 = ctx.schema[identity.SCALAR];
       } else if (tagName)
-        tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
+        tag2 = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
       else if (token.type === "scalar")
-        tag = findScalarTagByTest(ctx, value, token, onError);
+        tag2 = findScalarTagByTest(ctx, value, token, onError);
       else
-        tag = ctx.schema[identity.SCALAR];
+        tag2 = ctx.schema[identity.SCALAR];
       let scalar;
       try {
-        const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
+        const res = tag2.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
         scalar = identity.isScalar(res) ? res : new Scalar.Scalar(res);
       } catch (error62) {
         const msg = error62 instanceof Error ? error62.message : String(error62);
@@ -12105,8 +12105,8 @@ var require_compose_scalar = __commonJS({
         scalar.type = type;
       if (tagName)
         scalar.tag = tagName;
-      if (tag.format)
-        scalar.format = tag.format;
+      if (tag2.format)
+        scalar.format = tag2.format;
       if (comment)
         scalar.comment = comment;
       return scalar;
@@ -12115,17 +12115,17 @@ var require_compose_scalar = __commonJS({
       if (tagName === "!")
         return schema[identity.SCALAR];
       const matchWithTest = [];
-      for (const tag of schema.tags) {
-        if (!tag.collection && tag.tag === tagName) {
-          if (tag.default && tag.test)
-            matchWithTest.push(tag);
+      for (const tag2 of schema.tags) {
+        if (!tag2.collection && tag2.tag === tagName) {
+          if (tag2.default && tag2.test)
+            matchWithTest.push(tag2);
           else
-            return tag;
+            return tag2;
         }
       }
-      for (const tag of matchWithTest)
-        if (tag.test?.test(value))
-          return tag;
+      for (const tag2 of matchWithTest)
+        if (tag2.test?.test(value))
+          return tag2;
       const kt = schema.knownTags[tagName];
       if (kt && !kt.collection) {
         schema.tags.push(Object.assign({}, kt, { default: false, test: void 0 }));
@@ -12135,17 +12135,17 @@ var require_compose_scalar = __commonJS({
       return schema[identity.SCALAR];
     }
     function findScalarTagByTest({ atKey, directives, schema }, value, token, onError) {
-      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity.SCALAR];
+      const tag2 = schema.tags.find((tag3) => (tag3.default === true || atKey && tag3.default === "key") && tag3.test?.test(value)) || schema[identity.SCALAR];
       if (schema.compat) {
-        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
-        if (tag.tag !== compat.tag) {
-          const ts = directives.tagString(tag.tag);
+        const compat = schema.compat.find((tag3) => tag3.default && tag3.test?.test(value)) ?? schema[identity.SCALAR];
+        if (tag2.tag !== compat.tag) {
+          const ts = directives.tagString(tag2.tag);
           const cs = directives.tagString(compat.tag);
           const msg = `Value may be parsed as either ${ts} or ${cs}`;
           onError(token, "TAG_RESOLVE_FAILED", msg, true);
         }
       }
-      return tag;
+      return tag2;
     }
     exports.composeScalar = composeScalar;
   }
@@ -12194,20 +12194,20 @@ var require_compose_node = __commonJS({
     var CN = { composeNode, composeEmptyNode };
     function composeNode(ctx, token, props, onError) {
       const atKey = ctx.atKey;
-      const { spaceBefore, comment, anchor: anchor2, tag } = props;
+      const { spaceBefore, comment, anchor: anchor2, tag: tag2 } = props;
       let node3;
       let isSrcToken = true;
       switch (token.type) {
         case "alias":
           node3 = composeAlias(ctx, token, onError);
-          if (anchor2 || tag)
+          if (anchor2 || tag2)
             onError(token, "ALIAS_PROPS", "An alias node must not specify any properties");
           break;
         case "scalar":
         case "single-quoted-scalar":
         case "double-quoted-scalar":
         case "block-scalar":
-          node3 = composeScalar.composeScalar(ctx, token, tag, onError);
+          node3 = composeScalar.composeScalar(ctx, token, tag2, onError);
           if (anchor2)
             node3.anchor = anchor2.source.substring(1);
           break;
@@ -12234,7 +12234,7 @@ var require_compose_node = __commonJS({
         onError(anchor2, "BAD_ALIAS", "Anchor cannot be an empty string");
       if (atKey && ctx.options.stringKeys && (!identity.isScalar(node3) || typeof node3.value !== "string" || node3.tag && node3.tag !== "tag:yaml.org,2002:str")) {
         const msg = "With stringKeys, all keys must be strings";
-        onError(tag ?? token, "NON_STRING_KEY", msg);
+        onError(tag2 ?? token, "NON_STRING_KEY", msg);
       }
       if (spaceBefore)
         node3.spaceBefore = true;
@@ -12248,14 +12248,14 @@ var require_compose_node = __commonJS({
         node3.srcToken = token;
       return node3;
     }
-    function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anchor: anchor2, tag, end }, onError) {
+    function composeEmptyNode(ctx, offset, before, pos, { spaceBefore, comment, anchor: anchor2, tag: tag2, end }, onError) {
       const token = {
         type: "scalar",
         offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before, pos),
         indent: -1,
         source: ""
       };
-      const node3 = composeScalar.composeScalar(ctx, token, tag, onError);
+      const node3 = composeScalar.composeScalar(ctx, token, tag2, onError);
       if (anchor2) {
         node3.anchor = anchor2.source.substring(1);
         if (node3.anchor === "")
@@ -18375,13 +18375,13 @@ var ZodNumber = class _ZodNumber extends ZodType {
   lt(value, message) {
     return this.setLimit("max", value, false, errorUtil.toString(message));
   }
-  setLimit(kind, value, inclusive, message) {
+  setLimit(kind2, value, inclusive, message) {
     return new _ZodNumber({
       ...this._def,
       checks: [
         ...this._def.checks,
         {
-          kind,
+          kind: kind2,
           value,
           inclusive,
           message: errorUtil.toString(message)
@@ -18591,13 +18591,13 @@ var ZodBigInt = class _ZodBigInt extends ZodType {
   lt(value, message) {
     return this.setLimit("max", value, false, errorUtil.toString(message));
   }
-  setLimit(kind, value, inclusive, message) {
+  setLimit(kind2, value, inclusive, message) {
     return new _ZodBigInt({
       ...this._def,
       checks: [
         ...this._def.checks,
         {
-          kind,
+          kind: kind2,
           value,
           inclusive,
           message: errorUtil.toString(message)
@@ -25539,8 +25539,8 @@ function isRecursive(inst, stack, resolve6) {
       result = answer;
   };
   const def = inst._zod.def;
-  const kind = def.type;
-  switch (kind) {
+  const kind2 = def.type;
+  switch (kind2) {
     case "object": {
       const raw = rawShape(def);
       merge2(raw ? shape(raw, true) : ASSUMED);
@@ -25620,7 +25620,7 @@ function isRecursive(inst, stack, resolve6) {
     case "custom":
       break;
     default: {
-      kind;
+      kind2;
       for (const key in def) {
         const desc = Object.getOwnPropertyDescriptor(def, key);
         if (!desc || desc.get)
@@ -37502,8 +37502,8 @@ function visit(schema, fnOrHandlers) {
   }
   function mapInner(s) {
     const def = s._zod.def;
-    const kind = def.type;
-    switch (kind) {
+    const kind2 = def.type;
+    switch (kind2) {
       case "object": {
         const oldShape = def.shape;
         const keys2 = Object.keys(oldShape);
@@ -37623,7 +37623,7 @@ function visit(schema, fnOrHandlers) {
       case "custom":
         return s;
       default: {
-        kind;
+        kind2;
         return s;
       }
     }
@@ -46536,7 +46536,7 @@ async function install(base2, r, current, target = INSTALLED) {
 }
 
 // src/version.ts
-var VERSION = "0.12.0";
+var VERSION = "0.13.0";
 var RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 var RELEASE_KEY = "MCowBQYDK2VwAyEA69Bh14nw+KDCoNeCBKvOLk3sO/2psYoOi6DskJ9kdy4=";
 
@@ -46967,8 +46967,8 @@ var BEHIND_START = [
   { patterns: [{ pattern: "$A . $B" }, { "focus-metavariable": "$B" }, matches("$A", String.raw`(?is)^(?!["'](location:)?\s*(https?:)?(//?)?["']$).*`)] },
   { patterns: [{ pattern: "$TEXT" }, matches("$TEXT", String.raw`(?i)^"(location:)?\s*(https?://[^/$\{"]+[/?#]|/[^/$\{"]|[\w.-]+\.php|\?)`)] }
 ];
-var passerRules = (escape2) => JSON.stringify({ rules: [["prints", [...SAFE_TO_PRINT(escape2)]], ["names-file", SAFE_IN_FILE_NAME]].flatMap(([use, safe]) => [["named", "function $F(..., $GIVEN, ...) { ... }"], ["held", "$F = function (..., $GIVEN, ...) { ... };"]].map(([kind, shape]) => ({
-  id: `${use}-${kind}`,
+var passerRules = (escape2) => JSON.stringify({ rules: [["prints", [...SAFE_TO_PRINT(escape2)]], ["names-file", SAFE_IN_FILE_NAME]].flatMap(([use, safe]) => [["named", "function $F(..., $GIVEN, ...) { ... }"], ["held", "$F = function (..., $GIVEN, ...) { ... };"]].map(([kind2, shape]) => ({
+  id: `${use}-${kind2}`,
   languages: ["php"],
   severity: "INFO",
   mode: "taint",
@@ -47260,6 +47260,33 @@ import { promisify } from "node:util";
 import { AsyncLocalStorage as AsyncLocalStorage2 } from "node:async_hooks";
 import { readFile as readFile4, readdir, stat } from "node:fs/promises";
 import { basename, dirname as dirname2, join as join5, resolve as resolve2, sep as sep2 } from "node:path";
+
+// src/pom.ts
+var tag = (s, t) => between(s, `<${t}>`, `</${t}>`)[0]?.trim();
+var cut = (s, ...tags) => tags.reduce((x, t) => without(x, `<${t}>`, `</${t}>`), s);
+function readPom(text2) {
+  const xml = cut(without(text2, "<!--", "-->"), "profiles", "build", "reporting");
+  const list3 = (s) => between(s, "<dependency>", "</dependency>").map((all) => {
+    const d = cut(all, "exclusions"), excluded = between(all, "<exclusion>", "</exclusion>").map((e) => `${tag(e, "groupId")}:${tag(e, "artifactId") ?? "*"}`);
+    return { name: `${tag(d, "groupId")}:${tag(d, "artifactId")}`, version: tag(d, "version"), scope: tag(d, "scope"), type: tag(d, "type"), ...excluded.length ? { excluded } : {} };
+  });
+  const up = between(xml, "<parent>", "</parent>")[0], own3 = cut(xml, "parent", "dependencyManagement", "dependencies", "properties", "licenses", "developers", "contributors", "scm");
+  return {
+    group: tag(own3, "groupId") ?? (up && tag(up, "groupId")),
+    artifact: tag(own3, "artifactId"),
+    version: tag(own3, "version") ?? (up && tag(up, "version")),
+    ...up ? { parent: { name: `${tag(up, "groupId")}:${tag(up, "artifactId")}`, version: tag(up, "version") ?? "", path: /<relativePath\s*\/>/.test(up) ? "" : tag(up, "relativePath") ?? "../pom.xml" } } : {},
+    props: new Map([...(between(xml, "<properties>", "</properties>")[0] ?? "").matchAll(/<([\w.-]{1,200})>([^<]{0,500})<\//g)].map((m) => [m[1], m[2].trim()])),
+    managed: list3(between(xml, "<dependencyManagement>", "</dependencyManagement>").join("")),
+    deps: list3(cut(xml, "dependencyManagement"))
+  };
+}
+function filler(props) {
+  return (v) => {
+    for (let i = 0; v?.includes("${") && v.length < 2e3 && i < 10; i++) v = v.replace(/\$\{([^}]{1,200})\}/g, (all, k) => props.get(k) ?? all);
+    return v;
+  };
+}
 
 // node_modules/smol-toml/dist/error.js
 function getLineColFromPtr(string4, ptr) {
@@ -48294,28 +48321,28 @@ function composerLock(text2, sibling) {
       c.add("Packagist", p.name, String(p.version ?? "").replace(/^v/, ""), { id: p.name, needs: keys(p.require), namespaces: keys(p.autoload?.["psr-4"], p.autoload?.["psr-0"]).filter(Boolean), refuses: Array.isArray(p.conflict) ? void 0 : p.conflict, dev, source: p["notification-url"] ?? "git:" });
   const manifest = JSON.parse(sibling("composer.json") ?? "{}");
   const fixed = lock["platform-overrides"]?.php ?? manifest.config?.platform?.php;
-  const lowest = /^\s*(?:>=|\^|~)?\s*(\d+(?:\.\d+)*)/.exec(String(manifest.require?.php ?? ""))?.[1];
-  const php = typeof fixed === "string" ? { version: fixed, fixed: true } : lowest ? { version: lowest, fixed: false } : void 0;
+  const lowest2 = /^\s*(?:>=|\^|~)?\s*(\d+(?:\.\d+)*)/.exec(String(manifest.require?.php ?? ""))?.[1];
+  const php = typeof fixed === "string" ? { version: fixed, fixed: true } : lowest2 ? { version: lowest2, fixed: false } : void 0;
   return { ...c.done(keys(manifest.require, manifest["require-dev"])), ...php ? { php } : {} };
 }
 function gemfileLock(text2) {
   const c = new Collector("bundler"), declared = [];
   let roots = [], ruby;
   for (const section of text2.split(/\n(?=[A-Z])/)) {
-    const kind = /^[A-Z ]+/.exec(section)?.[0].trim();
-    if (kind === "DEPENDENCIES") {
+    const kind2 = /^[A-Z ]+/.exec(section)?.[0].trim();
+    if (kind2 === "DEPENDENCIES") {
       const asked = [...section.matchAll(/^ {2}([^\s!]+)(?: \(([^)\n]*)\))?/gm)];
       roots = asked.map((m) => m[1]);
       declared.push(...asked.filter((m) => m[2]).map((m) => [m[1], m[2]]));
     }
-    if (kind === "RUBY VERSION") ruby = /^ +ruby (\d+(?:\.\d+)+)/m.exec(section)?.[1];
-    if (kind !== "GEM" && kind !== "GIT") continue;
+    if (kind2 === "RUBY VERSION") ruby = /^ +ruby (\d+(?:\.\d+)+)/m.exec(section)?.[1];
+    if (kind2 !== "GEM" && kind2 !== "GIT") continue;
     const source = /^ {2}remote: (\S+)/m.exec(section)?.[1];
     for (const spec of section.split(/\n(?= {4}\S)/).slice(1)) {
       const m = /^ {4}(\S+) \(([^)]+)\)/.exec(spec);
       if (!m) continue;
       const needs = [...spec.matchAll(/^ {6}(\S+)/gm)].map((n) => n[1]);
-      c.add("RubyGems", m[1], m[2].replace(/-(x86|x64|arm|aarch|java|universal).*$/, ""), { id: m[1], needs, source: kind === "GIT" ? "git:" : source });
+      c.add("RubyGems", m[1], m[2].replace(/-(x86|x64|arm|aarch|java|universal).*$/, ""), { id: m[1], needs, source: kind2 === "GIT" ? "git:" : source });
     }
   }
   return { ...c.done(roots), declared, declaredIn: "RubyGems", ...ruby ? { ruby } : {} };
@@ -48325,7 +48352,7 @@ function goMod(text2) {
   const entries = [];
   let block = "";
   for (const raw of text2.split(/\r?\n/)) {
-    const cut = raw.indexOf("//"), line = (cut < 0 ? raw : raw.slice(0, cut)).trim(), indirect = cut >= 0 && /^\/\/\s{0,10}indirect\b/.test(raw.slice(cut));
+    const cut2 = raw.indexOf("//"), line = (cut2 < 0 ? raw : raw.slice(0, cut2)).trim(), indirect = cut2 >= 0 && /^\/\/\s{0,10}indirect\b/.test(raw.slice(cut2));
     if (block) {
       if (line === ")") block = "";
       else if (line) entries.push({ word: block, line, indirect });
@@ -48383,31 +48410,36 @@ function csproj(text2) {
     if (exact2) c.add("NuGet", name, exact2, { direct: true });
     else c.gaps.push(`${name}: version ${version2} is not exact`);
   }
-  if (c.deps.length) c.gaps.push("no packages.lock.json: only direct packages checked, not what they pull in");
-  return { ...c.done(), unversioned };
+  const frameworks = [...xml.matchAll(/<TargetFrameworks?>([^<]{1,500})</g)].flatMap((m) => m[1].split(";")).map((f) => f.trim()).filter((f) => /^[\w.-]+$/.test(f));
+  return { ...c.done(), unversioned, partial: true, frameworks };
 }
 function pom(text2) {
   const c = new Collector("maven");
   const xml = without(uncomment(text2), "<exclusions>", "</exclusions>");
-  const tag = (s, t) => between(s, `<${t}>`, `</${t}>`)[0]?.trim();
+  const tag2 = (s, t) => between(s, `<${t}>`, `</${t}>`)[0]?.trim();
   const props = new Map([...(between(xml, "<properties>", "</properties>")[0] ?? "").matchAll(/<([\w.-]{1,200})>([^<]{0,500})<\//g)].map((m) => [m[1], m[2].trim()]));
   const fill = (v) => v?.replace(/\$\{([^}]{1,200})\}/g, (all, k) => props.get(k) ?? all);
   const blocks = (s) => between(s, "<dependency>", "</dependency>").map((d) => ({
-    name: `${fill(tag(d, "groupId"))}:${fill(tag(d, "artifactId"))}`,
-    version: fill(tag(d, "version")),
-    scope: tag(d, "scope")
+    name: `${fill(tag2(d, "groupId"))}:${fill(tag2(d, "artifactId"))}`,
+    version: fill(tag2(d, "version")),
+    scope: tag2(d, "scope")
   }));
   const managed = new Map(between(xml, "<dependencyManagement>", "</dependencyManagement>").flatMap(blocks).map((d) => [d.name, d.version]));
+  const open4 = [];
   for (const d of blocks(without(xml, "<dependencyManagement>", "</dependencyManagement>"))) {
     const version2 = d.version ?? managed.get(d.name);
     if (version2 && /^\d[\w.+-]*$/.test(version2)) c.add("Maven", d.name, version2, { direct: true, dev: d.scope === "test" });
-    else c.gaps.push(`${d.name}: version comes from a parent, BOM or range`);
+    else {
+      const reason = `${plain(d.name, 200)}: version comes from a parent, BOM or range`;
+      c.gaps.push(reason);
+      if (!version2 || version2.includes("${")) open4.push({ name: d.name, ...version2 ? { version: version2 } : {}, dev: d.scope === "test", reason });
+    }
   }
   const excluded = new Map(between(uncomment(text2), "<dependency>", "</dependency>").flatMap((d) => {
-    const names = between(d, "<exclusion>", "</exclusion>").map((e) => `${fill(tag(e, "groupId"))}:${fill(tag(e, "artifactId")) ?? "*"}`), own3 = without(d, "<exclusions>", "</exclusions>");
-    return names.length ? [[`${fill(tag(own3, "groupId"))}:${fill(tag(own3, "artifactId"))}`, names]] : [];
+    const names = between(d, "<exclusion>", "</exclusion>").map((e) => `${fill(tag2(e, "groupId"))}:${fill(tag2(e, "artifactId")) ?? "*"}`), own3 = without(d, "<exclusions>", "</exclusions>");
+    return names.length ? [[`${fill(tag2(own3, "groupId"))}:${fill(tag2(own3, "artifactId"))}`, names]] : [];
   }));
-  return { ...c.done(), partial: true, managed: new Map([...managed].flatMap(([n, v]) => v && /^\d[\w.+-]*$/.test(v) ? [[n, v]] : [])), excluded };
+  return { ...c.done(), partial: true, open: open4, pom: readPom(text2), managed: new Map([...managed].flatMap(([n, v]) => v && /^\d[\w.+-]*$/.test(v) ? [[n, v]] : [])), excluded };
 }
 function gradleLock(text2) {
   const c = new Collector("gradle");
@@ -48716,6 +48748,7 @@ async function collectDeps(root) {
   const rubies = /* @__PURE__ */ new Map();
   const unresolved = [];
   const loose = [];
+  const poms = /* @__PURE__ */ new Map();
   const unknown2 = (file4, name, parsed, reason) => {
     const gap = { file: file4, reason };
     gaps.push(gap);
@@ -48785,10 +48818,19 @@ async function collectDeps(root) {
         for (const i of parsed.includes ?? []) if (!all.has(resolve2(dirname2(path2), i))) gaps.push({ file: file4, reason: `also reads ${plain(i, 100)}, which was not checked` });
         if (parsed.unversioned?.length && !above(dirname2(path2), (d) => all.has(join5(d, "Directory.Packages.props")))) gaps.push({ file: file4, reason: `${parsed.unversioned.slice(0, 5).join(", ")}: no version found` });
         if (parsed.manager === "maven" && parsed.partial) {
+          if (parsed.pom) poms.set(file4, parsed.pom);
+          const gap = parsed.deps.length ? { file: file4, reason: "Maven has no lockfile: only direct packages checked, not what they pull in" } : void 0;
+          if (gap) gaps.push(gap);
+          const open4 = (parsed.open ?? []).flatMap((o) => {
+            const g = gaps.find((g2) => g2.file === file4 && g2.reason === plain(o.reason));
+            return g ? [{ ...o, gap: g }] : [];
+          });
+          loose.push({ file: file4, ecosystem: "Maven", manager: "maven", ...gap ? { gap } : {}, managed: parsed.managed, excluded: parsed.excluded, open: open4 });
+        } else if (parsed.manager === "nuget" && parsed.partial) {
           if (parsed.deps.length) {
-            const gap = { file: file4, reason: "Maven has no lockfile: only direct packages checked, not what they pull in" };
+            const gap = { file: file4, reason: "no packages.lock.json: only direct packages checked, not what they pull in" };
             gaps.push(gap);
-            loose.push({ file: file4, ecosystem: "Maven", manager: "maven", gap, managed: parsed.managed, excluded: parsed.excluded });
+            loose.push({ file: file4, ecosystem: "NuGet", manager: "nuget", gap, frameworks: parsed.frameworks });
           }
         } else if (parsed.partial) {
           const env = await environment(path2);
@@ -48836,7 +48878,7 @@ async function collectDeps(root) {
       gaps.push({ file: file4, reason: `could not be read (${e.code ?? (/^is /.test(e.message) ? e.message : "not valid")})` });
     }
   }
-  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, loose, skipped: skipped.sort() };
+  return { deps: [...deps.values()], gaps, files, declared, pythons, phps, rubies, unresolved, loose, poms, skipped: skipped.sort() };
 }
 
 // src/secrets.ts
@@ -49199,22 +49241,22 @@ var lineAt = (text2, i) => {
   for (let at = text2.indexOf("\n"); at >= 0 && at < i; at = text2.indexOf("\n", at + 1)) n++;
   return n;
 };
-function withoutComments(text2, kind) {
+function withoutComments(text2, kind2) {
   let out = "", quote = "";
   for (let i = 0; i < text2.length; i++) {
     const c = text2[i], two = text2.slice(i, i + 2);
     if (quote) {
       out += c;
       if (c === "\\") out += text2[++i] ?? "";
-      else if (c === quote || c === "\n" && quote !== "`" && kind !== "php") quote = "";
+      else if (c === quote || c === "\n" && quote !== "`" && kind2 !== "php") quote = "";
       continue;
     }
-    const line = kind === "py" ? c === "#" : two === "//" || kind === "php" && c === "#" && text2[i + 1] !== "[";
-    if (line || kind !== "py" && two === "/*") {
+    const line = kind2 === "py" ? c === "#" : two === "//" || kind2 === "php" && c === "#" && text2[i + 1] !== "[";
+    if (line || kind2 !== "py" && two === "/*") {
       let end = text2.indexOf(line ? "\n" : "*/", i + (line ? 0 : 2));
       if (end < 0) end = text2.length;
       else if (!line) end += 2;
-      if (line && kind === "php") {
+      if (line && kind2 === "php") {
         const close = text2.slice(i, end).indexOf("?>");
         if (close >= 0) end = i + close;
       }
@@ -49222,8 +49264,8 @@ function withoutComments(text2, kind) {
       i = end - 1;
       continue;
     }
-    if (c === '"' || c === "'" || c === "`" && kind === "js") {
-      if (kind !== "php" || text2.lastIndexOf("<?", i) > text2.lastIndexOf("?>", i)) quote = c;
+    if (c === '"' || c === "'" || c === "`" && kind2 === "js") {
+      if (kind2 !== "php" || text2.lastIndexOf("<?", i) > text2.lastIndexOf("?>", i)) quote = c;
     }
     out += c;
   }
@@ -49264,9 +49306,9 @@ function expressionEnd(code3, from) {
   }
   return Math.min(code3.length, from + 5e3);
 }
-function functionsOf({ file: file4, kind, code: code3 }) {
+function functionsOf({ file: file4, kind: kind2, code: code3 }) {
   const out = [], classes = [];
-  if (kind === "py") {
+  if (kind2 === "py") {
     const all = [...code3.matchAll(/^([ \t]*)(?:async[ \t]+)?(def|class)[ \t]+(\w+)([^\n]*)/gm)];
     for (const m of all) {
       const indent = m[1].length, body = m.index + m[0].length;
@@ -49294,7 +49336,7 @@ function functionsOf({ file: file4, kind, code: code3 }) {
     return out;
   }
   for (const m of code3.matchAll(/\bclass\s+(\w+)[^{;]{0,300}\{/g)) classes.push({ name: m[1], start: m.index, end: closing(code3, m.index + m[0].length - 1, 4e5), head: m[0] });
-  const shapes = kind === "php" ? [/\bfunction\s+&?\s*(\w+)\s*\(/g] : [/\bfunction\s*\*?\s+(\w+)\s*(?:<[^>()]{0,100}>)?\(/g, /\b(?:const\s|let\s|var\s|exports\.|this\.|prototype\.)\s*(\w+)\s*(?::[^=\n]{1,100})?=\s*(?:async\s*)?(?:function\s*\w*\s*)?(?:\(|\w+\s*=>)/g, /^[ \t]+(?:(?:public|private|protected|static|async)\s+)*(\w+)\s*(?:=\s*(?:async\s*)?|:\s*(?:async\s*)?(?:function\s*)?)?\(/gm];
+  const shapes = kind2 === "php" ? [/\bfunction\s+&?\s*(\w+)\s*\(/g] : [/\bfunction\s*\*?\s+(\w+)\s*(?:<[^>()]{0,100}>)?\(/g, /\b(?:const\s|let\s|var\s|exports\.|this\.|prototype\.)\s*(\w+)\s*(?::[^=\n]{1,100})?=\s*(?:async\s*)?(?:function\s*\w*\s*)?(?:\(|\w+\s*=>)/g, /^[ \t]+(?:(?:public|private|protected|static|async)\s+)*(\w+)\s*(?:=\s*(?:async\s*)?|:\s*(?:async\s*)?(?:function\s*)?)?\(/gm];
   const seen = /* @__PURE__ */ new Set();
   for (const re of shapes) for (const m of code3.matchAll(re)) {
     if (seen.has(m.index) || /^(if|for|while|switch|catch|return|function|await|new|typeof|super)$/.test(m[1])) continue;
@@ -49302,7 +49344,7 @@ function functionsOf({ file: file4, kind, code: code3 }) {
     if (code3[at] === "(") at = closing(code3, at, 3e3);
     const gap = /^[^;{}()]{0,200}(?:=>\s*)?/.exec(code3.slice(at, at + 220))[0], arrow = /=>/.test(m[0] + gap), body = at + gap.length;
     if (code3[body] !== "{" && !arrow) continue;
-    const end = code3[body] === "{" ? closing(code3, body, 2e5, kind === "php") : expressionEnd(code3, body);
+    const end = code3[body] === "{" ? closing(code3, body, 2e5, kind2 === "php") : expressionEnd(code3, body);
     seen.add(m.index);
     const from = Math.max(code3.lastIndexOf("}", m.index), code3.lastIndexOf(";", m.index), code3.lastIndexOf("{", m.index)) + 1;
     out.push({ name: m[1], owner: classes.findLast((c) => c.start < m.index && m.index < c.end)?.name ?? "", start: m.index, end, text: code3.slice(m.index, end), file: file4, above: code3.slice(Math.max(from, m.index - 1500), m.index) });
@@ -49314,11 +49356,11 @@ var CALL = /(?<![\w$])(\w{4,60})\s*\(/g;
 async function findEntrances(root, isTest) {
   const { files, gaps } = await projectFiles(root, await nestedRepos(root));
   const sources = (await mapLimit(files, 16, async (path2) => {
-    const file4 = rel(root, path2), kind = kindOf(file4);
-    if (!kind || SKIP.test(file4) || isTest(file4)) return [];
+    const file4 = rel(root, path2), kind2 = kindOf(file4);
+    if (!kind2 || SKIP.test(file4) || isTest(file4)) return [];
     try {
       const text2 = await readProjectFile(path2, 1024 * 1024);
-      return [{ file: file4, kind, code: limited(text2.length, () => withoutComments(text2, kind)) }];
+      return [{ file: file4, kind: kind2, code: limited(text2.length, () => withoutComments(text2, kind2)) }];
     } catch (e) {
       if (e.code !== "ENOENT") gaps.push({ file: file4, reason: e.message });
       return [];
@@ -49357,7 +49399,7 @@ async function findEntrances(root, isTest) {
     return { login: [...login], maybe: [...maybe] };
   };
   const names = (text2) => [...text2.replace(/(["'`])(?:(?!\1)[^\\\n]){0,300}\1/g, "''").matchAll(/(?<![\w$])([A-Za-z_]\w{2,60})/g)].map((m) => m[1]).filter((n) => (AUTH_NAME.test(n) || knowing.has(n)) && !CSRF.test(n) && !COMMON.test(n));
-  const idsIn = (kind, text2) => [...new Set([...text2.matchAll(IDS[kind])].map((m) => m[1] ?? m[2]))].slice(0, 4);
+  const idsIn = (kind2, text2) => [...new Set([...text2.matchAll(IDS[kind2])].map((m) => m[1] ?? m[2]))].slice(0, 4);
   const entrances = [], notes = /* @__PURE__ */ new Set();
   const add = (s, start2, what, text2, more) => {
     const e = evidence(s, text2, more.offset);
@@ -49395,10 +49437,10 @@ async function findEntrances(root, isTest) {
   }
   const laravel = sources.some((s) => s.kind === "php" && /\bRoute::(get|post|middleware|resource)\(/.test(s.code));
   const words2 = (t) => [...t.matchAll(/(?:middleware|can)\(\s*([^)]{0,400})\)/g)].flatMap((w) => [...w[1].matchAll(/["']([\w:.,-]+)["']|(\w+)::class/g)].flatMap((x) => x[1] ? /^(auth|can|role|permission|admin\w*|verified|signed|active)\b/.test(x[1]) ? [`middleware ${x[1]}`] : [] : AUTH_NAME.test(x[2]) || /admin|auth/i.test(x[2]) ? [`middleware ${x[2]}`] : []));
-  const groupsOf = /* @__PURE__ */ new Map();
+  const groupsOf2 = /* @__PURE__ */ new Map();
   const around = (s, at) => {
-    if (!groupsOf.has(s)) groupsOf.set(s, [...s.code.matchAll(/\bRoute::([^;{]{0,400})->\s*group\s*\([^{;]{0,200}\{/g)].map((g) => ({ start: g.index, end: closing(s.code, g.index + g[0].length - 1, 4e5), login: words2(g[1]) })));
-    return groupsOf.get(s).filter((g) => g.start < at && at < g.end).flatMap((g) => g.login);
+    if (!groupsOf2.has(s)) groupsOf2.set(s, [...s.code.matchAll(/\bRoute::([^;{]{0,400})->\s*group\s*\([^{;]{0,200}\{/g)].map((g) => ({ start: g.index, end: closing(s.code, g.index + g[0].length - 1, 4e5), login: words2(g[1]) })));
+    return groupsOf2.get(s).filter((g) => g.start < at && at < g.end).flatMap((g) => g.login);
   };
   const loaded = /* @__PURE__ */ new Map();
   if (laravel) {
@@ -49728,15 +49770,15 @@ function rightPhp(text2, line, c, file4) {
 }
 function carriersFrom(file4, source, found) {
   if (!found.length) return [];
-  const kind = JS.test(file4) ? "js" : PHP.test(file4) ? "php" : "py", code3 = withoutComments(source, kind), list3 = functionsOf({ file: file4, kind, code: code3 }), starts = [0];
+  const kind2 = JS.test(file4) ? "js" : PHP.test(file4) ? "php" : "py", code3 = withoutComments(source, kind2), list3 = functionsOf({ file: file4, kind: kind2, code: code3 }), starts = [0];
   for (let i = code3.indexOf("\n"); i >= 0; i = code3.indexOf("\n", i + 1)) starts.push(i + 1);
   const out = /* @__PURE__ */ new Map();
   for (const f of found) {
-    const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = (kind === "php" ? /^\$\w+$/ : /^\w+$/).test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given.replace("$", "\\$")}(?![\w$])`) : void 0;
+    const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = (kind2 === "php" ? /^\$\w+$/ : /^\w+$/).test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given.replace("$", "\\$")}(?![\w$])`) : void 0;
     if (!given) continue;
-    const place = (x) => parameters(x.text).filter((p, i) => kind !== "py" || p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))).findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]));
+    const place = (x) => parameters(x.text).filter((p, i) => kind2 !== "py" || p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))).findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]));
     const fn = list3.filter((x) => x.start <= at && at < x.end && !/^\s*class\b/.test(x.text)).sort((a, b) => b.start - a.start).find((x) => place(x) >= 0), n = fn ? place(fn) : -1;
-    if (kind === "php" && fn && /^(?:(?:private|public|protected|readonly)\s+)*\??(int|float|bool)\s/i.test(parameters(fn.text)[n])) continue;
+    if (kind2 === "php" && fn && /^(?:(?:private|public|protected|readonly)\s+)*\??(int|float|bool)\s/i.test(parameters(fn.text)[n])) continue;
     if (!fn || n > 7 || !/^[A-Za-z_]\w*$/.test(fn.name) || /^(constructor|__\w+__)$/.test(fn.name)) continue;
     out.set(`${f.kind}|${fn.name}|${n}|${fn.owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file: file4, owner: fn.owner });
   }
@@ -49986,7 +50028,7 @@ var python = [
 ];
 var JS_GIVEN = [{ patterns: [{ "pattern-either": ["function $OWN(..., $GIVEN, ...) { ... }", "(..., $GIVEN, ...) => { ... }", "(..., $GIVEN, ...) => $E"].map((p) => ({ "pattern-inside": p })) }, { "focus-metavariable": "$GIVEN" }] }];
 var PY_GIVEN = [{ patterns: [{ "pattern-inside": "def $OWN(..., $GIVEN, ...): ..." }, { "focus-metavariable": "$GIVEN" }, matches("$GIVEN", "^(?!(self|cls)$).*")] }];
-var isJs = (kind) => kind.startsWith("js-");
+var isJs = (kind2) => kind2.startsWith("js-");
 var carrierRules = () => JSON.stringify({ rules: [...JS_KINDS.map((k) => js({ ...k, from: JS_GIVEN })), ...PY_KINDS.map((k) => py({ ...k, from: PY_GIVEN }))].map((r) => ({ ...r, severity: "INFO", message: "$GIVEN" })) });
 var callRules = (carriers, given) => JSON.stringify({ rules: carriers.map((c, n) => {
   const script = isJs(c.kind), k = (script ? JS_KINDS : PY_KINDS).find((x) => x.id === c.kind), before = Array.from({ length: c.at }, (_, i) => `$A${i}, `).join("");
@@ -50034,8 +50076,8 @@ var outOfTime = (report2) => [
 ];
 function harmless(rule, lines, text2) {
   if (/missing-integrity$/.test(rule)) {
-    const tag = /<(script|link)\b[^>]*/i.exec(lines);
-    return !!tag && tag[1].toLowerCase() === "link" && !/\brel\s*=\s*["']?[^"'>]*(stylesheet|preload)/i.test(tag[0]);
+    const tag2 = /<(script|link)\b[^>]*/i.exec(lines);
+    return !!tag2 && tag2[1].toLowerCase() === "link" && !/\brel\s*=\s*["']?[^"'>]*(stylesheet|preload)/i.test(tag2[0]);
   }
   if (/raw-html-format$/.test(rule) && /\bescape\(/.test(lines)) return true;
   if (/path-join-resolve-traversal$/.test(rule) && /\bbasename\(/.test(lines)) return true;
@@ -50216,7 +50258,7 @@ async function scanSource(root, isTest, change) {
       return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
     };
     const followed2 = async (php) => {
-      const mine = php ? isPhp : canCarry, tag = php ? "-php" : "", escape2 = [...helpers].sort();
+      const mine = php ? isPhp : canCarry, tag2 = php ? "-php" : "", escape2 = [...helpers].sort();
       const start2 = (php ? phpVisited : visited).filter((p) => mine(p)).map((p) => rel(root, p));
       if (!start2.length) return [];
       const files = new Set(all.map((p) => rel(root, p)).filter((f) => mine(f) && !/(^|\/)(node_modules|vendor|\.venv|venv|site-packages)\//.test(f) && !/\.min\.\w+$|\.d\.ts$/.test(f) && !isTest(f)));
@@ -50252,12 +50294,12 @@ async function scanSource(root, isTest, change) {
         const id = String(r.check_id).split(".").at(-1), n = Number(/-(\d+)$/.exec(id)?.[1] ?? -1);
         return php ? list3.filter((c) => c.kind === id) : list3.slice(n, n + 1);
       };
-      const carriers = async (results, kind) => {
+      const carriers = async (results, kind2) => {
         const out = [];
         for (const [f, list3] of [...Map.groupBy(results, where2)].sort(([a], [b]) => a < b ? -1 : 1)) {
           const text2 = await textOf(f);
           out.push(...limited(text2.length, () => carriersFrom(f, text2, list3.flatMap((r) => {
-            const k = kind(r);
+            const k = kind2(r);
             return k ? [{ kind: k, given: String(r.extra?.message), line: r.start.line, col: r.start.col }] : [];
           }))));
         }
@@ -50268,7 +50310,7 @@ async function scanSource(root, isTest, change) {
         return mayCarry(f, await textOf(f)) ? [f] : [];
       })).flat();
       if (!may.length) return [];
-      const direct = await carriers((await round(`carry${tag}`, may.map(path2), php ? phpCarrierRules(escape2) : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
+      const direct = await carriers((await round(`carry${tag2}`, may.map(path2), php ? phpCarrierRules(escape2) : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
       if (!direct.length) return [];
       const calls2 = async (f, list3) => {
         const text2 = await textOf(f), near2 = await reachOf(f);
@@ -50285,11 +50327,11 @@ async function scanSource(root, isTest, change) {
         const near2 = await reachOf(where2(r)), text2 = await textOf(where2(r)), c = which(r, list3).find((c2) => near2.has(c2.file) && (!php || isArgument(text2, r.start.line, r.start.col, c2)) && rightObject(text2, r.start.line, c2, where2(r)));
         return c ? [{ ...r, through: c }] : [];
       }))).flat();
-      const second = between3.length ? await carriers(await fits3(first, (await round(`carry-on${tag}`, between3.map(path2), php ? phpCallRules(first, true, escape2, NO_PASSERS) : callRules(first, true), [], false)).results), (r) => r.through.kind) : [];
+      const second = between3.length ? await carriers(await fits3(first, (await round(`carry-on${tag2}`, between3.map(path2), php ? phpCallRules(first, true, escape2, NO_PASSERS) : callRules(first, true), [], false)).results), (r) => r.through.kind) : [];
       const known = new Set(first.map((c) => `${c.kind}|${c.name}|${c.at}|${c.file}`)), both = [...first, ...second.filter((c) => !known.has(`${c.kind}|${c.name}|${c.at}|${c.file}`))].slice(0, php ? 900 : 300);
       const readers = (await mapLimit(start2, 16, async (f) => await calls2(f, both) ? [f] : [])).flat();
       if (!readers.length) return [];
-      const found = await fits3(both, (await round(`carried${tag}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
+      const found = await fits3(both, (await round(`carried${tag2}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
       return found.map((r) => ({ ...r, check_id: `${r.through.kind}-through-function`, ...php ? { extra: { ...r.extra, message: `${r.extra?.message} It goes there through ${r.through.name}() in ${r.through.file}.` } } : {} }));
     };
     const calmly = (what, work) => work.catch((e) => {
@@ -51595,6 +51637,7 @@ function fixCommand(o, name, version2, dev) {
       case "swift":
         return `set ${name} to at least ${version2} in Package.swift or Xcode, then swift package update`;
       case "maven":
+        if (o.from && SAFE.test(o.from)) return `upgrade ${o.from}, or set ${name} to ${version2} under dependencyManagement in ${o.file}`;
         return nested ? `${parent ? `upgrade ${parent}, or ` : ""}set ${name} to ${version2} under dependencyManagement in ${o.file}` : `set ${name} to ${version2} in ${o.file}`;
       case "pylock":
         return `ask for ${name}>=${version2} in your requirements, then make ${basename4(o.file)} again`;
@@ -51634,11 +51677,11 @@ async function scanImageContents(image2, warnings) {
   const cves = [...new Set(rows.map((r) => String(r.v.VulnerabilityID)).filter((i) => i.startsWith("CVE-")))];
   const [kev, epss] = cves.length ? await Promise.all([kevCatalog(warnings), epssScores(cves, warnings)]) : [void 0, /* @__PURE__ */ new Map()];
   const packages = /* @__PURE__ */ new Map();
-  for (const { v, kind, from } of rows) {
+  for (const { v, kind: kind2, from } of rows) {
     const severity = ["critical", "high", "medium", "low"].find((s) => s === String(v.Severity).toLowerCase()) ?? "unknown";
     const base2 = { severity, malicious: false, epss: epss.get(v.VulnerabilityID), kev: kev?.get(v.VulnerabilityID) };
-    const key = `${kind}|${v.PkgName}|${v.InstalledVersion}`;
-    if (!packages.has(key)) packages.set(key, { name: v.PkgName, version: v.InstalledVersion, kind, from, bundled: kind === "app" && from === "Python" && !v.PkgPath, issues: [] });
+    const key = `${kind2}|${v.PkgName}|${v.InstalledVersion}`;
+    if (!packages.has(key)) packages.set(key, { name: v.PkgName, version: v.InstalledVersion, kind: kind2, from, bundled: kind2 === "app" && from === "Python" && !v.PkgPath, issues: [] });
     const p = packages.get(key);
     if (p.issues.some((i) => i.id === v.VulnerabilityID)) continue;
     p.issues.push({
@@ -51722,18 +51765,308 @@ async function brings(root) {
   return out;
 }
 
-// src/pulled.ts
+// src/maven.ts
+import { posix as posix3 } from "node:path";
+var CENTRAL = "https://repo.maven.apache.org/maven2";
+var EXACT = /^\d[\w.+-]{0,99}$/;
+var Resolver = class {
+  remote = /* @__PURE__ */ new Map();
+  boms = /* @__PURE__ */ new Map();
+  /** What could not be read, per pom.xml. */
+  missing = /* @__PURE__ */ new Set();
+  local;
+  constructor(local) {
+    this.local = local;
+  }
+  fetch(name, version2) {
+    const id = `${name}:${version2}`;
+    if (!this.remote.has(id)) this.remote.set(id, (async () => {
+      const [group, artifact] = name.split(":");
+      if (!/^[\w-]+(\.[\w-]+)*:[\w-]+(\.[\w-]+)*$/.test(name) || !/^\w[\w.+-]{0,99}$/.test(version2)) throw new Error("has no normal name or version");
+      if (isPrivateName(name)) throw new Error("is private, so it was not looked up");
+      const key = `pom:${id}`, hit = await cacheGet(key);
+      const text2 = hit?.value ?? await getText(`${CENTRAL}/${group.replaceAll(".", "/")}/${artifact}/${version2}/${artifact}-${version2}.pom`);
+      if (!hit) await cacheSet(key, text2);
+      return limited(text2.length, () => readPom(text2));
+    })());
+    return this.remote.get(id);
+  }
+  miss(name, e) {
+    this.missing.add(`${name} ${e instanceof NotFound ? "is not on Maven Central" : e.message}`);
+  }
+  /** The file itself, its parent, the parent of that, and so on. */
+  async chain(start2) {
+    const out = [start2], seen = /* @__PURE__ */ new Set();
+    for (let at = start2; at.pom.parent && out.length < 20; ) {
+      const { name, version: version2, path: path2 } = at.pom.parent;
+      if (seen.has(name)) break;
+      seen.add(name);
+      let next;
+      if (at.file && path2) {
+        const near = posix3.join(posix3.dirname(at.file), path2), file4 = [near, posix3.join(near, "pom.xml")].find((f) => this.local.has(f));
+        const pom2 = file4 && this.local.get(file4);
+        if (pom2 && `${pom2.group}:${pom2.artifact}` === name) next = { pom: pom2, file: file4 };
+      }
+      try {
+        next ??= { pom: await this.fetch(name, version2) };
+      } catch (e) {
+        this.miss(name, e);
+        break;
+      }
+      out.push(next);
+      at = next;
+    }
+    return out;
+  }
+  async whole(start2, depth = 0) {
+    const levels = await this.chain(start2), first = levels[0].pom;
+    const props = new Map(levels.toReversed().flatMap((l) => [...l.pom.props]));
+    for (const p of ["project.", "pom.", ""]) for (const [k, v] of [["version", first.version], ["groupId", first.group], ["artifactId", first.artifact], ["parent.version", first.parent?.version]]) if (v && (p || k === "version")) props.set(p + k, v);
+    const fill = filler(props);
+    const outside = levels.findIndex((l) => !l.file), from = (i) => outside >= 0 && i >= outside ? levels[outside - 1]?.pom.parent?.name : void 0;
+    const managed = /* @__PURE__ */ new Map(), imports = [];
+    levels.forEach(({ pom: pom2 }, i) => {
+      for (const d of pom2.managed) {
+        const name = fill(d.name), version2 = fill(d.version);
+        if (!version2) continue;
+        if (d.scope === "import") {
+          if (!imports.some((x) => x.name === name)) imports.push({ name, version: version2, from: from(i) ?? name });
+        } else if (!managed.has(name)) managed.set(name, { version: version2, from: from(i), ...d.excluded ? { excluded: d.excluded.map((x) => fill(x)) } : {} });
+      }
+    });
+    if (depth < 5) {
+      const lists2 = await mapLimit(imports, 8, async (b) => {
+        const id = `${b.name}:${b.version}`;
+        if (!this.boms.has(id)) this.boms.set(id, (async () => {
+          const own3 = [...this.local].find(([, p]) => `${p.group}:${p.artifact}` === b.name);
+          return (await this.whole(own3 ? { pom: own3[1], file: own3[0] } : { pom: await this.fetch(b.name, b.version) }, depth + 1)).managed;
+        })());
+        try {
+          return { b, list: await this.boms.get(id) };
+        } catch (e) {
+          this.miss(b.name, e);
+          return { b, list: /* @__PURE__ */ new Map() };
+        }
+      });
+      for (const { b, list: list3 } of lists2) for (const [name, s] of list3) if (!managed.has(name)) managed.set(name, { ...s, from: b.from });
+    }
+    const deps = levels.flatMap(({ pom: pom2 }, i) => i ? pom2.deps.map((d) => ({ ...d, name: fill(d.name), from: from(i) })) : []);
+    return { managed, deps, fill };
+  }
+};
+async function completePoms(project) {
+  const local = project.poms;
+  for (const l of project.loose.filter((l2) => !!l2.open)) {
+    const pom2 = local.get(l.file);
+    if (!pom2) continue;
+    const resolver = new Resolver(local), { managed, deps, fill } = await resolver.whole({ pom: pom2, file: l.file });
+    const add = (name, version2, dev, from) => {
+      const set2 = version2 ? { version: fill(version2), from } : managed.get(name);
+      if (!set2 || !EXACT.test(set2.version) || !/^[\w.-]+:[\w.-]+$/.test(name) || isPrivateName(name)) return false;
+      const origin2 = { file: l.file, manager: l.manager, direct: true, ...set2.from ? { from: set2.from } : {} };
+      const have = project.deps.find((d) => d.ecosystem === "Maven" && d.name === name && d.version === set2.version);
+      if (have) {
+        if (!have.origins.some((o) => o.file === l.file)) have.origins.push(origin2);
+        if (!dev) delete have.dev;
+      } else project.deps.push({ ecosystem: "Maven", name, version: set2.version, ...dev ? { dev: true } : {}, origins: [origin2] });
+      return true;
+    };
+    for (const o of l.open) if (add(fill(o.name), o.version, o.dev)) {
+      const i = project.gaps.indexOf(o.gap);
+      if (i >= 0) project.gaps.splice(i, 1);
+    }
+    const own3 = /* @__PURE__ */ new Set([...pom2.deps.map((d) => fill(d.name)), ...l.open.map((o) => fill(o.name))]);
+    const mine = new Set([...local.values()].map((p) => `${p.group}:${p.artifact}`));
+    for (const d of deps) if (!own3.has(d.name) && !mine.has(d.name)) {
+      own3.add(d.name);
+      if (!add(d.name, d.version, d.scope === "test", d.from)) project.gaps.push({ file: l.file, reason: `${d.name}: comes from a parent, but its version could not be found` });
+    }
+    l.managed = new Map([...managed].flatMap(([name, s]) => EXACT.test(s.version) ? [[name, s.version]] : []));
+    l.never = new Map([...managed].flatMap(([name, s]) => s.excluded ? [[name, s.excluded]] : []));
+    l.from = new Map([...managed].flatMap(([name, s]) => s.from ? [[name, s.from]] : []));
+    if (resolver.missing.size) project.gaps.push({ file: l.file, reason: `not every parent or BOM could be read: ${[...resolver.missing].slice(0, 3).join("; ")}${resolver.missing.size > 3 ? `; and ${resolver.missing.size - 3} more` : ""}` });
+  }
+}
+async function graphOf(name, version2) {
+  const key = `graph:${name}@${version2}`, hit = await cacheGet(key);
+  if (hit) return hit.value;
+  const d = await getJson(`https://api.deps.dev/v3/systems/MAVEN/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version2)}:dependencies`);
+  if (!Array.isArray(d.nodes) || !d.nodes[0]?.versionKey) throw new Error("deps.dev gave an unexpected answer");
+  const nodes = d.nodes.slice(0, 2e3).map((n) => ({ name: String(n.versionKey?.name), version: String(n.versionKey?.version) })), needs = nodes.map(() => []);
+  for (const e of d.edges ?? []) if (nodes[e.toNode] && needs[e.fromNode] && e.toNode) needs[e.fromNode].push(e.toNode);
+  if (needs[0].length) try {
+    const own3 = (await getJson(`https://api.deps.dev/v3/systems/MAVEN/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version2)}:requirements`)).maven?.dependencies ?? [];
+    const kept = new Set(own3.filter((d2) => !/^(provided|test|system)$/.test(d2.resolvedScope) && d2.resolvedOptional !== "true").map((d2) => d2.resolvedName)), left2 = new Set(own3.map((d2) => d2.resolvedName).filter((n) => !kept.has(n)));
+    needs[0] = needs[0].filter((i) => !left2.has(nodes[i].name));
+  } catch (e) {
+    if (!(e instanceof NotFound)) throw e;
+  }
+  await cacheSet(key, { nodes, needs });
+  return { nodes, needs };
+}
 var fits2 = (pattern, name) => {
   const [g, a] = pattern.split(":"), [group, artifact] = name.split(":");
   return (g === "*" || g === group) && (a === "*" || a === artifact);
 };
-async function look2(project, l) {
-  const same2 = (n) => l.ecosystem === "PyPI" ? pyName(n) : n;
-  const own3 = project.deps.filter((d) => d.ecosystem === l.ecosystem && d.origins.some((o) => o.file === l.file && !o.via));
+async function mavenAlong(roots, managed = /* @__PURE__ */ new Map(), excluded = /* @__PURE__ */ new Map(), never2 = /* @__PURE__ */ new Map()) {
+  const missed = /* @__PURE__ */ new Set();
+  let reason;
+  const graphs = /* @__PURE__ */ new Map();
+  const load2 = (name, version2, root) => {
+    const id = `${name}@${version2}`;
+    if (!graphs.has(id)) graphs.set(id, graphOf(name, version2).catch((e) => {
+      if (!(e instanceof NotFound)) reason ??= e.message;
+      return void 0;
+    }));
+    return graphs.get(id).then((g) => {
+      if (!g) missed.add(root);
+      return g;
+    });
+  };
+  const walk2 = async (from) => {
+    const chosen = new Map(from.map((r) => [r.name, { name: r.name, version: r.version, via: [], root: r.name, out: [...excluded.get(r.name) ?? [], ...never2.get(r.name) ?? []], at: 0 }]));
+    for (let layer = [...chosen.values()]; layer.length && chosen.size < 3e3; ) {
+      await mapLimit(layer.filter((n) => !n.graph), 8, async (n) => {
+        n.graph = await load2(n.name, n.version, n.root);
+      });
+      const next = [];
+      for (const n of layer) for (const i of n.graph?.needs[n.at] ?? []) {
+        const { name, version: asked } = n.graph.nodes[i], version2 = managed.get(name) ?? asked;
+        if (chosen.has(name) || isPrivateName(name) || n.out.some((x) => fits2(x, name))) continue;
+        const node3 = { name, version: version2, via: [...n.via, n.name], root: n.root, out: [...n.out, ...never2.get(name) ?? []], ...version2 === asked ? { graph: n.graph, at: i } : { at: 0 } };
+        chosen.set(name, node3);
+        next.push(node3);
+      }
+      layer = next;
+    }
+    return chosen;
+  };
+  const all = await walk2(roots), used = roots.some((r) => r.dev) ? await walk2(roots.filter((r) => !r.dev)) : all;
+  return { list: [...all.values()].filter((n) => n.via.length).map(({ name, version: version2, via }) => ({ name, version: version2, via, dev: !used.has(name) })), missed: [...missed], ...reason ? { reason } : {} };
+}
+
+// src/nuget.ts
+var MOST2 = 400;
+function kind(name) {
+  const s = name.toLowerCase().replace(/^\./, "").replace(/,version=v?/, "").split("-")[0];
+  const m = /^(netstandard|netcoreapp|netframework|net)(\d+(?:\.\d+)*)$/.exec(s);
+  if (!m) return { family: !s || s === "any" ? "any" : "other", version: "0" };
+  const [, family, v] = m;
+  if (family === "netstandard") return { family: "standard", version: v };
+  if (family === "netcoreapp" || family === "net" && v.includes(".") && Number(v.split(".")[0]) >= 5) return { family: "modern", version: v };
+  return { family: "classic", version: v.includes(".") ? v : [...v].join(".") };
+}
+function groupFor(groups, framework) {
+  const system = (f) => /^net\d[\d.]*-([a-z]+)/i.exec(f)?.[1]?.toLowerCase();
+  const all = groups.filter((g) => !system(g.framework) || system(g.framework) === system(framework ?? "")).map((g) => ({ g, k: kind(g.framework) })), want = framework ? kind(framework) : { family: "modern", version: "99" };
+  const best = (family, most) => all.filter(({ k }) => k.family === family && compareVersions(k.version, most) <= 0).sort((a, b) => compareVersions(a.k.version, b.k.version)).at(-1)?.g;
+  const standard = want.family === "classic" ? compareVersions(want.version, "4.6.1") >= 0 ? "2.0" : "1.2" : want.family === "standard" ? want.version : compareVersions(want.version, "3.0") >= 0 ? "2.1" : "2.0";
+  return (want.family === "standard" ? void 0 : best(want.family, want.version)) ?? best("standard", standard) ?? all.find(({ k }) => k.family === "any")?.g;
+}
+function lowest(requirement) {
+  const v = /^\s*[[(]?\s*(\d[\w.-]*)/.exec(requirement)?.[1];
+  if (!v) return void 0;
+  const [numbers, ...rest] = v.split("-"), parts = numbers.split(".");
+  while (parts.length < 3) parts.push("0");
+  if (parts.length > 3 && parts[3] === "0") parts.length = 3;
+  return [parts.join("."), ...rest].join("-");
+}
+async function groupsOf(name, version2) {
+  const key = `nuget:${name.toLowerCase()}@${version2}`, hit = await cacheGet(key);
+  if (hit) return hit.value;
+  const { nuget } = await getJson(`https://api.deps.dev/v3/systems/nuget/packages/${encodeURIComponent(name)}/versions/${encodeURIComponent(version2)}:requirements`);
+  if (!Array.isArray(nuget?.dependencyGroups)) throw new Error("deps.dev gave an unexpected answer");
+  const groups = nuget.dependencyGroups.map((g) => ({ framework: String(g.targetFramework ?? ""), needs: (g.dependencies ?? []).flatMap((d) => {
+    const v = lowest(String(d.requirement ?? ""));
+    return v ? [{ name: String(d.name), version: v }] : [];
+  }) }));
+  await cacheSet(key, groups);
+  return groups;
+}
+async function nugetAlong(roots, framework) {
+  const id = (n) => n.toLowerCase(), missed = /* @__PURE__ */ new Set();
+  const own3 = new Map(roots.map((r) => [id(r.name), { name: r.name, version: r.version, via: [] }]));
+  let reason, versions = /* @__PURE__ */ new Map(), reached = own3;
+  for (let round = 0; round < 20; round++) {
+    reached = new Map(own3);
+    const highest = /* @__PURE__ */ new Map();
+    for (let layer = [...own3.values()]; layer.length; ) {
+      const lists2 = await mapLimit(layer, 8, async (p) => {
+        try {
+          return { p, needs: groupFor(await groupsOf(p.name, p.version), framework)?.needs ?? [] };
+        } catch (e) {
+          missed.add(p.via[0] ?? p.name);
+          if (!(e instanceof NotFound)) reason ??= e.message;
+          return { p, needs: [] };
+        }
+      });
+      layer = [];
+      for (const { p, needs } of lists2) for (const n of needs) {
+        const key = id(n.name);
+        if (own3.has(key) || isPrivateName(n.name)) continue;
+        if (!highest.has(key) || compareVersions(n.version, highest.get(key)) > 0) highest.set(key, n.version);
+        if (reached.has(key)) continue;
+        if (reached.size >= MOST2) {
+          missed.add(p.via[0] ?? p.name);
+          continue;
+        }
+        const node3 = { name: n.name, version: versions.get(key) ?? n.version, via: [...p.via, p.name] };
+        reached.set(key, node3);
+        layer.push(node3);
+      }
+    }
+    const stable = [...reached].every(([key, n]) => own3.has(key) || n.version === highest.get(key));
+    versions = highest;
+    if (stable) break;
+  }
+  return { list: [...reached].filter(([k]) => !own3.has(k)).map(([k, p]) => ({ ecosystem: "NuGet", ...p, version: versions.get(k) ?? p.version })), missed: [...missed], ...reason ? { reason } : {} };
+}
+
+// src/pulled.ts
+function tell(project, l, start2, other, missed, none, reason) {
+  const gap = l.gap ?? { file: l.file, reason: "" };
+  if (!l.gap) project.gaps.push(gap);
+  const some = `${missed.slice(0, 5).join(", ")}${missed.length > 5 ? ` and ${missed.length - 5} more` : ""}`;
+  gap.reason = `${start2}: ${none ? "only the packages listed here were checked, because what they pull in could not be looked up" : `what the packages pull in was looked up, but ${other} can ${other === "your install" ? "have" : "choose"} other versions${missed.length ? `; not (fully) known for ${some}` : ""}`}${reason ? ` (${reason})` : ""}`;
+}
+async function lookNuget(project, l, frameworks) {
+  const own3 = project.deps.filter((d) => d.ecosystem === "NuGet" && d.origins.some((o) => o.file === l.file && !o.via)), missed = /* @__PURE__ */ new Set();
+  let reason, found = 0;
+  for (const framework of (frameworks.length ? frameworks : [void 0]).slice(0, 4)) {
+    const along = await nugetAlong(own3, framework);
+    reason ??= along.reason;
+    found += along.list.length;
+    for (const m of along.missed) missed.add(m);
+    for (const { name, version: version2, via } of along.list) {
+      const have = project.deps.find((d) => d.ecosystem === "NuGet" && d.name.toLowerCase() === name.toLowerCase() && d.version === version2);
+      if (have?.origins.some((o) => o.file === l.file)) continue;
+      const origin2 = { file: l.file, manager: l.manager, direct: false, via };
+      if (have) have.origins.push(origin2);
+      else project.deps.push({ ecosystem: "NuGet", name, version: version2, origins: [origin2] });
+    }
+  }
+  tell(project, l, "no packages.lock.json", "NuGet", [...missed], !found && missed.size === own3.length, reason);
+}
+async function lookMaven(project, l) {
+  const own3 = project.deps.filter((d) => d.ecosystem === "Maven" && d.origins.some((o) => o.file === l.file && !o.via));
   if (!own3.length) return;
-  const listed = /* @__PURE__ */ new Set([...own3.map((d) => same2(d.name)), ...project.declared.filter((d) => d.file === l.file).map((d) => same2(d.name)), ...project.unresolved.filter((u) => u.file === l.file).map((u) => same2(u.name))]);
+  const { list: list3, missed, reason } = await mavenAlong(own3.map((d) => ({ name: d.name, version: d.version, dev: !!d.dev })), l.managed, l.excluded, l.never);
+  for (const { name, version: version2, via, dev } of list3) {
+    const from = l.managed?.get(name) === version2 ? l.from?.get(name) : void 0, origin2 = { file: l.file, manager: l.manager, direct: false, via, ...from ? { from } : {} };
+    const have = project.deps.find((d) => d.ecosystem === "Maven" && d.name === name && d.version === version2);
+    if (have) {
+      have.origins.push(origin2);
+      if (!dev) delete have.dev;
+    } else project.deps.push({ ecosystem: "Maven", name, version: version2, ...dev ? { dev: true } : {}, origins: [origin2] });
+  }
+  tell(project, l, "Maven has no lockfile", "Maven", missed, missed.length === own3.length && !list3.length, reason);
+}
+async function lookPython(project, l) {
+  const own3 = project.deps.filter((d) => d.ecosystem === "PyPI" && d.origins.some((o) => o.file === l.file && !o.via));
+  if (!own3.length) return;
+  const listed = /* @__PURE__ */ new Set([...own3.map((d) => pyName(d.name)), ...project.declared.filter((d) => d.file === l.file).map((d) => pyName(d.name)), ...project.unresolved.filter((u) => u.file === l.file).map((u) => pyName(u.name))]);
   const missed = [], found = /* @__PURE__ */ new Map();
-  let reason = "";
+  let reason;
   const lists2 = await mapLimit(own3, 8, async (d) => {
     try {
       const b = await brings(d);
@@ -51741,38 +52074,29 @@ async function look2(project, l) {
       return { d, list: b?.list ?? [] };
     } catch (e) {
       missed.push(d.name);
-      if (!(e instanceof NotFound)) reason ||= e.message;
+      if (!(e instanceof NotFound)) reason ??= e.message;
       return { d, list: [] };
     }
   });
   for (const { d, list: list3 } of lists2) for (const p of list3) {
-    if (listed.has(same2(p.name)) || isPrivateName(p.name) || l.excluded?.get(d.name)?.some((x) => fits2(x, p.name))) continue;
-    const version2 = l.managed?.get(p.name) ?? p.version;
-    const key = l.ecosystem === "PyPI" ? same2(p.name) : `${p.name}@${version2}`, have = found.get(key);
-    if (!have) found.set(key, { name: p.name, version: version2, via: d.name, dev: !!d.dev });
-    else {
-      if (!d.dev) have.dev = false;
-      if (compareVersions(version2, have.version) < 0) {
-        have.version = version2;
-        have.via = d.name;
-      }
-    }
+    if (listed.has(pyName(p.name)) || isPrivateName(p.name)) continue;
+    const have = found.get(pyName(p.name));
+    if (!have || compareVersions(p.version, have.version) < 0) found.set(pyName(p.name), { name: have?.name ?? p.name, version: p.version, via: d.name });
   }
-  for (const { name, version: version2, via, dev } of found.values()) {
-    const origin2 = { file: l.file, manager: l.manager, direct: false, via: [via], ...l.ecosystem === "PyPI" ? { expected: true } : {} };
-    const have = project.deps.find((d) => d.ecosystem === l.ecosystem && same2(d.name) === same2(name) && d.version === version2);
+  for (const { name, version: version2, via } of found.values()) {
+    const origin2 = { file: l.file, manager: l.manager, direct: false, via: [via], expected: true };
+    const have = project.deps.find((d) => d.ecosystem === "PyPI" && pyName(d.name) === pyName(name) && d.version === version2);
     if (have) {
       have.origins.push(origin2);
-      if (!dev) delete have.dev;
-    } else project.deps.push({ ecosystem: l.ecosystem, name, version: version2, ...dev ? { dev: true } : {}, origins: [origin2] });
+      delete have.dev;
+    } else project.deps.push({ ecosystem: "PyPI", name, version: version2, origins: [origin2] });
   }
-  const gap = l.gap ?? { file: l.file, reason: "" };
-  if (!l.gap) project.gaps.push(gap);
-  const some = `${missed.slice(0, 5).join(", ")}${missed.length > 5 ? ` and ${missed.length - 5} more` : ""}`;
-  gap.reason = `${l.ecosystem === "Maven" ? "Maven has no lockfile" : "no lockfile or .venv"}: ${missed.length === own3.length && !found.size ? "only the packages listed here were checked, because what they pull in could not be looked up" : `what the packages pull in was looked up, but ${l.ecosystem === "Maven" ? "Maven can choose other versions" : "your install can have other versions"}${missed.length ? `; not (fully) known for ${some}` : ""}`}${reason ? ` (${reason})` : ""}`;
+  tell(project, l, "no lockfile or .venv", "your install", missed, missed.length === own3.length && !found.size, reason);
 }
 async function addPulled(project) {
-  for (const l of project.loose) await look2(project, l);
+  await completePoms(project);
+  const frameworks = [...new Set(project.loose.flatMap((l) => l.frameworks ?? []))];
+  for (const l of project.loose) await (l.ecosystem === "NuGet" ? lookNuget(project, l, l.frameworks?.length ? l.frameworks : frameworks) : l.ecosystem === "Maven" ? lookMaven(project, l) : lookPython(project, l));
 }
 
 // src/popular.ts
@@ -51881,15 +52205,15 @@ function readImage(image2) {
   const clean2 = image2.replace(/@sha256:.*$/, "");
   const m = /^(.*?)(?::([\w.-]+))?$/.exec(clean2);
   const path2 = m[1].replace(/^(?:docker\.io|index\.docker\.io|mirror\.gcr\.io)\//, "").replace(/^library\//, "");
-  const tag = m[2] ?? "latest";
+  const tag2 = m[2] ?? "latest";
   if (/[${}]/.test(clean2)) return { items: [], gap: `image ${image2}: name is filled in at build time` };
   const product = /^mcr\.microsoft\.com\/dotnet\/(sdk|aspnet|runtime|runtime-deps)$/.test(path2) ? "dotnet" : Object.hasOwn(IMAGES, path2) ? IMAGES[path2] : void 0;
   if (!product) return { items: [], gap: `image ${clean2}: not a known official image` };
   const items = [];
-  const version2 = /^v?(\d+(?:\.\d+)*)/.exec(tag)?.[1] ?? (product === "debian" ? DEBIAN : product === "ubuntu" ? UBUNTU : void 0)?.exec(tag)?.[1];
+  const version2 = /^v?(\d+(?:\.\d+)*)/.exec(tag2)?.[1] ?? (product === "debian" ? DEBIAN : product === "ubuntu" ? UBUNTU : void 0)?.exec(tag2)?.[1];
   if (version2) items.push({ product, version: version2 });
   if (product !== "debian" && product !== "ubuntu") {
-    const alpine = /alpine(\d+\.\d+)/.exec(tag)?.[1], deb = DEBIAN.exec(tag)?.[1], ubu = UBUNTU.exec(tag)?.[1];
+    const alpine = /alpine(\d+\.\d+)/.exec(tag2)?.[1], deb = DEBIAN.exec(tag2)?.[1], ubu = UBUNTU.exec(tag2)?.[1];
     if (alpine) items.push({ product: "alpine-linux", version: alpine });
     if (deb) items.push({ product: "debian", version: deb });
     if (ubu) items.push({ product: "ubuntu", version: ubu });
@@ -52304,15 +52628,15 @@ function origin(o) {
   if (o.expected && o.via?.length) return `${o.file}, pulled in by ${o.via.join(" > ")}: the version a new install gets`;
   if (o.expected) return `${o.file}: not installed here, this is the version a new install gets`;
   if (o.via?.length) return `${o.file}, pulled in by ${o.via.length > 5 ? [...o.via.slice(0, 2), "\u2026", o.via.at(-1)].join(" > ") : o.via.join(" > ")}`;
-  return `${o.file}${o.direct === true ? ", direct dependency" : o.direct === false ? ", indirect dependency" : ""}`;
+  return `${o.file}${o.from ? `, version set by ${o.from}` : o.direct === true ? ", direct dependency" : o.direct === false ? ", indirect dependency" : ""}`;
 }
 function usageLine(u, indirect) {
   if (!u?.supported) return void 0;
   if (u.total) return `  Used in: ${u.places.join(", ")}${u.total > u.places.length ? ` and ${u.total - u.places.length} more files` : ""}`;
   return `  Used in: no direct import found in this folder's code${indirect ? "; it can still run through the package that pulls it in" : ""}`;
 }
-async function sinceLast(kind, root, ids, remember2) {
-  const key = `last:${kind}:${root}`, now = new Set(ids), last = (await cacheGet(key))?.value;
+async function sinceLast(kind2, root, ids, remember2) {
+  const key = `last:${kind2}:${root}`, now = new Set(ids), last = (await cacheGet(key))?.value;
   if (remember2) await cacheSet(key, { at: (/* @__PURE__ */ new Date()).toISOString(), ids: [...now] });
   if (!last) return { isNew: () => false };
   const before = new Set(last.ids), added = [...now].filter((i) => !before.has(i)).length, gone = [...before].filter((i) => !now.has(i)).length;
@@ -52997,7 +53321,7 @@ import { homedir as homedir5 } from "node:os";
 import { dirname as dirname11, join as join16 } from "node:path";
 
 // src/commands.ts
-import { posix as posix3, win32 } from "node:path";
+import { posix as posix4, win32 } from "node:path";
 function simpleCommands(line) {
   const text2 = line.slice(0, 2e5).replace(/<<-?\s*(["']?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\2(?=\n|\)|"|$)/g, " $3");
   const out = [];
@@ -53195,15 +53519,15 @@ function installs(program, args) {
   return void 0;
 }
 function planOf(line, cwd) {
-  const path2 = /^[A-Za-z]:[\\/]|^\\\\/.test(cwd) ? win32 : posix3;
+  const path2 = /^[A-Za-z]:[\\/]|^\\\\/.test(cwd) ? win32 : posix4;
   const out = { packages: [], commits: [], builds: [] }, added = [];
   let dir = cwd;
   const at = (from, to) => /[$`*?~]/.test(to) ? from : path2.resolve(from, to);
   for (let words2 of simpleCommands(line)) {
     while (words2.length && (PREFIX.test(words2[0]) || /^\w+=/.test(words2[0]) || words2[0] === "env" && words2.length > 1)) words2 = words2.slice(1);
     if (!words2.length) continue;
-    const cut = words2.findIndex((w) => /^\d?[<>]/.test(w));
-    if (cut > 0) words2 = words2.slice(0, cut);
+    const cut2 = words2.findIndex((w) => /^\d?[<>]/.test(w));
+    if (cut2 > 0) words2 = words2.slice(0, cut2);
     const program = words2[0].split(/[\\/]/).at(-1).toLowerCase().replace(/\.(exe|cmd|ps1)$/, ""), args = words2.slice(1);
     if (/^(cd|pushd|set-location|sl|chdir)$/.test(program)) {
       const to = args.find((a) => !a.startsWith("-"));
@@ -53275,12 +53599,12 @@ var FILES = {
   gradle: /^(build\.gradle(\.kts)?|libs\.versions\.toml)$/
 };
 var exact = (v) => v && /^\d[\w.+-]*$/.test(v) ? { version: v } : {};
-var between2 = (s, tag) => {
+var between2 = (s, tag2) => {
   const out = [];
   for (let i = 0; ; ) {
-    const a = s.indexOf(`<${tag}>`, i), b = a < 0 ? -1 : s.indexOf(`</${tag}>`, a);
+    const a = s.indexOf(`<${tag2}>`, i), b = a < 0 ? -1 : s.indexOf(`</${tag2}>`, a);
     if (b < 0) return out;
-    out.push(s.slice(a + tag.length + 2, b));
+    out.push(s.slice(a + tag2.length + 2, b));
     i = b;
   }
 };
@@ -53429,18 +53753,18 @@ async function judge(p) {
   return { level: notes.length ? "note" : "ok", text: notes.length ? `${full}: ${notes.join("; ")}` : whole };
 }
 var DAY3 = 24 * 36e5;
-var MOST2 = 30;
+var MOST3 = 30;
 async function written(b, silent, safe) {
   const { root, packages } = await newlyWritten(b.dir, b.tool), key = `written:${root}`, told = (await cacheGet(key))?.value ?? {}, now = Date.now();
   const id = (p) => `${p.ecosystem}|${p.name}|${p.version ?? p.spec ?? ""}`, open4 = [...new Map(packages.map((p) => [id(p), p])).values()].filter((p) => !(now - (told[id(p)] ?? 0) < DAY3));
   if (!open4.length) return [];
-  const list3 = open4.slice(0, MOST2), verdicts = await mapLimit(list3, 8, (p) => safe(plain(p.name, 100), () => judge(p)));
+  const list3 = open4.slice(0, MOST3), verdicts = await mapLimit(list3, 8, (p) => safe(plain(p.name, 100), () => judge(p)));
   const done = list3.filter((_, i) => {
     const l = verdicts[i]?.level;
     return l !== "stop" && !(l === "ask" && silent);
   });
   await cacheSet(key, { ...Object.fromEntries(Object.entries(told).filter(([, t]) => now - t < DAY3)), ...Object.fromEntries(done.map((p) => [id(p), now])) });
-  return [...verdicts, ...open4.length > MOST2 ? [{ level: "unknown", text: `${open4.length - MOST2} more new packages in the project files; use scan_dependencies` }] : []];
+  return [...verdicts, ...open4.length > MOST3 ? [{ level: "unknown", text: `${open4.length - MOST3} more new packages in the project files; use scan_dependencies` }] : []];
 }
 async function secretsIn(c) {
   let root = c.dir;
@@ -53531,9 +53855,9 @@ async function listOutdated(a) {
   });
   const found = looked.filter((b) => b !== void 0), rank = ["major", "minor", "patch"];
   found.sort((x, y) => Number(!!y.note) - Number(!!x.note) || rank.indexOf(x.step) - rank.indexOf(y.step) || x.dep.name.localeCompare(y.dep.name));
-  const kind = a.all ? "packages" : "packages this project asks for itself", major = found.filter((b) => b.step === "major").length, dropped = found.filter((b) => b.note).length;
+  const kind2 = a.all ? "packages" : "packages this project asks for itself", major = found.filter((b) => b.step === "major").length, dropped = found.filter((b) => b.note).length;
   const besides = warnings.length ? `; ${warnings.length} could not be looked up` : gaps.length ? "; part of the project was not checked" : "";
-  const status = found.length ? `OUTDATED: ${found.length} of ${own3.length} ${kind} have a newer version or are no longer maintained (${major} major, ${dropped} deprecated)${besides}` : besides ? `INCOMPLETE: nothing outdated in the packages checked${besides}` : `UP TO DATE: all ${own3.length} ${kind}`;
+  const status = found.length ? `OUTDATED: ${found.length} of ${own3.length} ${kind2} have a newer version or are no longer maintained (${major} major, ${dropped} deprecated)${besides}` : besides ? `INCOMPLETE: nothing outdated in the packages checked${besides}` : `UP TO DATE: all ${own3.length} ${kind2}`;
   const limit = a.limit ?? 50, out = [status, `Scanned: ${root}`];
   if (found.length) out.push("", ...table(["Package", "Installed", "Safe step", "Newest", "Size", "Remark", "Where"], found.slice(0, limit).map((b) => [
     `${cell(b.dep.name)}${b.dep.dev ? " (dev)" : ""}`,
@@ -53581,11 +53905,11 @@ function licenseKind(expression) {
     }
     const name = [];
     while (i < parts.length && !/^(\(|\)|OR|AND|WITH)$/i.test(parts[i])) name.push(parts[i++]);
-    const kind = one(name.join(" "));
-    if (!/^WITH$/i.test(parts[i] ?? "")) return kind;
+    const kind2 = one(name.join(" "));
+    if (!/^WITH$/i.test(parts[i] ?? "")) return kind2;
     const extra = parts[i + 1] ?? "";
     i += 2;
-    return kind === "share" && /classpath|gcc|linking|bison|autoconf|font|LLVM|universal-foss/i.test(extra) ? "library" : kind;
+    return kind2 === "share" && /classpath|gcc|linking|bison|autoconf|font|LLVM|universal-foss/i.test(extra) ? "library" : kind2;
   };
   const both = () => {
     let v = atom();
@@ -53631,7 +53955,11 @@ async function licenseOf(d) {
     const m = /^license:(?!fsf-libre|osi-approved|unknown)(.+)$/.exec(t);
     return m ? [m[1].toUpperCase()] : [];
   }).join(" AND ");
-  else if (d.ecosystem === "CRAN" || d.ecosystem === "Bioconductor") throw new Error("no license source for R packages");
+  else if (d.ecosystem === "CRAN") {
+    if (!/^[A-Za-z][\w.]*$/.test(d.name)) return void 0;
+    const said = String((await getJson(`https://crandb.r-pkg.org/${d.name}/${encodeURIComponent(d.version)}`)).License ?? "");
+    found = said.split("|").map((l) => l.replace(/\+\s*file LICEN[CS]E/i, "").replace(/\([^)]*\)/g, "").replace(/Mozilla Public License\s*/i, "MPL-").replace(/^\s*CC (BY|0)/i, (_, x) => x === "0" ? "CC0" : "CC-BY").trim()).filter(Boolean).join(" OR ");
+  } else if (d.ecosystem === "Bioconductor") throw new Error("no license source for these packages");
   else return void 0;
   await cacheSet(key, found ?? "");
   return found;
@@ -53690,15 +54018,15 @@ var guard = (fn) => async (a, extra) => {
   });
   const token = extra._meta?.progressToken, started = Date.now();
   let step = 0, last = "started";
-  const tell = (message) => {
+  const tell2 = (message) => {
     if (token !== void 0) void extra.sendNotification({ method: "notifications/progress", params: { progressToken: token, progress: ++step, message } }).catch(() => {
     });
   };
-  const beat = token === void 0 ? void 0 : setInterval(() => tell(`${last} (${Math.round((Date.now() - started) / 1e3)} seconds)`), 1e4);
+  const beat = token === void 0 ? void 0 : setInterval(() => tell2(`${last} (${Math.round((Date.now() - started) / 1e3)} seconds)`), 1e4);
   try {
     return { content: [{ type: "text", text: badge(await listener.run((m) => {
       last = m;
-      tell(m);
+      tell2(m);
     }, () => fn(a))) + outdated() + await updateMessage(updates) }] };
   } catch (e) {
     return { isError: true, content: [{ type: "text", text: badge(`CHECK FAILED, no conclusion possible: ${e.message}`) }] };
