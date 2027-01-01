@@ -87,6 +87,7 @@ export function readGradle(text: string, shared: Shared): GradleFile {
 
   // val composeBom = platform(libs.compose.bom)
   const kept = new Map([...code.matchAll(/\b(?:val|def)\s+(\w+)\s*=\s*((?:\w+\.)?(?:platform|enforcedPlatform)\s*\([^\n]{1,300}\))[ \t]*$/gm)].map((m) => [m[1]!, m[2]!]));
+  for (const m of code.matchAll(/\b((?:platform|enforcedPlatform)\s*\([^\n]{1,300}\))\.let\s*\{\s*(\w+)\s*->/g)) kept.set(m[2]!, m[1]!);
   const spec = (raw: string): { name: string; version?: string; strict?: boolean }[] | "own" | undefined => {
     const e = raw.trim();
     if (!e || OWN.test(e)) return "own";
