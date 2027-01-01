@@ -18,7 +18,7 @@ const behindStart = [
 ];
 
 const SSRF = "Server-Side Request Forgery (SSRF)", XSS = "Cross-Site-Scripting (XSS)";
-interface Kind { id: string; message: string; about: object; severity?: string; safe?: object[]; sinks: object[] }
+interface Kind { id: string; message: string; about: ReturnType<typeof meta>; severity?: string; safe?: object[]; sinks: object[] }
 const build = (language: string, sources: object[], safe: object[]) => (k: Kind) => ({ id: k.id, languages: [language], severity: k.severity ?? "ERROR", mode: "taint", message: k.message, metadata: k.about, "pattern-sources": sources, "pattern-sanitizers": [...safe, ...(k.safe ?? [])], "pattern-sinks": k.sinks });
 const call = (object: string, names: string, ...more: object[]) => argument(`${object}.$RUN($ARG, ...)`, "$ARG", matches("$RUN", `^(${names})$`), ...more);
 
@@ -38,11 +38,14 @@ const CS_BACK = "Trim|TrimStart|TrimEnd|ToString|ToLower|ToLowerInvariant|ToUppe
 const CS_SQL = "FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw|ExecuteSqlCommand|ExecuteSqlCommandAsync|FromSql|SqlQuery", CS_DAPPER = "Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QuerySingleOrDefault|QuerySingleOrDefaultAsync|QueryMultiple|QueryMultipleAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync";
 const CS_FILE = "ReadAllText|ReadAllTextAsync|ReadAllBytes|ReadAllBytesAsync|ReadAllLines|ReadAllLinesAsync|ReadLines|Open|OpenRead|OpenText|OpenWrite|Create|CreateText|Delete|WriteAllText|WriteAllTextAsync|WriteAllBytes|WriteAllBytesAsync|WriteAllLines|WriteAllLinesAsync|AppendAllText|AppendAllTextAsync|AppendAllLines|AppendText|Copy|Move|Replace|CreateDirectory|GetFiles|EnumerateFiles|GetDirectories";
 const CS_WEB = "GetAsync|GetStringAsync|GetStreamAsync|GetByteArrayAsync|GetFromJsonAsync|PostAsync|PostAsJsonAsync|PutAsync|PutAsJsonAsync|PatchAsync|DeleteAsync|DownloadString|DownloadStringAsync|DownloadStringTaskAsync|DownloadData|DownloadFile|OpenRead|UploadString";
-const cs = build("csharp", CS_INPUT, [
+/** `from` and `also` are for following input through functions of the project. */
+export const csRule = (k: Kind, from = CS_INPUT, also = "") => build("csharp", from, [
   ...each(["int.Parse(...)", "long.Parse(...)", "Guid.Parse(...)", "decimal.Parse(...)", "Convert.ToInt32(...)", "Convert.ToInt64(...)", "Convert.ToBoolean(...)", "Uri.EscapeDataString(...)", "$X.Length", "$X.Count", "$X == $Y", "$X != $Y", "string.IsNullOrEmpty(...)", "string.IsNullOrWhiteSpace(...)"]),
   { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] }, fixedList,
-  trust(`${CS_BACK}|${CS_SQL}|${CS_DAPPER}|${CS_FILE}|${CS_WEB}|Start|PhysicalFile|PhysicalFileResult|Redirect|RedirectPermanent|RedirectPreserveMethod|Content|Raw|WriteAsync|Write|Deserialize|File|Contains|ContainsKey|${GUARD}`),
-]);
+  trust(`${CS_BACK}|${CS_SQL}|${CS_DAPPER}|${CS_FILE}|${CS_WEB}|Start|PhysicalFile|PhysicalFileResult|Redirect|RedirectPermanent|RedirectPreserveMethod|Content|Raw|WriteAsync|Write|Deserialize|File|Contains|ContainsKey|${GUARD}${also && `|${also}`}`),
+])(k);
+export const CS_FOLLOWED: Kind[] = [];
+const cs = (k: Kind) => { if (!/redirect|page/.test(k.id)) CS_FOLLOWED.push(k); return csRule(k); };
 const csNew = (names: string, ...shapes: string[]) => shapes.map((s) => argument(`new $TYPE${s}`, "$ARG", matches("$TYPE", code`^(.*\.)?(${names})$`)));
 const csharp = [
   cs({ id: "cs-command-from-request", message: TEXT.command, about: meta("Command Injection", "HIGH"), sinks: [

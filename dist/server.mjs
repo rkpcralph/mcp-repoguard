@@ -68,9 +68,9 @@ var require_code = __commonJS({
     };
     exports.Name = Name;
     var _Code = class extends _CodeOrName {
-      constructor(code5) {
+      constructor(code6) {
         super();
-        this._items = typeof code5 === "string" ? [code5] : code5;
+        this._items = typeof code6 === "string" ? [code6] : code6;
       }
       toString() {
         return this.str;
@@ -97,13 +97,13 @@ var require_code = __commonJS({
     exports._Code = _Code;
     exports.nil = new _Code("");
     function _(strs, ...args2) {
-      const code5 = [strs[0]];
+      const code6 = [strs[0]];
       let i = 0;
       while (i < args2.length) {
-        addCodeArg(code5, args2[i]);
-        code5.push(strs[++i]);
+        addCodeArg(code6, args2[i]);
+        code6.push(strs[++i]);
       }
-      return new _Code(code5);
+      return new _Code(code6);
     }
     exports._ = _;
     var plus = new _Code("+");
@@ -119,13 +119,13 @@ var require_code = __commonJS({
       return new _Code(expr);
     }
     exports.str = str;
-    function addCodeArg(code5, arg) {
+    function addCodeArg(code6, arg) {
       if (arg instanceof _Code)
-        code5.push(...arg._items);
+        code6.push(...arg._items);
       else if (arg instanceof Name)
-        code5.push(arg);
+        code6.push(arg);
       else
-        code5.push(interpolate(arg));
+        code6.push(interpolate(arg));
     }
     exports.addCodeArg = addCodeArg;
     function optimize(expr) {
@@ -309,7 +309,7 @@ var require_scope = __commonJS({
         }, usedValues, getCode);
       }
       _reduceValues(values2, valueCode, usedValues = {}, getCode) {
-        let code5 = code_1.nil;
+        let code6 = code_1.nil;
         for (const prefix in values2) {
           const vs = values2[prefix];
           if (!vs)
@@ -322,16 +322,16 @@ var require_scope = __commonJS({
             let c2 = valueCode(name);
             if (c2) {
               const def = this.opts.es5 ? exports.varKinds.var : exports.varKinds.const;
-              code5 = (0, code_1._)`${code5}${def} ${name} = ${c2};${this.opts._n}`;
+              code6 = (0, code_1._)`${code6}${def} ${name} = ${c2};${this.opts._n}`;
             } else if (c2 = getCode === null || getCode === void 0 ? void 0 : getCode(name)) {
-              code5 = (0, code_1._)`${code5}${c2}${this.opts._n}`;
+              code6 = (0, code_1._)`${code6}${c2}${this.opts._n}`;
             } else {
               throw new ValueError(name);
             }
             nameSet.set(name, UsedValueState.Completed);
           });
         }
-        return code5;
+        return code6;
       }
     };
     exports.ValueScope = ValueScope;
@@ -491,9 +491,9 @@ var require_codegen = __commonJS({
       }
     };
     var AnyCode = class extends Node {
-      constructor(code5) {
+      constructor(code6) {
         super();
-        this.code = code5;
+        this.code = code6;
       }
       render({ _n }) {
         return `${this.code};` + _n;
@@ -515,7 +515,7 @@ var require_codegen = __commonJS({
         this.nodes = nodes;
       }
       render(opts) {
-        return this.nodes.reduce((code5, n) => code5 + n.render(opts), "");
+        return this.nodes.reduce((code6, n) => code6 + n.render(opts), "");
       }
       optimizeNodes() {
         const { nodes } = this;
@@ -563,10 +563,10 @@ var require_codegen = __commonJS({
         this.condition = condition;
       }
       render(opts) {
-        let code5 = `if(${this.condition})` + super.render(opts);
+        let code6 = `if(${this.condition})` + super.render(opts);
         if (this.else)
-          code5 += "else " + this.else.render(opts);
-        return code5;
+          code6 += "else " + this.else.render(opts);
+        return code6;
       }
       optimizeNodes() {
         super.optimizeNodes();
@@ -687,12 +687,12 @@ var require_codegen = __commonJS({
     Return.kind = "return";
     var Try = class extends BlockNode {
       render(opts) {
-        let code5 = "try" + super.render(opts);
+        let code6 = "try" + super.render(opts);
         if (this.catch)
-          code5 += this.catch.render(opts);
+          code6 += this.catch.render(opts);
         if (this.finally)
-          code5 += this.finally.render(opts);
-        return code5;
+          code6 += this.finally.render(opts);
+        return code6;
       }
       optimizeNodes() {
         var _a3, _b;
@@ -809,18 +809,18 @@ var require_codegen = __commonJS({
       }
       // returns code for object literal for the passed argument list of key-value pairs
       object(...keyValues) {
-        const code5 = ["{"];
+        const code6 = ["{"];
         for (const [key, value] of keyValues) {
-          if (code5.length > 1)
-            code5.push(",");
-          code5.push(key);
+          if (code6.length > 1)
+            code6.push(",");
+          code6.push(key);
           if (key !== value || this.opts.es5) {
-            code5.push(":");
-            (0, code_1.addCodeArg)(code5, value);
+            code6.push(":");
+            (0, code_1.addCodeArg)(code6, value);
           }
         }
-        code5.push("}");
-        return new code_1._Code(code5);
+        code6.push("}");
+        return new code_1._Code(code6);
       }
       // `if` clause (or statement if `thenBody` and, optionally, `elseBody` are passed)
       if(condition, thenBody, elseBody) {
@@ -1480,12 +1480,12 @@ var require_applicability = __commonJS({
     }
     exports.schemaHasRulesForType = schemaHasRulesForType;
     function shouldUseGroup(schema, group) {
-      return group.rules.some((rule) => shouldUseRule(schema, rule));
+      return group.rules.some((rule2) => shouldUseRule(schema, rule2));
     }
     exports.shouldUseGroup = shouldUseGroup;
-    function shouldUseRule(schema, rule) {
+    function shouldUseRule(schema, rule2) {
       var _a3;
-      return schema[rule.keyword] !== void 0 || ((_a3 = rule.definition.implements) === null || _a3 === void 0 ? void 0 : _a3.some((kwd) => schema[kwd] !== void 0));
+      return schema[rule2.keyword] !== void 0 || ((_a3 = rule2.definition.implements) === null || _a3 === void 0 ? void 0 : _a3.some((kwd) => schema[kwd] !== void 0));
     }
     exports.shouldUseRule = shouldUseRule;
   }
@@ -2537,9 +2537,9 @@ var require_validate = __commonJS({
       if (useDefaults)
         (0, defaults_1.assignDefaults)(it, group.type);
       gen.block(() => {
-        for (const rule of group.rules) {
-          if ((0, applicability_1.shouldUseRule)(schema, rule)) {
-            keywordCode(it, rule.keyword, rule.definition, group.type);
+        for (const rule2 of group.rules) {
+          if ((0, applicability_1.shouldUseRule)(schema, rule2)) {
+            keywordCode(it, rule2.keyword, rule2.definition, group.type);
           }
         }
       });
@@ -2574,9 +2574,9 @@ var require_validate = __commonJS({
     function checkKeywordTypes(it, ts) {
       const rules = it.self.RULES.all;
       for (const keyword in rules) {
-        const rule = rules[keyword];
-        if (typeof rule == "object" && (0, applicability_1.shouldUseRule)(it.schema, rule)) {
-          const { type } = rule.definition;
+        const rule2 = rules[keyword];
+        if (typeof rule2 == "object" && (0, applicability_1.shouldUseRule)(it.schema, rule2)) {
+          const { type } = rule2.definition;
           if (type.length && !type.some((t) => hasApplicableType(ts, t))) {
             strictTypesError(it, `missing type "${type.join(",")}" for keyword "${keyword}"`);
           }
@@ -3139,22 +3139,22 @@ var require_utils = __commonJS({
     }
     function stringArrayToHexStripped(input2) {
       let acc = "";
-      let code5 = 0;
+      let code6 = 0;
       let i = 0;
       for (i = 0; i < input2.length; i++) {
-        code5 = input2[i].charCodeAt(0);
-        if (code5 === 48) {
+        code6 = input2[i].charCodeAt(0);
+        if (code6 === 48) {
           continue;
         }
-        if (!(code5 >= 48 && code5 <= 57 || code5 >= 65 && code5 <= 70 || code5 >= 97 && code5 <= 102)) {
+        if (!(code6 >= 48 && code6 <= 57 || code6 >= 65 && code6 <= 70 || code6 >= 97 && code6 <= 102)) {
           return "";
         }
         acc += input2[i];
         break;
       }
       for (i += 1; i < input2.length; i++) {
-        code5 = input2[i].charCodeAt(0);
-        if (!(code5 >= 48 && code5 <= 57 || code5 >= 65 && code5 <= 70 || code5 >= 97 && code5 <= 102)) {
+        code6 = input2[i].charCodeAt(0);
+        if (!(code6 >= 48 && code6 <= 57 || code6 >= 65 && code6 <= 70 || code6 >= 97 && code6 <= 102)) {
           return "";
         }
         acc += input2[i];
@@ -3427,15 +3427,15 @@ var require_utils = __commonJS({
         if (isPathCharacter(ch)) {
           output2 += ch;
         } else {
-          const code5 = input2.charCodeAt(i);
-          if (code5 < 128) {
-            output2 += isEscapeSafe(code5) ? ch : BYTE_HEX[code5];
-          } else if (code5 < 55296 || code5 > 57343) {
-            output2 += percentEncodeNonAscii(code5);
-          } else if (code5 <= 56319 && i + 1 < input2.length) {
+          const code6 = input2.charCodeAt(i);
+          if (code6 < 128) {
+            output2 += isEscapeSafe(code6) ? ch : BYTE_HEX[code6];
+          } else if (code6 < 55296 || code6 > 57343) {
+            output2 += percentEncodeNonAscii(code6);
+          } else if (code6 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code5 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code6 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -3466,15 +3466,15 @@ var require_utils = __commonJS({
         if (isPathCharacter(ch) && (ch !== ":" || !firstSegment)) {
           output2 += ch;
         } else {
-          const code5 = input2.charCodeAt(i);
-          if (code5 < 128) {
-            output2 += BYTE_HEX[code5];
-          } else if (code5 < 55296 || code5 > 57343) {
-            output2 += percentEncodeNonAscii(code5);
-          } else if (code5 <= 56319 && i + 1 < input2.length) {
+          const code6 = input2.charCodeAt(i);
+          if (code6 < 128) {
+            output2 += BYTE_HEX[code6];
+          } else if (code6 < 55296 || code6 > 57343) {
+            output2 += percentEncodeNonAscii(code6);
+          } else if (code6 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code5 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code6 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -3501,15 +3501,15 @@ var require_utils = __commonJS({
         if (isAllowed(ch)) {
           output2 += ch;
         } else {
-          const code5 = input2.charCodeAt(i);
-          if (code5 < 128) {
-            output2 += BYTE_HEX[code5];
-          } else if (code5 < 55296 || code5 > 57343) {
-            output2 += percentEncodeNonAscii(code5);
-          } else if (code5 <= 56319 && i + 1 < input2.length) {
+          const code6 = input2.charCodeAt(i);
+          if (code6 < 128) {
+            output2 += BYTE_HEX[code6];
+          } else if (code6 < 55296 || code6 > 57343) {
+            output2 += percentEncodeNonAscii(code6);
+          } else if (code6 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code5 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code6 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -3554,15 +3554,15 @@ var require_utils = __commonJS({
         if (isQueryFragmentCharacter(ch)) {
           output2 += ch;
         } else {
-          const code5 = input2.charCodeAt(i);
-          if (code5 < 128) {
-            output2 += isEscapeSafe(code5) ? ch : BYTE_HEX[code5];
-          } else if (code5 < 55296 || code5 > 57343) {
-            output2 += percentEncodeNonAscii(code5);
-          } else if (code5 <= 56319 && i + 1 < input2.length) {
+          const code6 = input2.charCodeAt(i);
+          if (code6 < 128) {
+            output2 += isEscapeSafe(code6) ? ch : BYTE_HEX[code6];
+          } else if (code6 < 55296 || code6 > 57343) {
+            output2 += percentEncodeNonAscii(code6);
+          } else if (code6 <= 56319 && i + 1 < input2.length) {
             const low = input2.charCodeAt(i + 1);
             if (low >= 56320 && low <= 57343) {
-              output2 += percentEncodeNonAscii(65536 + (code5 - 55296 << 10) + (low - 56320));
+              output2 += percentEncodeNonAscii(65536 + (code6 - 55296 << 10) + (low - 56320));
               i++;
             } else {
               output2 += percentEncodeNonAscii(65533);
@@ -4662,8 +4662,8 @@ var require_core = __commonJS({
         return this;
       }
       getKeyword(keyword) {
-        const rule = this.RULES.all[keyword];
-        return typeof rule == "object" ? rule.definition : !!rule;
+        const rule2 = this.RULES.all[keyword];
+        return typeof rule2 == "object" ? rule2.definition : !!rule2;
       }
       // Remove keyword
       removeKeyword(keyword) {
@@ -4671,7 +4671,7 @@ var require_core = __commonJS({
         delete RULES2.keywords[keyword];
         delete RULES2.all[keyword];
         for (const group of RULES2.rules) {
-          const i = group.rules.findIndex((rule) => rule.keyword === keyword);
+          const i = group.rules.findIndex((rule2) => rule2.keyword === keyword);
           if (i >= 0)
             group.rules.splice(i, 1);
         }
@@ -4698,10 +4698,10 @@ var require_core = __commonJS({
           for (const seg of segments)
             keywords = keywords[seg];
           for (const key in rules) {
-            const rule = rules[key];
-            if (typeof rule != "object")
+            const rule2 = rules[key];
+            if (typeof rule2 != "object")
               continue;
-            const { $data } = rule.definition;
+            const { $data } = rule2.definition;
             const schema = keywords[key];
             if ($data && schema)
               keywords[key] = schemaOrData(schema);
@@ -4865,7 +4865,7 @@ var require_core = __commonJS({
       RULES2.keywords[keyword] = true;
       if (!definition)
         return;
-      const rule = {
+      const rule2 = {
         keyword,
         definition: {
           ...definition,
@@ -4874,18 +4874,18 @@ var require_core = __commonJS({
         }
       };
       if (definition.before)
-        addBeforeRule.call(this, ruleGroup, rule, definition.before);
+        addBeforeRule.call(this, ruleGroup, rule2, definition.before);
       else
-        ruleGroup.rules.push(rule);
-      RULES2.all[keyword] = rule;
+        ruleGroup.rules.push(rule2);
+      RULES2.all[keyword] = rule2;
       (_a3 = definition.implements) === null || _a3 === void 0 ? void 0 : _a3.forEach((kwd) => this.addKeyword(kwd));
     }
-    function addBeforeRule(ruleGroup, rule, before) {
+    function addBeforeRule(ruleGroup, rule2, before) {
       const i = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before);
       if (i >= 0) {
-        ruleGroup.rules.splice(i, 0, rule);
+        ruleGroup.rules.splice(i, 0, rule2);
       } else {
-        ruleGroup.rules.push(rule);
+        ruleGroup.rules.push(rule2);
         this.logger.warn(`rule ${before} is not defined`);
       }
     }
@@ -6520,8 +6520,8 @@ var require_format = __commonJS({
             }
           }
           function getFormat(fmtDef) {
-            const code5 = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema)}` : void 0;
-            const fmt = gen.scopeValue("formats", { key: schema, ref: fmtDef, code: code5 });
+            const code6 = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema)}` : void 0;
+            const fmt = gen.scopeValue("formats", { key: schema, ref: fmtDef, code: code6 });
             if (typeof fmtDef == "object" && !(fmtDef instanceof RegExp)) {
               return [fmtDef.type || "string", fmtDef.validate, (0, codegen_1._)`${fmt}.validate`];
             }
@@ -8408,8 +8408,8 @@ var require_stringifyString = __commonJS({
             case "u":
               {
                 str += json2.slice(start2, i);
-                const code5 = json2.substr(i + 2, 4);
-                switch (code5) {
+                const code6 = json2.substr(i + 2, 4);
+                switch (code6) {
                   case "0000":
                     str += "\\0";
                     break;
@@ -8435,8 +8435,8 @@ var require_stringifyString = __commonJS({
                     str += "\\P";
                     break;
                   default:
-                    if (code5.substr(0, 2) === "00")
-                      str += "\\x" + code5.substr(2);
+                    if (code6.substr(0, 2) === "00")
+                      str += "\\x" + code6.substr(2);
                     else
                       str += json2.substr(i, 6);
                 }
@@ -10935,22 +10935,22 @@ var require_errors2 = __commonJS({
   "node_modules/yaml/dist/errors.js"(exports) {
     "use strict";
     var YAMLError = class extends Error {
-      constructor(name, pos, code5, message) {
+      constructor(name, pos, code6, message) {
         super();
         this.name = name;
-        this.code = code5;
+        this.code = code6;
         this.message = message;
         this.pos = pos;
       }
     };
     var YAMLParseError = class extends YAMLError {
-      constructor(pos, code5, message) {
-        super("YAMLParseError", pos, code5, message);
+      constructor(pos, code6, message) {
+        super("YAMLParseError", pos, code6, message);
       }
     };
     var YAMLWarning = class extends YAMLError {
-      constructor(pos, code5, message) {
-        super("YAMLWarning", pos, code5, message);
+      constructor(pos, code6, message) {
+        super("YAMLWarning", pos, code6, message);
       }
     };
     var prettifyError2 = (src, lc) => (error62) => {
@@ -11859,7 +11859,7 @@ var require_resolve_flow_scalar = __commonJS({
       const { offset, type, source, end } = scalar;
       let _type;
       let value;
-      const _onError = (rel2, code5, msg) => onError(offset + rel2, code5, msg);
+      const _onError = (rel2, code6, msg) => onError(offset + rel2, code6, msg);
       switch (type) {
         case "scalar":
           _type = Scalar.Scalar.PLAIN;
@@ -12057,9 +12057,9 @@ var require_resolve_flow_scalar = __commonJS({
     function parseCharCode(source, offset, length, onError) {
       const cc = source.substr(offset, length);
       const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
-      const code5 = ok ? parseInt(cc, 16) : NaN;
+      const code6 = ok ? parseInt(cc, 16) : NaN;
       try {
-        return String.fromCodePoint(code5);
+        return String.fromCodePoint(code6);
       } catch {
         const raw = source.substr(offset - 2, length + 2);
         onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
@@ -12381,12 +12381,12 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code5, message, warning) => {
+        this.onError = (source, code6, message, warning) => {
           const pos = getErrorPos(source);
           if (warning)
-            this.warnings.push(new errors.YAMLWarning(pos, code5, message));
+            this.warnings.push(new errors.YAMLWarning(pos, code6, message));
           else
-            this.errors.push(new errors.YAMLParseError(pos, code5, message));
+            this.errors.push(new errors.YAMLParseError(pos, code6, message));
         };
         this.directives = new directives.Directives({ version: options.version || "1.2" });
         this.options = options;
@@ -12548,12 +12548,12 @@ var require_cst_scalar = __commonJS({
     var stringifyString = require_stringifyString();
     function resolveAsScalar(token, strict = true, onError) {
       if (token) {
-        const _onError = (pos, code5, message) => {
+        const _onError = (pos, code6, message) => {
           const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
           if (onError)
-            onError(offset, code5, message);
+            onError(offset, code6, message);
           else
-            throw new errors.YAMLParseError([offset, offset + 1], code5, message);
+            throw new errors.YAMLParseError([offset, offset + 1], code6, message);
         };
         switch (token.type) {
           case "scalar":
@@ -23541,12 +23541,12 @@ function isIso7064Mod97(iban3) {
   let remainder = 0;
   const len = iban3.length;
   for (let i = 4; i < len; i++) {
-    const code5 = iban3.charCodeAt(i);
-    remainder = (code5 >= 65 ? remainder * 100 + (code5 - 55) : remainder * 10 + (code5 - 48)) % 97;
+    const code6 = iban3.charCodeAt(i);
+    remainder = (code6 >= 65 ? remainder * 100 + (code6 - 55) : remainder * 10 + (code6 - 48)) % 97;
   }
   for (let i = 0; i < 4; i++) {
-    const code5 = iban3.charCodeAt(i);
-    remainder = (code5 >= 65 ? remainder * 100 + (code5 - 55) : remainder * 10 + (code5 - 48)) % 97;
+    const code6 = iban3.charCodeAt(i);
+    remainder = (code6 >= 65 ? remainder * 100 + (code6 - 55) : remainder * 10 + (code6 - 48)) % 97;
   }
   return remainder === 1;
 }
@@ -33492,12 +33492,12 @@ function compileFn(schema, options) {
   doc.write(outputAccessor === null ? `return true;` : `return ${outputAccessor};`);
   const constantNames = ["INVALID", ...ctx.constants.keys()];
   const constantValues = [INVALID2, ...ctx.constants.values()];
-  const code5 = doc.content.join("\n");
+  const code6 = doc.content.join("\n");
   const fullCode = options?.debug ? constantNames.length > 0 ? `// Constants: ${constantNames.join(", ")}
-${code5}` : code5 : "";
+${code6}` : code6 : "";
   const F = Function;
   const factoryCode = `return (input) => {
-${code5}
+${code6}
 }`;
   let fn;
   try {
@@ -42192,23 +42192,23 @@ var ServerResultSchema = union([
   CreateTaskResultSchema
 ]);
 var McpError = class _McpError extends Error {
-  constructor(code5, message, data) {
-    super(`MCP error ${code5}: ${message}`);
-    this.code = code5;
+  constructor(code6, message, data) {
+    super(`MCP error ${code6}: ${message}`);
+    this.code = code6;
     this.data = data;
     this.name = "McpError";
   }
   /**
    * Factory method to create the appropriate error type based on the error code and data
    */
-  static fromError(code5, message, data) {
-    if (code5 === ErrorCode.UrlElicitationRequired && data) {
+  static fromError(code6, message, data) {
+    if (code6 === ErrorCode.UrlElicitationRequired && data) {
       const errorData = data;
       if (errorData.elicitations) {
         return new UrlElicitationRequiredError(errorData.elicitations, message);
       }
     }
-    return new _McpError(code5, message, data);
+    return new _McpError(code6, message, data);
   }
 };
 var UrlElicitationRequiredError = class extends McpError {
@@ -46422,18 +46422,18 @@ function start(program, args2, { cwd, env, timeout, maxBuffer = 1024 * 1024 }) {
     };
     child.stdout.on("data", take(out));
     child.stderr.on("data", take(err));
-    const end = (problem2, code5) => {
+    const end = (problem2, code6) => {
       if (ended) return;
       ended = true;
       cancel?.();
       running.delete(child);
       const stdout = Buffer.concat(out).toString("utf8"), stderr = Buffer.concat(err).toString("utf8");
       if (problem2) fail(Object.assign(new Error(problem2 + (stderr ? `
-${stderr}` : "")), { stdout: full ? "" : stdout, stderr, killed, code: code5 }));
+${stderr}` : "")), { stdout: full ? "" : stdout, stderr, killed, code: code6 }));
       else done({ stdout, stderr });
     };
     child.on("error", (e) => end(e.message, e.code));
-    child.on("close", (code5, signal) => end(full ? "it printed too much" : killed || code5 !== 0 ? `Command failed (${signal ?? code5}): ${program}` : void 0, code5));
+    child.on("close", (code6, signal) => end(full ? "it printed too much" : killed || code6 !== 0 ? `Command failed (${signal ?? code6}): ${program}` : void 0, code6));
   });
 }
 function howTo(what, tool2, program = "") {
@@ -46541,7 +46541,7 @@ async function install(base2, r, current, target = INSTALLED) {
 }
 
 // src/version.ts
-var VERSION = "0.15.0";
+var VERSION = "0.16.0";
 var RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 var RELEASE_KEY = "MCowBQYDK2VwAyEA69Bh14nw+KDCoNeCBKvOLk3sO/2psYoOi6DskJ9kdy4=";
 
@@ -46774,9 +46774,9 @@ var AcceptedRisks = class _AcceptedRisks {
   }
   /** True when one of these ids is accepted for this place. */
   covers(ids, where2, label) {
-    const rule = this.rules.find((r) => ids.includes(r.id) && (!r.where || r.where.toLowerCase() === where2.toLowerCase()));
-    if (rule) this.used.push(`${plain(label, 200)}: ${plain(rule.reason, 160)} (until ${rule.until})`);
-    return !!rule;
+    const rule2 = this.rules.find((r) => ids.includes(r.id) && (!r.where || r.where.toLowerCase() === where2.toLowerCase()));
+    if (rule2) this.used.push(`${plain(label, 200)}: ${plain(rule2.reason, 160)} (until ${rule2.until})`);
+    return !!rule2;
   }
 };
 var isWholeRule = (id) => /^code-/.test(id) && !/-[0-9a-f]{8}(-\d+)?$/.test(id);
@@ -47040,8 +47040,8 @@ var KINDS = {
 };
 var phpCarrierRules = (escape2) => JSON.stringify({ rules: Object.entries(KINDS).map(([id, make]) => ({ ...make(escape2, NO_PASSERS, []), id, severity: "INFO", message: "$GIVEN", "pattern-sources": GIVEN })) });
 var phpCallRules = (carriers, given, escape2, p) => JSON.stringify({ rules: [...Map.groupBy(carriers, (c2) => c2.kind)].map(([id, list3]) => {
-  const names = [...new Set(list3.map((c2) => c2.name))].sort(), rule = KINDS[id](escape2, p, names);
-  return { ...rule, id, ...given ? { message: "$GIVEN", "pattern-sources": GIVEN } : {}, "pattern-sinks": ["$F", "$O->$F", "$O::$F"].map((call3) => argument(`${call3}(..., $ARG, ...)`, "$ARG", matches("$F", String.raw`(?i)^\\?${oneOf(names)}$`))) };
+  const names = [...new Set(list3.map((c2) => c2.name))].sort(), rule2 = KINDS[id](escape2, p, names);
+  return { ...rule2, id, ...given ? { message: "$GIVEN", "pattern-sources": GIVEN } : {}, "pattern-sinks": ["$F", "$O->$F", "$O::$F"].map((call4) => argument(`${call4}(..., $ARG, ...)`, "$ARG", matches("$F", String.raw`(?i)^\\?${oneOf(names)}$`))) };
 }) });
 var readsPhpInput = (text3) => PHP_READS.test(text3);
 var PHP_READS = new RegExp(String.raw`\$_(?:GET|POST|REQUEST|COOKIE)\b|\$_SERVER\s{0,9}\[\s{0,9}["']?(?:HTTP_|QUERY_STRING|REQUEST_URI|PATH_INFO|PHP_SELF)|\bfilter_input|php:\/\/input|\bget_query_var\s{0,9}\(|(?<![\w>:])request\s{0,9}\(|(?:request|req|input)(?:\(\))?\s{0,20}(?:->|::)\s{0,9}(?:(?:query|request|cookies|headers|attributes)\s{0,20}->\s{0,9})?(?:${READS})\s{0,9}\(|\buse\s+Illuminate\\Http\\Request\b`, "i");
@@ -47454,12 +47454,17 @@ var CS_SQL = "FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync|SqlQueryRaw|ExecuteSql
 var CS_DAPPER = "Query|QueryAsync|QueryFirst|QueryFirstAsync|QueryFirstOrDefault|QueryFirstOrDefaultAsync|QuerySingle|QuerySingleAsync|QuerySingleOrDefault|QuerySingleOrDefaultAsync|QueryMultiple|QueryMultipleAsync|Execute|ExecuteAsync|ExecuteScalar|ExecuteScalarAsync|ExecuteReader|ExecuteReaderAsync";
 var CS_FILE = "ReadAllText|ReadAllTextAsync|ReadAllBytes|ReadAllBytesAsync|ReadAllLines|ReadAllLinesAsync|ReadLines|Open|OpenRead|OpenText|OpenWrite|Create|CreateText|Delete|WriteAllText|WriteAllTextAsync|WriteAllBytes|WriteAllBytesAsync|WriteAllLines|WriteAllLinesAsync|AppendAllText|AppendAllTextAsync|AppendAllLines|AppendText|Copy|Move|Replace|CreateDirectory|GetFiles|EnumerateFiles|GetDirectories";
 var CS_WEB = "GetAsync|GetStringAsync|GetStreamAsync|GetByteArrayAsync|GetFromJsonAsync|PostAsync|PostAsJsonAsync|PutAsync|PutAsJsonAsync|PatchAsync|DeleteAsync|DownloadString|DownloadStringAsync|DownloadStringTaskAsync|DownloadData|DownloadFile|OpenRead|UploadString";
-var cs = build2("csharp", CS_INPUT, [
+var csRule = (k, from = CS_INPUT, also = "") => build2("csharp", from, [
   ...each(["int.Parse(...)", "long.Parse(...)", "Guid.Parse(...)", "decimal.Parse(...)", "Convert.ToInt32(...)", "Convert.ToInt64(...)", "Convert.ToBoolean(...)", "Uri.EscapeDataString(...)", "$X.Length", "$X.Count", "$X == $Y", "$X != $Y", "string.IsNullOrEmpty(...)", "string.IsNullOrWhiteSpace(...)"]),
   { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] },
   fixedList,
-  trust2(`${CS_BACK}|${CS_SQL}|${CS_DAPPER}|${CS_FILE}|${CS_WEB}|Start|PhysicalFile|PhysicalFileResult|Redirect|RedirectPermanent|RedirectPreserveMethod|Content|Raw|WriteAsync|Write|Deserialize|File|Contains|ContainsKey|${GUARD}`)
-]);
+  trust2(`${CS_BACK}|${CS_SQL}|${CS_DAPPER}|${CS_FILE}|${CS_WEB}|Start|PhysicalFile|PhysicalFileResult|Redirect|RedirectPermanent|RedirectPreserveMethod|Content|Raw|WriteAsync|Write|Deserialize|File|Contains|ContainsKey|${GUARD}${also && `|${also}`}`)
+])(k);
+var CS_FOLLOWED = [];
+var cs = (k) => {
+  if (!/redirect|page/.test(k.id)) CS_FOLLOWED.push(k);
+  return csRule(k);
+};
 var csNew = (names, ...shapes) => shapes.map((s) => argument(`new $TYPE${s}`, "$ARG", matches("$TYPE", code2`^(.*\.)?(${names})$`)));
 var csharp = [
   cs({ id: "cs-command-from-request", message: TEXT.command, about: meta3("Command Injection", "HIGH"), sinks: [
@@ -47658,6 +47663,145 @@ var native = [
 ];
 var nativeRules = [...rust, ...native];
 
+// src/typed.ts
+var code4 = String.raw;
+var SSRF4 = "Server-Side Request Forgery (SSRF)";
+var rule = (language, k, sources, safe, spread = []) => ({
+  id: k.id,
+  languages: [language],
+  severity: k.severity ?? "ERROR",
+  mode: "taint",
+  message: k.message,
+  metadata: k.about,
+  "pattern-sources": sources,
+  "pattern-sanitizers": [...safe, ...k.safe ?? []],
+  "pattern-sinks": k.sinks,
+  ...spread.length ? { "pattern-propagators": spread } : {}
+});
+var call3 = (object3, names, ...more) => argument(`${object3}.$RUN($ARG, ...)`, "$ARG", matches("$RUN", `^(${names})$`), ...more);
+var guarded3 = [
+  { patterns: [{ "pattern-either": [{ "pattern-inside": "if (<... $F($X, ...) ...>) { ... }" }, { "pattern-inside": "if (<... $O.$F($X, ...) ...>) { ... }" }] }, matches("$F", `^${GUARD}$`), { pattern: "$X" }] },
+  { "by-side-effect": true, patterns: [{ "pattern-either": each(["$F($X, ...)", "$O.$F($X, ...)"]) }, matches("$F", `^${GUARD}$`), { "focus-metavariable": "$X" }] }
+];
+var startOnly = { patterns: [{ pattern: "$A + $B" }, { "focus-metavariable": "$B" }, matches("$A", code4`(?s)^["'](https?://[^/"]+[/?#]|/[^/\\"]|\?).*`)] };
+var JAVA_PLAIN = code4`^(?!(final\s+)?(int|long|short|byte|boolean|double|float|char|Integer|Long|Short|Byte|Boolean|Double|Float|BigDecimal|BigInteger|UUID|LocalDate|LocalDateTime|Instant|Pageable|Principal|Authentication|Model|HttpServletRe\w+|HttpSession|BindingResult|Locale)$).*`;
+var JAVA_MARKS = "RequestParam|PathVariable|RequestBody|RequestHeader|CookieValue|ModelAttribute|RequestPart|QueryParam|PathParam|FormParam|HeaderParam|MatrixVariable";
+var JAVA_INPUT2 = [
+  ...["@$MARK $T $P", "@$MARK(...) $T $P"].map((p) => ({ patterns: [{ pattern: `$RET $M(..., ${p}, ...) { ... }` }, { "focus-metavariable": "$P" }, matches("$MARK", `^(${JAVA_MARKS})$`), matches("$T", JAVA_PLAIN)] })),
+  { patterns: [{ pattern: "$REQ.$READ(...)" }, matches("$READ", "^(getParameter|getHeader|getQueryString|getPathInfo|getParameterValues)$")] }
+];
+var JAVA_GIVEN = [{ patterns: [{ pattern: "$RET $M(..., $T $GIVEN, ...) { ... }" }, { "focus-metavariable": "$GIVEN" }, matches("$T", JAVA_PLAIN)] }];
+var JAVA_QUERY = "query|queryForObject|queryForList|queryForMap|queryForStream|queryForRowSet|update|execute|batchUpdate";
+var JAVA_STATEMENT = "executeQuery|executeUpdate|executeLargeUpdate|addBatch|prepareStatement|prepareCall|createNativeQuery|createQuery|createSQLQuery|createNativeMutationQuery";
+var JAVA_WEB2 = "getForObject|getForEntity|postForObject|postForEntity|exchange|headForHeaders|patchForObject";
+var JAVA_BACK = "trim|strip|toString|toLowerCase|toUpperCase|replace|replaceAll|replaceFirst|substring|split|concat|format|formatted|join|append|insert|valueOf|get|getOrDefault|create|decode|of|ofNullable|orElse|orElseThrow|build|uri|toUri|toPath|toFile|normalize|toAbsolutePath|resolve|contains|containsKey|exec|readString|readAllBytes|readAllLines|newInputStream|newBufferedReader|lines|getRuntime|sql|getBytes|stream|toArray|asList";
+var java2 = (k, from = JAVA_INPUT2, also = "") => {
+  const names = `${JAVA_BACK}|${JAVA_QUERY}|${JAVA_STATEMENT}|${JAVA_WEB2}|getParameter|getHeader|getQueryString|getPathInfo|getParameterValues|${GUARD}${also && `|${also}`}`;
+  return rule("java", k, from, [
+    ...each(["Integer.parseInt(...)", "Long.parseLong(...)", "Integer.valueOf(...)", "Long.valueOf(...)", "UUID.fromString(...)", "$X.length()", "$X.size()", "$X.isEmpty()", "$X.equals(...)", "$X == $Y", "$X != $Y"]),
+    { "by-side-effect": true, patterns: [{ pattern: "$LIST.$HAS($X)" }, matches("$HAS", "^(contains|containsKey)$"), matches("$LIST", code4`(?i)^[\w.]*(allow|valid|permit|known|safe|white|trusted|supported)[\w.]*$`), { "focus-metavariable": "$X" }] },
+    // What a function of the project returns is not what the visitor typed, but dto.getName() is.
+    { exact: true, "pattern-either": [
+      { patterns: [{ pattern: "$F(...)" }, matches("$F", `^(?!(${names})$)[A-Za-z_]\\w*$`)] },
+      { patterns: [{ pattern: "$O.$M(...)" }, { "pattern-not": "$O.$M()" }, matches("$M", `^(?!(${names})$).*`)] },
+      { patterns: [{ pattern: "$O.$M()" }, matches("$M", code4`^(?!(${names}|get[A-Z]\w*|[a-z]\w*)$).*`)] }
+    ] }
+  ], [{ patterns: [{ pattern: "$SB.append($X)" }], from: "$X", to: "$SB" }]);
+};
+var DB = code4`(?i).*(jdbc|template|sql|db|conn|con|stmt|statement|session|entitymanager|em|handle|jdbi|dsl)\w*(\(.*\))?$`;
+var JAVA = [
+  { id: "java-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), sinks: [call3("$DB", JAVA_QUERY, matches("$DB", DB)), call3("$DB", JAVA_STATEMENT), argument("$DB.sql($ARG)", "$ARG", matches("$DB", DB))] },
+  { id: "java-command-from-request", message: TEXT.command, about: meta3("Command Injection", "HIGH", "MEDIUM"), sinks: [
+    argument("$R.exec($ARG, ...)", "$ARG", matches("$R", code4`(?i).*(runtime|\brt|\br)\w*(\(\))?$`)),
+    argument("new ProcessBuilder($ARG)"),
+    argument("new ProcessBuilder($SH, $C, $ARG, ...)", "$ARG", matches("$C", code4`^"(-c|/c|-Command)"$`))
+  ] },
+  { id: "java-file-name-from-request", message: TEXT.file, about: meta3("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["FilenameUtils.getName(...)", "$X.getFileName()", "$X.getName()"]), sinks: [
+    ...["File", "FileInputStream", "FileOutputStream", "FileReader", "FileWriter", "RandomAccessFile", "FileSystemResource"].map((c2) => argument(`new ${c2}($ARG, ...)`)),
+    argument("new File($DIR, $ARG)"),
+    ...["Paths.get", "Path.of"].flatMap((f) => [argument(`${f}($ARG, ...)`), argument(`${f}($DIR, ..., $ARG, ...)`)]),
+    argument("$DIR.resolve($ARG)")
+  ] },
+  { id: "java-request-from-visitor", message: TEXT.request, about: meta3(SSRF4, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [startOnly, ...guarded3], sinks: [
+    call3("$HTTP", JAVA_WEB2, matches("$HTTP", code4`(?i).*(rest|template|client|http|web)\w*(\(.*\))?$`)),
+    argument("new URL($ARG)"),
+    argument("WebClient.create($ARG)"),
+    argument("$HTTP.$VERB().uri($ARG)", "$ARG", matches("$VERB", "^(get|post|put|patch|delete|head)$")),
+    argument("HttpRequest.newBuilder(URI.create($ARG))"),
+    argument("HttpRequest.newBuilder().uri(URI.create($ARG))")
+  ] }
+];
+var GO_PLAIN = code4`^(?!\*?(u?int(8|16|32|64)?|float(32|64)|bool|byte|rune|error|context\.Context|uuid\.UUID|time\.\w+|http\.\w+|gin\.\w+|echo\.\w+|fiber\.\w+|sql\.\w+|\w*\.?(DB|Tx|Pool|Conn|Logger|Client))$).*`;
+var GO_REQUEST = code4`^(r|req|request|(c|ctx|gc|context)\.(Request|Request\(\)))$`;
+var GO_CTX = "^(c|ctx|gc|context|ginCtx)$";
+var GO_INPUT = [
+  { patterns: [{ "pattern-either": each(["$REQ.URL", "$REQ.Header", "$REQ.Form", "$REQ.PostForm", "$REQ.Body", "$REQ.RequestURI", "$REQ.Host"]) }, matches("$REQ", GO_REQUEST)] },
+  { patterns: [{ pattern: "$REQ.$READ(...)" }, matches("$REQ", GO_REQUEST), matches("$READ", "^(FormValue|PostFormValue|PathValue|Cookie|UserAgent|Referer)$")] },
+  ...each(["mux.Vars(...)", "chi.URLParam(...)", "chi.URLParamFromCtx(...)"]),
+  { patterns: [{ pattern: "$C.$READ(...)" }, matches("$C", GO_CTX), matches("$READ", "^(Param|Params|Query|DefaultQuery|QueryArray|GetQuery|PostForm|DefaultPostForm|GetPostForm|GetHeader|FormValue|QueryParam|QueryParams|Cookie|Cookies|GetRawData|BodyRaw|Body|OriginalURL)$")] },
+  // c.ShouldBindJSON(&body) and json.NewDecoder(r.Body).Decode(&body) fill a variable with what the visitor sent.
+  { "by-side-effect": true, patterns: [{ pattern: "$C.$BIND(&$X, ...)" }, matches("$C", GO_CTX), matches("$BIND", "^((Should)?Bind(JSON|Query|Uri|XML|YAML|Form|Header|With)?|BodyParser|QueryParser|ParamsParser)$"), { "focus-metavariable": "$X" }] },
+  { "by-side-effect": true, patterns: [{ pattern: "json.NewDecoder($REQ.Body).Decode(&$X)" }, matches("$REQ", GO_REQUEST), { "focus-metavariable": "$X" }] }
+];
+var GO_GIVEN = [{ patterns: [{ "pattern-either": each(["func $M(..., $GIVEN $T, ...) { ... }", "func ($SELF $OWN) $M(..., $GIVEN $T, ...) { ... }"]) }, { "focus-metavariable": "$GIVEN" }, matches("$T", GO_PLAIN)] }];
+var GO_BACK = "Sprintf|Sprint|Sprintln|TrimSpace|Trim|TrimLeft|TrimRight|TrimPrefix|TrimSuffix|ToLower|ToUpper|Title|Replace|ReplaceAll|Split|SplitN|Fields|Join|Repeat|Get|Values|Query|QueryUnescape|PathUnescape|Clean|Abs|FromSlash|ToSlash|String|Bytes|ReadAll|Parse|ParseRequestURI|WriteString|append|string|Cut|Unquote|DecodeString|EncodeToString|copy|Getenv";
+var GO_LOOKED_FOR = `QueryRow|QueryContext|QueryRowContext|Exec|ExecContext|Prepare|PrepareContext|Raw|Select|Where|Order|Having|Group|Queryx|QueryRowx|NamedExec|NamedQuery|MustExec|Or|Not|Joins|Command|CommandContext|Output|Run|Open|OpenFile|ReadFile|ReadDir|Create|WriteFile|Remove|RemoveAll|Mkdir|MkdirAll|Rename|ServeFile|File|SendFile|Head|Post|PostForm|NewRequest|NewRequestWithContext|Redirect|${"FormValue|PostFormValue|PathValue|Cookie|UserAgent|Referer|Vars|URLParam|URLParamFromCtx|Param|Params|DefaultQuery|QueryArray|GetQuery|PostForm|DefaultPostForm|GetPostForm|GetHeader|QueryParam|QueryParams|Cookies|GetRawData|BodyRaw|Body|OriginalURL"}`;
+var go = (k, from = GO_INPUT, also = "") => {
+  const names = `${GO_BACK}|${GO_LOOKED_FOR}|${GUARD}${also && `|${also}`}`;
+  return rule("go", k, from, [
+    ...each(["strconv.Atoi(...)", "strconv.ParseInt(...)", "strconv.ParseUint(...)", "strconv.ParseFloat(...)", "strconv.ParseBool(...)", "strconv.Itoa(...)", "uuid.Parse(...)", "uuid.MustParse(...)", "url.QueryEscape(...)", "url.PathEscape(...)", "len(...)", "int(...)", "int64(...)", "$X == $Y", "$X != $Y"]),
+    { patterns: [{ pattern: "$LIST[$KEY]" }, { "focus-metavariable": "$KEY" }] },
+    { exact: true, "pattern-either": [
+      { patterns: [{ pattern: "$F(...)" }, matches("$F", code4`^(?!(${names})$)[A-Za-z_]\w*$`)] },
+      { patterns: [{ pattern: "$O.$M(...)" }, matches("$M", `^(?!(${names})$).*`)] }
+    ] }
+  ]);
+};
+var GO_DB = code4`(?i).*(db|tx|conn|pool|sql|store|repo|orm|pg|database|session)\w*(\(.*\))?$`;
+var GO_CONTEXT = code4`(?i)^(\w*ctx|.*context.*)$`;
+var SHELL2 = code4`^"(-c|/c|-Command|-lc)"$`;
+var GO = [
+  { id: "go-sql-from-request", message: TEXT.sql, about: meta3("SQL Injection", "HIGH", "MEDIUM"), sinks: [
+    call3("$DB", "Query|QueryRow|Exec|Prepare|Raw|Queryx|QueryRowx|MustExec|Order|Group", matches("$DB", GO_DB)),
+    // With an object, or with values behind a fixed condition, these are safe.
+    call3("$DB", "Where|Having|Or|Not|Joins", matches("$DB", GO_DB), matches("$ARG", code4`(?is).*(["\x60]\s*\+|\+\s*["\x60]|sprintf\().*|^\w*(query|sql|clause)\w*$`)),
+    argument("$DB.$RUN($CTX, $ARG, ...)", "$ARG", matches("$RUN", "^(Query|QueryRow|Exec|QueryContext|QueryRowContext|ExecContext|PrepareContext|Prepare)$"), matches("$CTX", GO_CONTEXT)),
+    argument("$DB.$RUN($INTO, $ARG, ...)", "$ARG", matches("$RUN", "^(Get|Select)$"), matches("$INTO", "^&.*"))
+  ] },
+  { id: "go-command-from-request", message: TEXT.command, about: meta3("Command Injection", "HIGH", "MEDIUM"), sinks: [
+    argument("exec.Command($ARG, ...)"),
+    argument("exec.CommandContext($CTX, $ARG, ...)"),
+    argument("exec.Command($SH, $C, $ARG, ...)", "$ARG", matches("$C", SHELL2)),
+    argument("exec.CommandContext($CTX, $SH, $C, $ARG, ...)", "$ARG", matches("$C", SHELL2))
+  ] },
+  { id: "go-file-name-from-request", message: TEXT.file, about: meta3("Path Traversal", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: each(["filepath.Base(...)", "path.Base(...)"]), sinks: [
+    call3("$OS", "Open|OpenFile|ReadFile|ReadDir|Create|WriteFile|Remove|RemoveAll|Mkdir|MkdirAll|Rename", matches("$OS", "^(os|ioutil)$")),
+    argument("http.ServeFile($W, $R, $ARG)"),
+    argument("$C.$RUN($ARG, ...)", "$ARG", matches("$C", GO_CTX), matches("$RUN", "^(File|SendFile)$"))
+  ] },
+  { id: "go-server-request-from-visitor", message: TEXT.request, about: meta3(SSRF4, "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [startOnly, { patterns: [{ pattern: "fmt.Sprintf($A, ...)" }, matches("$A", code4`^["\x60](https?://[^/%"]+[/?#]|/[^/%"])`)] }, ...guarded3.slice(1)], sinks: [
+    call3("$HTTP", "Get|Head|Post|PostForm", matches("$HTTP", code4`^(http|(\w+\.)*\w*([cC]lient|resty)\w*)$`)),
+    argument("http.NewRequest($M, $ARG, ...)"),
+    argument("http.NewRequestWithContext($C, $M, $ARG, ...)")
+  ] },
+  { id: "go-redirect-from-request", message: TEXT.redirect, about: meta3("Open Redirect", "MEDIUM", "MEDIUM"), severity: "WARNING", safe: [startOnly, ...guarded3.slice(1)], sinks: [argument("http.Redirect($W, $R, $ARG, ...)"), argument("$C.Redirect($CODE, $ARG)", "$ARG", matches("$C", GO_CTX))] }
+];
+var followed2 = (list3) => list3.filter((k) => !/redirect/.test(k.id));
+var CS_PLAIN = code4`^(?!(int|long|short|byte|uint|ulong|bool|decimal|double|float|char|Guid|DateTime|DateTimeOffset|DateOnly|TimeSpan|CancellationToken|HttpContext|HttpRequest|HttpResponse)\??$).*`;
+var CS_GIVEN = [{ patterns: [{ "pattern-either": each(["$RET $M(..., $T $GIVEN, ...) { ... }", "$RET $M(..., $T $GIVEN, ...) => $E;", "async $RET $M(..., $T $GIVEN, ...) { ... }"]) }, { "focus-metavariable": "$GIVEN" }, matches("$T", CS_PLAIN)] }];
+var LANGUAGES = [
+  { of: /^java-/, kinds: JAVA, make: java2, given: JAVA_GIVEN },
+  { of: /^go-/, kinds: followed2(GO), make: go, given: GO_GIVEN },
+  { of: /^cs-/, kinds: CS_FOLLOWED, make: csRule, given: CS_GIVEN }
+];
+var typedRules = [...JAVA.map((k) => java2(k)), ...GO.map((k) => go(k))];
+var typedCarrierRules = () => JSON.stringify({ rules: LANGUAGES.flatMap((l) => l.kinds.map((k) => ({ ...l.make(k, l.given), severity: "INFO", message: "$GIVEN" }))) });
+var typedCallRules = (carriers, given) => JSON.stringify({ rules: carriers.map((c2, n) => {
+  const l = LANGUAGES.find((l2) => l2.of.test(c2.kind)), k = l.kinds.find((k2) => k2.id === c2.kind), before = Array.from({ length: c2.at }, (_, i) => `$A${i}, `).join("");
+  return { ...l.make({ ...k, sinks: [argument(`${c2.name}(${before}$ARG, ...)`), argument(`$O.${c2.name}(${before}$ARG, ...)`), ...l.of.test("cs-") ? [argument(`${c2.name}(..., ${c2.param}: $ARG, ...)`), argument(`$O.${c2.name}(..., ${c2.param}: $ARG, ...)`)] : []] }, given ? l.given : void 0, c2.name), id: `${c2.kind}-${n}`, message: given ? "$GIVEN" : `${k.message} It goes there through ${c2.name}() in ${c2.file}.`, metadata: { ...k.about, confidence: "MEDIUM" } };
+}) });
+var readsTyped = (file4, text3) => /\.java$/i.test(file4) ? new RegExp(`@(${JAVA_MARKS})\\b|\\bgetParameter\\(|\\bgetHeader\\(|\\bgetQueryString\\(`).test(text3) : /\.cs$/i.test(file4) ? /\bController(Base)?\b|\[ApiController\]|\bPageModel\b|\.Map(Get|Post|Put|Patch|Delete)\(|\b[Rr]equest\.(Query|Form|Headers|Cookies|RouteValues|Params)\b/.test(text3) : /\.go$/i.test(file4) && /\bhttp\.Request\b|\b(gin|echo|fiber)\.(Context|Ctx)\b/.test(text3);
+
 // src/rules.ts
 var REPLACED = [
   "php.lang.security.injection.echoed-request.echoed-request",
@@ -47678,6 +47822,7 @@ var ownRules = (escape2, passers = NO_PASSERS) => JSON.stringify({ rules: [
   ...phpRules(escape2, passers),
   ...dotnetRules,
   ...nativeRules,
+  ...typedRules,
   {
     id: "dom-html-from-url",
     languages: ["javascript", "typescript"],
@@ -47755,63 +47900,63 @@ function rustCode(text3) {
   }
   return out;
 }
-function angle(code5, from) {
-  for (let i = from, depth = 0; i < Math.min(code5.length, from + 2e3); i++) {
-    if (code5[i] === "<") depth++;
-    else if (code5[i] === ">" && code5[i - 1] !== "-" && code5[i - 1] !== "=" && !--depth) return i + 1;
+function angle(code6, from) {
+  for (let i = from, depth = 0; i < Math.min(code6.length, from + 2e3); i++) {
+    if (code6[i] === "<") depth++;
+    else if (code6[i] === ">" && code6[i - 1] !== "-" && code6[i - 1] !== "=" && !--depth) return i + 1;
   }
   return from;
 }
-function rustFns({ file: file4, code: code5 }) {
+function rustFns({ file: file4, code: code6 }) {
   const out = [], marks = /* @__PURE__ */ new Map();
-  for (let m, re = /#\[/g; m = re.exec(code5); ) {
+  for (let m, re = /#\[/g; m = re.exec(code6); ) {
     let end = m.index;
-    while (code5.startsWith("#[", end)) {
-      end = closing(code5, end + 1, 5e3);
-      end += /^\s*/.exec(code5.slice(end, end + 500))[0].length;
+    while (code6.startsWith("#[", end)) {
+      end = closing(code6, end + 1, 5e3);
+      end += /^\s*/.exec(code6.slice(end, end + 500))[0].length;
     }
     marks.set(end, m.index);
     re.lastIndex = Math.max(end, m.index + 2);
   }
-  const owners = [...code5.matchAll(/^[ \t]*(?:unsafe[ \t]+)?(?:impl|trait)\b([^{;]{0,500})\{/gm)].map((m) => ({ start: m.index, end: closing(code5, m.index + m[0].length - 1, 4e5), name: /(?:\bfor\s+)?(?:\w+::)*(\w+)\s*(?:<[^{]*)?$/.exec(m[1].replace(/\bwhere\b[\s\S]*/, "").replace(/^[\s\S]*\bfor\s/, "").trim())?.[1] ?? "" }));
-  for (const m of code5.matchAll(/(?<![\w])(?:pub(?:\([^)\n]{0,60}\))?\s+)?(?:(?:default|const|async|unsafe|extern(?:\s+"[^"\n]*")?)\s+){0,4}fn\s+(\w+)\s*/g)) {
+  const owners = [...code6.matchAll(/^[ \t]*(?:unsafe[ \t]+)?(?:impl|trait)\b([^{;]{0,500})\{/gm)].map((m) => ({ start: m.index, end: closing(code6, m.index + m[0].length - 1, 4e5), name: /(?:\bfor\s+)?(?:\w+::)*(\w+)\s*(?:<[^{]*)?$/.exec(m[1].replace(/\bwhere\b[\s\S]*/, "").replace(/^[\s\S]*\bfor\s/, "").trim())?.[1] ?? "" }));
+  for (const m of code6.matchAll(/(?<![\w])(?:pub(?:\([^)\n]{0,60}\))?\s+)?(?:(?:default|const|async|unsafe|extern(?:\s+"[^"\n]*")?)\s+){0,4}fn\s+(\w+)\s*/g)) {
     let at = m.index + m[0].length;
-    if (code5[at] === "<") at = angle(code5, at);
-    at += /^\s*/.exec(code5.slice(at, at + 100))[0].length;
-    if (code5[at] !== "(") continue;
-    let body = closing(code5, at, 1e4);
-    for (const stop2 = body + 2e3; body < Math.min(code5.length, stop2) && code5[body] !== "{" && code5[body] !== ";"; body++) if (code5[body] === "[" || code5[body] === "(") body = closing(code5, body, 2e3) - 1;
-    if (code5[body] !== "{") continue;
-    const end = closing(code5, body, 4e5), from = marks.get(m.index);
-    out.push({ name: m[1], owner: owners.findLast((o) => o.start < m.index && m.index < o.end)?.name ?? "", start: m.index, end, text: code5.slice(m.index, end), file: file4, above: from === void 0 ? "" : code5.slice(from, m.index) });
+    if (code6[at] === "<") at = angle(code6, at);
+    at += /^\s*/.exec(code6.slice(at, at + 100))[0].length;
+    if (code6[at] !== "(") continue;
+    let body = closing(code6, at, 1e4);
+    for (const stop2 = body + 2e3; body < Math.min(code6.length, stop2) && code6[body] !== "{" && code6[body] !== ";"; body++) if (code6[body] === "[" || code6[body] === "(") body = closing(code6, body, 2e3) - 1;
+    if (code6[body] !== "{") continue;
+    const end = closing(code6, body, 4e5), from = marks.get(m.index);
+    out.push({ name: m[1], owner: owners.findLast((o) => o.start < m.index && m.index < o.end)?.name ?? "", start: m.index, end, text: code6.slice(m.index, end), file: file4, above: from === void 0 ? "" : code6.slice(from, m.index) });
   }
   return out;
 }
-function chainAt(code5, at, stop2 = code5.length) {
-  const m = /^(?:&(?:mut\s+)?)?((?:\w+::)*\w+)/.exec(code5.slice(at, at + 300));
+function chainAt(code6, at, stop2 = code6.length) {
+  const m = /^(?:&(?:mut\s+)?)?((?:\w+::)*\w+)/.exec(code6.slice(at, at + 300));
   if (!m) return;
   let end = at + m[0].length, from, base2 = m[1];
   const generic = () => {
-    if (code5.startsWith("::<", end)) end = angle(code5, end + 2);
+    if (code6.startsWith("::<", end)) end = angle(code6, end + 2);
   };
   generic();
-  const more = /^::(\w+)/.exec(code5.slice(end, end + 100));
+  const more = /^::(\w+)/.exec(code6.slice(end, end + 100));
   if (more) {
     base2 += `::${more[1]}`;
     end += more[0].length;
   }
-  if (code5[end] === "(") {
+  if (code6[end] === "(") {
     from = end;
-    end = closing(code5, end, 4e5);
+    end = closing(code6, end, 4e5);
   }
   const chain = { base: base2, at, ...from === void 0 ? {} : { from }, baseEnd: end, calls: [], end };
   while (end < stop2 && chain.calls.length < 3e3) {
-    const next = /^\s*\??\s*\.\s*(\w+)/.exec(code5.slice(end, end + 500));
+    const next = /^\s*\??\s*\.\s*(\w+)/.exec(code6.slice(end, end + 500));
     if (!next) break;
     const name = next[1], here = end + next[0].length - name.length;
     end += next[0].length;
     generic();
-    if (code5[end] !== "(") {
+    if (code6[end] !== "(") {
       if (name === "await") {
         chain.end = end;
         continue;
@@ -47819,30 +47964,30 @@ function chainAt(code5, at, stop2 = code5.length) {
       break;
     }
     const bracket = end;
-    end = closing(code5, end, 4e5);
+    end = closing(code6, end, 4e5);
     chain.calls.push({ name, at: here, from: bracket, end });
     chain.end = end;
   }
   return chain;
 }
-function args(code5, from, end) {
+function args(code6, from, end) {
   const out = [];
   let start2 = from + 1, depth = 0, quote = false;
-  const put2 = (to) => {
-    const s = code5.slice(start2, to), lead = /^\s*/.exec(s)[0].length;
+  const put3 = (to) => {
+    const s = code6.slice(start2, to), lead = /^\s*/.exec(s)[0].length;
     if (s.trim()) out.push([start2 + lead, to]);
     start2 = to + 1;
   };
   for (let i = from + 1; i < end - 1; i++) {
-    const c2 = code5[i];
+    const c2 = code6[i];
     if (quote) {
       if (c2 === '"') quote = false;
     } else if (c2 === '"') quote = true;
     else if ("([{".includes(c2)) depth++;
     else if (")]}".includes(c2)) depth--;
-    else if (c2 === "," && !depth) put2(i);
+    else if (c2 === "," && !depth) put3(i);
   }
-  put2(end - 1);
+  put3(end - 1);
   return out;
 }
 var VERB = /^(get|post|put|patch|delete|head|options|trace|any)(_service)?$/;
@@ -48104,10 +48249,10 @@ var tidy = (s, max = 80) => s.replace(/\s+/g, " ").replace(/^\(|\)$/g, "").repla
 var unique2 = (list3) => [...new Set(list3)];
 function marksIn(text3, kind2) {
   const out = [];
-  const read = (code5, re) => {
-    for (const m of code5.matchAll(re)) {
+  const read = (code6, re) => {
+    for (const m of code6.matchAll(re)) {
       const at = m.index + m[0].length;
-      out.push({ name: m[1], args: code5[at] === "(" ? code5.slice(at, closing(code5, at, 3e3)) : "" });
+      out.push({ name: m[1], args: code6[at] === "(" ? code6.slice(at, closing(code6, at, 3e3)) : "" });
     }
   };
   if (kind2 === "java") read(text3, /@(?:[a-z]\w{0,40}\.){0,8}([A-Z]\w{1,60})\s{0,3}/g);
@@ -48145,11 +48290,11 @@ function afterPrevious(line) {
   }
   return at;
 }
-function aboveOf(code5, at) {
-  const start2 = code5.lastIndexOf("\n", at - 1) + 1, before = code5.slice(start2, at), cut2 = afterPrevious(before), out = [before.slice(cut2)];
+function aboveOf(code6, at) {
+  const start2 = code6.lastIndexOf("\n", at - 1) + 1, before = code6.slice(start2, at), cut2 = afterPrevious(before), out = [before.slice(cut2)];
   if (cut2) return out[0];
   for (let end = start2 - 1, open4 = 0, n = 0; end > 0 && n < 40; n++) {
-    const from = code5.lastIndexOf("\n", end - 1) + 1, line = code5.slice(from, end), t = line.trim(), bare = t.replace(/"(?:[^"\\]|\\.)*"/g, "");
+    const from = code6.lastIndexOf("\n", end - 1) + 1, line = code6.slice(from, end), t = line.trim(), bare = t.replace(/"(?:[^"\\]|\\.)*"/g, "");
     open4 += (bare.match(/[)\]}]/g) ?? []).length - (bare.match(/[([{]/g) ?? []).length;
     if (open4 < 0 || /[;{}]$/.test(bare) || t && open4 === 0 && (!/^[@[]/.test(t) || afterPrevious(t))) break;
     out.unshift(line);
@@ -48160,12 +48305,12 @@ function aboveOf(code5, at) {
 var classesOf = (s) => [...s.code.matchAll(/\b(?:class|interface|object|record)\s+(\w+)[^{;]{0,500}\{/g)].map((m) => ({ name: m[1], start: m.index, end: closing(s.code, m.index + m[0].length - 1, 9e5), head: m[0], above: aboveOf(s.code, m.index), source: s }));
 var inside = (classes, f) => classes.findLast((c2) => c2.start < f.start && f.start < c2.end);
 var pathRule = (p) => new RegExp(`^${p.split(/(\/\*\*|\*\*|\*|\{[^}]*\})/).map((x) => x === "/**" ? "(/.*)?" : x === "**" ? ".*" : x === "*" ? "[^/]*" : x.startsWith("{") ? "[^/]+" : x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("")}/?$`);
-function springRules(code5) {
+function springRules(code6) {
   const rules = [];
   let unclear = false;
   const who = (name, args2) => name === "permitAll" || name === "anonymous" ? "" : name === "authenticated" || name === "fullyAuthenticated" ? "login" : `${name} ${tidy(args2)}`.trim();
-  for (const m of code5.matchAll(/\.?\b(requestMatchers|antMatchers|mvcMatchers|anyRequest|authorize)\s*\(/g)) {
-    const from = m.index + m[0].length - 1, end = closing(code5, from, 5e3), args2 = code5.slice(from, end);
+  for (const m of code6.matchAll(/\.?\b(requestMatchers|antMatchers|mvcMatchers|anyRequest|authorize)\s*\(/g)) {
+    const from = m.index + m[0].length - 1, end = closing(code6, from, 5e3), args2 = code6.slice(from, end);
     if (m[1] === "authorize") {
       const last = /,\s*(\w+)\s*(\([^)]{0,200}\))?\s*\)$/.exec(args2);
       if (!last) continue;
@@ -48175,9 +48320,9 @@ function springRules(code5) {
       for (const p of paths2) rules.push({ ...method3 ? { method: method3 } : {}, path: pathRule(p), who: who(last[1], last[2] ?? "") });
       continue;
     }
-    const then = /^\s*\.\s*(permitAll|anonymous|authenticated|fullyAuthenticated|hasRole|hasAnyRole|hasAuthority|hasAnyAuthority|hasIpAddress|denyAll|access)\s*(?=\()/.exec(code5.slice(end, end + 300));
+    const then = /^\s*\.\s*(permitAll|anonymous|authenticated|fullyAuthenticated|hasRole|hasAnyRole|hasAuthority|hasAnyAuthority|hasIpAddress|denyAll|access)\s*(?=\()/.exec(code6.slice(end, end + 300));
     if (!then) continue;
-    const at = end + then[0].length, given = code5.slice(at, closing(code5, at, 2e3)), method2 = /HttpMethod\.(\w+)/.exec(args2)?.[1];
+    const at = end + then[0].length, given = code6.slice(at, closing(code6, at, 2e3)), method2 = /HttpMethod\.(\w+)/.exec(args2)?.[1];
     const paths = m[1] === "anyRequest" ? ["/**"] : quoted(args2).filter((p) => p.startsWith("/"));
     if (!paths.length) {
       if (method2 && /^\(\s*HttpMethod\.\w+\s*\)$/.test(args2)) paths.push("/**");
@@ -48185,10 +48330,10 @@ function springRules(code5) {
     }
     for (const p of paths) rules.push({ ...method2 ? { method: method2 } : {}, path: pathRule(p), who: who(then[1], given) });
   }
-  return { rules, unclear, chains: [...code5.matchAll(/\bSecurityFilterChain\s+\w+\s*\(|\bfun\s+\w+\s*\([^)]{0,200}\)\s*:\s*SecurityFilterChain|\bvoid\s+configure\s*\(\s*(?:final\s+)?HttpSecurity\b/g)].length };
+  return { rules, unclear, chains: [...code6.matchAll(/\bSecurityFilterChain\s+\w+\s*\(|\bfun\s+\w+\s*\([^)]{0,200}\)\s*:\s*SecurityFilterChain|\bvoid\s+configure\s*\(\s*(?:final\s+)?HttpSecurity\b/g)].length };
 }
 var JAVA_LOGIN = /^(PreAuthorize|PostAuthorize|Secured|RolesAllowed|Authenticated|RequiresRoles|RequiresPermissions|RequiresAuthentication|RequiresUser)$/;
-function java2({ sources, fnsOf, notes, inPath, names, add }) {
+function java3({ sources, fnsOf, notes, inPath, names, add }) {
   const mine = sources.filter((s) => s.kind === "java"), central = mine.map((s) => ({ s, ...springRules(s.code) })).filter((x) => x.chains);
   const chains = central.reduce((n, x) => n + x.chains, 0), rules = chains === 1 ? central[0].rules : [], where2 = central[0] && posix.basename(central[0].s.file);
   if (chains === 1) notes.add(`${central[0].s.file} sets the login for addresses in one place, and the list takes that into account${central[0].unclear ? ". Some of its rules could not be read, so compare them yourself" : ""}.`);
@@ -48345,17 +48490,17 @@ function parts(args2) {
   }
   return out;
 }
-function go({ sources, fnsOf, byName, inPath, names: known, add }) {
+function go2({ sources, fnsOf, byName, inPath, names: known, add }) {
   const names = (t) => known(t).filter((n) => !new RegExp(String.raw`\b${n}\s*\(\s*false\s*\)`).test(t));
   const mine = sources.filter((s) => s.kind === "go"), files = [];
   const calls2 = /* @__PURE__ */ new Map();
   for (const s of mine) {
-    const { code: code5 } = s, fns = fnsOf(s);
+    const { code: code6 } = s, fns = fnsOf(s);
     const blocks = [], stack = [];
     {
       let quote = "";
-      for (let i = 0; i < code5.length; i++) {
-        const c2 = code5[i];
+      for (let i = 0; i < code6.length; i++) {
+        const c2 = code6[i];
         if (quote) {
           if (c2 === "\\" && quote !== "`") i++;
           else if (c2 === quote || c2 === "\n" && quote !== "`") quote = "";
@@ -48371,18 +48516,18 @@ function go({ sources, fnsOf, byName, inPath, names: known, add }) {
       const b = blocks.filter(([a, e]) => a < at && at < e).sort((x, y) => y[0] - x[0])[0];
       return !b || b[0] < other && other < b[1];
     };
-    const call3 = (m) => {
+    const call4 = (m) => {
       const from = m.index + m[0].length - 1;
-      return code5.slice(from, closing(code5, from, 3e3));
+      return code6.slice(from, closing(code6, from, 3e3));
     };
-    const uses = [...code5.matchAll(/\b(\w+)\.Use\s*\(/g)].map((m) => ({ at: m.index, on: m[1], login: names(call3(m)) })).filter((u) => u.login.length);
-    const groups = [...code5.matchAll(/\b(\w+)\s*:?=\s*(\w+)\.(?:Group|PathPrefix|With)\s*\(/g)].map((m) => {
-      const args2 = call3(m);
+    const uses = [...code6.matchAll(/\b(\w+)\.Use\s*\(/g)].map((m) => ({ at: m.index, on: m[1], login: names(call4(m)) })).filter((u) => u.login.length);
+    const groups = [...code6.matchAll(/\b(\w+)\s*:?=\s*(\w+)\.(?:Group|PathPrefix|With)\s*\(/g)].map((m) => {
+      const args2 = call4(m);
       return { at: m.index, name: m[1], of: m[2], path: first(args2), login: names(args2) };
     });
     const file4 = {
       source: s,
-      code: code5,
+      code: code6,
       fns,
       state(on, at, depth) {
         const g = groups.findLast((g2) => g2.name === on && g2.at < at && holds(g2.at, at)), own3 = uses.filter((u) => u.on === on && u.at < at && u.at > (g?.at ?? -1) && holds(u.at, at)).flatMap((u) => u.login);
@@ -48403,17 +48548,17 @@ function go({ sources, fnsOf, byName, inPath, names: known, add }) {
       }
     };
     files.push(file4);
-    for (const m of code5.matchAll(/(?<!\bfunc[ \t]+(?:\([^)\n]{0,100}\)[ \t]*)?)\b(\w{2,80})\(/g)) if (byName.has(m[1])) calls2.set(m[1], [...calls2.get(m[1]) ?? [], { file: file4, at: m.index, args: parts(call3(m)) }]);
+    for (const m of code6.matchAll(/(?<!\bfunc[ \t]+(?:\([^)\n]{0,100}\)[ \t]*)?)\b(\w{2,80})\(/g)) if (byName.has(m[1])) calls2.set(m[1], [...calls2.get(m[1]) ?? [], { file: file4, at: m.index, args: parts(call4(m)) }]);
   }
-  for (const { source: s, code: code5, state } of files) if (/"(net\/http|github\.com\/(gin-gonic|labstack|go-chi|gorilla|gofiber|julienschmidt)\/[^"]*)"/.test(code5)) {
-    const nested = [...code5.matchAll(/\b\w+\.Route\s*\(\s*(?=")/g)].map((m) => {
-      const from = code5.indexOf("(", m.index);
-      return { from, end: closing(code5, from, 4e5), path: first(code5.slice(from, from + 300)) };
+  for (const { source: s, code: code6, state } of files) if (/"(net\/http|github\.com\/(gin-gonic|labstack|go-chi|gorilla|gofiber|julienschmidt)\/[^"]*)"/.test(code6)) {
+    const nested = [...code6.matchAll(/\b\w+\.Route\s*\(\s*(?=")/g)].map((m) => {
+      const from = code6.indexOf("(", m.index);
+      return { from, end: closing(code6, from, 4e5), path: first(code6.slice(from, from + 300)) };
     });
-    const wrapped = [...code5.matchAll(/\bListenAndServe(?:TLS)?\s*\(|\bHandler\s*:\s*/g)].flatMap((m) => names(code5.slice(m.index + m[0].length, m.index + m[0].length + 200).split("\n")[0]));
-    for (const m of code5.matchAll(/\b(\w+)((?:\.With\s*\([^\n]{0,200}?\))?)\.(\w+)\s*\(\s*(?=")/g)) {
+    const wrapped = [...code6.matchAll(/\bListenAndServe(?:TLS)?\s*\(|\bHandler\s*:\s*/g)].flatMap((m) => names(code6.slice(m.index + m[0].length, m.index + m[0].length + 200).split("\n")[0]));
+    for (const m of code6.matchAll(/\b(\w+)((?:\.With\s*\([^\n]{0,200}?\))?)\.(\w+)\s*\(\s*(?=")/g)) {
       if (!GO_VERB.test(m[3])) continue;
-      const from = code5.indexOf("(", m.index + m[1].length + m[2].length), end = closing(code5, from, 6e4), args2 = code5.slice(from, end);
+      const from = code6.indexOf("(", m.index + m[1].length + m[2].length), end = closing(code6, from, 6e4), args2 = code6.slice(from, end);
       let path2 = first(args2), verb = /^(any|all|handle|handlefunc)$/i.test(m[3]) ? "ANY" : m[3].toUpperCase();
       const rest = args2.slice(args2.indexOf('"', args2.indexOf('"') + 1) + 1), word2 = /^([A-Z]+) +(\/.*)?$/.exec(path2);
       if (word2) {
@@ -48423,7 +48568,7 @@ function go({ sources, fnsOf, byName, inPath, names: known, add }) {
       if (/^http$/.test(m[1]) && !/^handle/i.test(m[3])) continue;
       const more = rest.replace(/^\s*\+\s*[\w.]+/, "");
       if (path2 && !/^[/:*]/.test(path2) || !/^\s*,\s*\S/.test(more) || /^\s*,\s*(nil|")/.test(more) || !/\bfunc\b|\w\s*(\([^()]*\))?\s*,?\s*\)+\s*$/.test(more)) continue;
-      const methods = /^\s*\.Methods\s*\(([^)]*)\)/.exec(code5.slice(end, end + 200))?.[1];
+      const methods = /^\s*\.Methods\s*\(([^)]*)\)/.exec(code6.slice(end, end + 200))?.[1];
       if (methods) verb = first(methods) || /Method(\w+)/.exec(methods)?.[1]?.toUpperCase() || verb;
       const inline = more.search(/\bfunc\b/), set2 = state(m[1], m.index, 0), full = join5(...nested.filter((n) => n.from < m.index && m.index < n.end).map((n) => n.path), set2.path, path2), before = inline < 0 ? more : more.slice(0, inline);
       const target = inline < 0 ? [...before.matchAll(/\b([A-Za-z_]\w*)\b(?!\s*[.(])/g)].toReversed().map((h) => byName.get(h[1])?.find((f) => f.file.endsWith(".go"))).find((f) => f && /\b(ResponseWriter|Context|Ctx)\b/.test(f.text.slice(0, 400))) : void 0;
@@ -48432,45 +48577,45 @@ function go({ sources, fnsOf, byName, inPath, names: known, add }) {
   }
 }
 function findMore(t) {
-  java2(t);
+  java3(t);
   csharp2(t);
   rails(t);
-  go(t);
+  go2(t);
   rust2(t);
   const rpc = t.sources.filter((s) => s.kind === "go" && /\bpb\w*\.Register\w+Server\(|\w+connect\.New\w+Handler\(|\bgrpc\.NewServer\(/.test(s.code) || s.kind === "cs" && /\bMapGrpcService</.test(s.code) || s.kind === "java" && /@GrpcService\b|\bextends\s+\w+ImplBase\b/.test(s.code));
   if (rpc.length) t.notes.add(`${unique2(rpc.map((s) => s.file)).slice(0, 4).join(", ")} offers services over gRPC. Those are not in the list, so check their login yourself.`);
 }
-function moreFunctions({ file: file4, kind: kind2, code: code5 }) {
-  if (kind2 === "rs") return rustFns({ file: file4, kind: kind2, code: code5 });
+function moreFunctions({ file: file4, kind: kind2, code: code6 }) {
+  if (kind2 === "rs") return rustFns({ file: file4, kind: kind2, code: code6 });
   const out = [];
   if (kind2 === "rb") {
-    for (const m of code5.matchAll(/^([ \t]*)(?:private[ \t]+)?def[ \t]+((?:self\.)?\w+[!?]?)/gm)) {
+    for (const m of code6.matchAll(/^([ \t]*)(?:private[ \t]+)?def[ \t]+((?:self\.)?\w+[!?]?)/gm)) {
       const re2 = new RegExp(String.raw`^[ \t]{0,${m[1].length}}end\b`, "gm");
       re2.lastIndex = m.index + m[0].length;
-      const e = re2.exec(code5), end = e ? e.index + e[0].length : code5.length;
-      out.push({ name: m[2].replace(/^self\./, ""), owner: "", start: m.index + m[1].length, end, text: code5.slice(m.index, end), file: file4, above: "" });
+      const e = re2.exec(code6), end = e ? e.index + e[0].length : code6.length;
+      out.push({ name: m[2].replace(/^self\./, ""), owner: "", start: m.index + m[1].length, end, text: code6.slice(m.index, end), file: file4, above: "" });
     }
     return out;
   }
   const re = kind2 === "go" ? /^func[ \t]+(?:\([^)\n]{0,200}\)[ \t]*)?(\w+)[ \t]*(?:\[[^\]\n]{0,200}\])?\(/gm : /(?<=^[ \t]*|[\])][ \t]+|[{};][ \t]*)(?:[\w@][\w.<>\[\],?@]{0,150}[ \t]+){1,8}?(?:`[^`\n]{1,100}`|(\w+))[ \t]*(?:<[\w, ]{1,60}>)?\(/gm;
-  const classes = kind2 === "go" ? [] : classesOf({ file: file4, kind: kind2, code: code5 });
-  for (const m of code5.matchAll(re)) {
+  const classes = kind2 === "go" ? [] : classesOf({ file: file4, kind: kind2, code: code6 });
+  for (const m of code6.matchAll(re)) {
     if (!m[1] || /^(if|for|foreach|while|switch|catch|return|new|using|lock|when|synchronized)$/.test(m[1]) || kind2 !== "go" && /^\s*(return|new|throw|else|await|case|yield|var|val|assert)\b/.test(m[0])) continue;
-    const after = closing(code5, m.index + m[0].length - 1, 8e3);
+    const after = closing(code6, m.index + m[0].length - 1, 8e3);
     let body = after;
     if (kind2 === "go") {
-      const gap = /^\s*(?:\([^)\n]{0,300}\)|[^{\n(]{0,200})?\s*(?=\{)/.exec(code5.slice(after, after + 600));
+      const gap = /^\s*(?:\([^)\n]{0,300}\)|[^{\n(]{0,200})?\s*(?=\{)/.exec(code6.slice(after, after + 600));
       if (!gap) continue;
       body += gap[0].length;
     } else {
-      const gap = /^[^;{}()=]{0,300}(?:=>?\s*)?/.exec(code5.slice(after, after + 320))[0];
+      const gap = /^[^;{}()=]{0,300}(?:=>?\s*)?/.exec(code6.slice(after, after + 320))[0];
       body += gap.length;
-      if (code5[body] !== "{" && !/=>?\s*$/.test(gap)) {
-        if (!/^\s*(throws[\w\s.,]*)?;/.test(code5.slice(after, after + 300)) || !/Mapping|@(GET|POST|PUT|DELETE)\b/.test(aboveOf(code5, m.index))) continue;
+      if (code6[body] !== "{" && !/=>?\s*$/.test(gap)) {
+        if (!/^\s*(throws[\w\s.,]*)?;/.test(code6.slice(after, after + 300)) || !/Mapping|@(GET|POST|PUT|DELETE)\b/.test(aboveOf(code6, m.index))) continue;
       }
     }
-    const end = code5[body] === "{" ? closing(code5, body, 2e5) : Math.max(body, code5.indexOf(kind2 === "cs" ? ";" : "\n", body));
-    out.push({ name: m[1], owner: classes.findLast((c2) => c2.start < m.index && m.index < c2.end)?.name ?? "", start: m.index, end, text: code5.slice(m.index, end), file: file4, above: kind2 === "go" ? "" : aboveOf(code5, m.index) });
+    const end = code6[body] === "{" ? closing(code6, body, 2e5) : Math.max(body, code6.indexOf(kind2 === "cs" ? ";" : "\n", body));
+    out.push({ name: m[1], owner: classes.findLast((c2) => c2.start < m.index && m.index < c2.end)?.name ?? "", start: m.index, end, text: code6.slice(m.index, end), file: file4, above: kind2 === "go" ? "" : aboveOf(code6, m.index) });
   }
   return out;
 }
@@ -49389,8 +49534,8 @@ var COORDS = /^([\w-]+(?:\.[\w-]+)*):([\w-]+(?:\.[\w-]+)*)(?::([^:@]{1,100}))?(?
 var BOOT = "org.springframework.boot";
 var KOTLIN = "org.jetbrains.kotlin";
 var dotted = (alias) => alias.replace(/[-_]/g, ".");
-function listed(code5, from, prefix, out, depth = 0) {
-  const end = closing(code5, from, 6e4), body = code5.slice(from + 1, end - 1), key = /(?:^|[,\n])\s*(?:\(\s*)?["']?([\w.-]{1,100})["']?(?:\s*\))?\s*:\s*(?=(["'[]))/g;
+function listed(code6, from, prefix, out, depth = 0) {
+  const end = closing(code6, from, 6e4), body = code6.slice(from + 1, end - 1), key = /(?:^|[,\n])\s*(?:\(\s*)?["']?([\w.-]{1,100})["']?(?:\s*\))?\s*:\s*(?=(["'[]))/g;
   for (let m; m = key.exec(body); ) {
     const at = m.index + m[0].length, name = prefix ? `${prefix}.${m[1]}` : m[1];
     if (m[2] === "[") {
@@ -49405,18 +49550,18 @@ function listed(code5, from, prefix, out, depth = 0) {
     }
   }
 }
-function valuesIn(code5, out = /* @__PURE__ */ new Map()) {
+function valuesIn(code6, out = /* @__PURE__ */ new Map()) {
   const bare = (n) => n.replace(/^(?:(?:rootProject|project|gradle)\.)?(?:ext|extra)\./, "");
-  const objects = [...code5.matchAll(/\bobject\s+(\w+)[^{\n]{0,100}\{/g)].map((m) => ({ name: m[1], start: m.index, end: closing(code5, m.index + m[0].length - 1, 2e5) }));
-  for (const m of code5.matchAll(/(?<![\w.$"'])([A-Za-z_][\w.]{0,100})\s*(?::\s*String\s*)?=\s*(["'])((?:(?!\2)[^\n]){0,300})\2/g)) {
+  const objects = [...code6.matchAll(/\bobject\s+(\w+)[^{\n]{0,100}\{/g)].map((m) => ({ name: m[1], start: m.index, end: closing(code6, m.index + m[0].length - 1, 2e5) }));
+  for (const m of code6.matchAll(/(?<![\w.$"'])([A-Za-z_][\w.]{0,100})\s*(?::\s*String\s*)?=\s*(["'])((?:(?!\2)[^\n]){0,300})\2/g)) {
     const o = objects.findLast((o2) => o2.start < m.index && m.index < o2.end);
     out.set(o ? `${o.name}.${m[1]}` : bare(m[1]), m[3]);
   }
-  for (const m of code5.matchAll(/\b(?:ext|extra)\s*\[\s*["']([\w.-]{1,100})["']\s*\]\s*=\s*(["'])((?:(?!\2)[^\n]){0,300})\2|\bset\s*\(\s*["']([\w.-]{1,100})["']\s*,\s*(["'])((?:(?!\5)[^\n]){0,300})\5\s*\)/g)) out.set(m[1] ?? m[4], m[3] ?? m[6]);
-  for (const m of code5.matchAll(/\bva[lr]\s+(\w+)(?:\s*:\s*String)?\s+by\s+extra\s*\(\s*"([^"\n]{0,300})"/g)) out.set(m[1], m[2]);
-  for (const m of code5.matchAll(/(?<![\w.$])((?:[A-Za-z_]\w*\.){0,4}[A-Za-z_]\w*)\s*=\s*(?=\[)/g)) {
+  for (const m of code6.matchAll(/\b(?:ext|extra)\s*\[\s*["']([\w.-]{1,100})["']\s*\]\s*=\s*(["'])((?:(?!\2)[^\n]){0,300})\2|\bset\s*\(\s*["']([\w.-]{1,100})["']\s*,\s*(["'])((?:(?!\5)[^\n]){0,300})\5\s*\)/g)) out.set(m[1] ?? m[4], m[3] ?? m[6]);
+  for (const m of code6.matchAll(/\bva[lr]\s+(\w+)(?:\s*:\s*String)?\s+by\s+extra\s*\(\s*"([^"\n]{0,300})"/g)) out.set(m[1], m[2]);
+  for (const m of code6.matchAll(/(?<![\w.$])((?:[A-Za-z_]\w*\.){0,4}[A-Za-z_]\w*)\s*=\s*(?=\[)/g)) {
     const name = bare(m[1]);
-    listed(code5, m.index + m[0].length, name === "ext" ? "" : name, out);
+    listed(code6, m.index + m[0].length, name === "ext" ? "" : name, out);
   }
   return out;
 }
@@ -49457,29 +49602,29 @@ var reader = (values2) => {
     return v === void 0 ? void 0 : fill(v);
   } };
 };
-var blocksOf = (code5, name) => [...code5.matchAll(new RegExp(String.raw`(?<![\w"'])(?:\w+\.)?${name}\s*(?:\([^()\n]{0,100}\)\s*)?\{`, "g"))].map((m) => ({ start: m.index, open: m.index + m[0].length - 1, end: closing(code5, m.index + m[0].length - 1, 4e5) }));
+var blocksOf = (code6, name) => [...code6.matchAll(new RegExp(String.raw`(?<![\w"'])(?:\w+\.)?${name}\s*(?:\([^()\n]{0,100}\)\s*)?\{`, "g"))].map((m) => ({ start: m.index, open: m.index + m[0].length - 1, end: closing(code6, m.index + m[0].length - 1, 4e5) }));
 var within = (list3, at) => list3.some((b) => b.start < at && at < b.end);
-var excludes = (code5) => [...code5.matchAll(/\bexclude\s*\(?\s*((?:(?:group|module)\s*[:=]\s*["'][\w.*-]+["']\s*,?\s*){1,2})/g)].map((m) => `${/group\s*[:=]\s*["']([^"']+)/.exec(m[1])?.[1] ?? "*"}:${/module\s*[:=]\s*["']([^"']+)/.exec(m[1])?.[1] ?? "*"}`);
+var excludes = (code6) => [...code6.matchAll(/\bexclude\s*\(?\s*((?:(?:group|module)\s*[:=]\s*["'][\w.*-]+["']\s*,?\s*){1,2})/g)].map((m) => `${/group\s*[:=]\s*["']([^"']+)/.exec(m[1])?.[1] ?? "*"}:${/module\s*[:=]\s*["']([^"']+)/.exec(m[1])?.[1] ?? "*"}`);
 var NOT_A_LIST = /^(if|else|for|while|def|val|var|return|constraints|modules|components|exclude|because|version|transitive|isTransitive|println|apply|dependencies|when|try|catch|capabilities|attributes|artifact|registerTransform|strictly|require|prefer|reject|each|forEach|force|changing|isChanging|imports|mavenBom|dependency|dependencySet|entry|it|implementationClass)$/;
 var OWN = /^(project|projects|subproject|files|fileTree|gradleApi|localGroovy|gradleTestKit|gradleKotlinDsl|npm|devNpm|peerNpm|rootProject|sourceSets|configurations|layout|tasks|zipTree)\b(?!\.ext)/;
 function readGradle(text3, shared) {
-  const own3 = withoutComments(text3, "java"), code5 = `${own3}
-${shared.handed}`, values2 = valuesIn(code5, new Map(shared.values)), { fill, named } = reader(values2);
+  const own3 = withoutComments(text3, "java"), code6 = `${own3}
+${shared.handed}`, values2 = valuesIn(code6, new Map(shared.values)), { fill, named } = reader(values2);
   const out = { deps: [], boms: [], forced: /* @__PURE__ */ new Map(), limits: /* @__PURE__ */ new Map(), excluded: [], props: values2, unread: [] };
-  const build3 = blocksOf(code5, "buildscript"), managing = blocksOf(code5, "dependencyManagement"), limiting = blocksOf(code5, "constraints"), plugins = new Map(shared.plugins), applied = /* @__PURE__ */ new Set();
+  const build3 = blocksOf(code6, "buildscript"), managing = blocksOf(code6, "dependencyManagement"), limiting = blocksOf(code6, "constraints"), plugins = new Map(shared.plugins), applied = /* @__PURE__ */ new Set();
   const miss = (what) => {
     const t = what.replace(/\s+/g, " ").trim().slice(0, 60);
     if (!out.unread.includes(t)) out.unread.push(t);
   };
-  for (const m of code5.matchAll(/\b(?:id\s*\(?\s*["']([\w.-]+)["']|(kotlin)\s*\(\s*"([\w.-]+)"|alias\s*\(\s*([\w.]+))[ \t]*\)?[ \t]*(?:version[ \t]*\(?[ \t]*(?:["']([^"'\n]+)["']|([\w.()]+)))?([^\n]{0,60})/g)) {
+  for (const m of code6.matchAll(/\b(?:id\s*\(?\s*["']([\w.-]+)["']|(kotlin)\s*\(\s*"([\w.-]+)"|alias\s*\(\s*([\w.]+))[ \t]*\)?[ \t]*(?:version[ \t]*\(?[ \t]*(?:["']([^"'\n]+)["']|([\w.()]+)))?([^\n]{0,60})/g)) {
     const id = m[1] ?? (m[2] ? `${KOTLIN}.${m[3]}` : named(m[4])), version2 = m[5] ? fill(m[5]) : m[6] ? named(m[6]) : void 0;
-    if (!id || m[2] && !version2 && !within(blocksOf(code5, "plugins"), m.index)) continue;
+    if (!id || m[2] && !version2 && !within(blocksOf(code6, "plugins"), m.index)) continue;
     if (version2) plugins.set(id, version2);
     if (!/\bapply\s*\(?\s*false/.test(m[7])) applied.add(id);
   }
-  for (const m of code5.matchAll(/\bapply\s*\(?\s*plugin\s*[:=]\s*["']([\w.-]+)["']/g)) applied.add(m[1]);
-  const kept = new Map([...code5.matchAll(/\b(?:val|def)\s+(\w+)\s*=\s*((?:\w+\.)?(?:platform|enforcedPlatform)\s*\([^\n]{1,300}\))[ \t]*$/gm)].map((m) => [m[1], m[2]]));
-  for (const m of code5.matchAll(/\b((?:platform|enforcedPlatform)\s*\([^\n]{1,300}\))\.let\s*\{\s*(\w+)\s*->/g)) kept.set(m[2], m[1]);
+  for (const m of code6.matchAll(/\bapply\s*\(?\s*plugin\s*[:=]\s*["']([\w.-]+)["']/g)) applied.add(m[1]);
+  const kept = new Map([...code6.matchAll(/\b(?:val|def)\s+(\w+)\s*=\s*((?:\w+\.)?(?:platform|enforcedPlatform)\s*\([^\n]{1,300}\))[ \t]*$/gm)].map((m) => [m[1], m[2]]));
+  for (const m of code6.matchAll(/\b((?:platform|enforcedPlatform)\s*\([^\n]{1,300}\))\.let\s*\{\s*(\w+)\s*->/g)) kept.set(m[2], m[1]);
   const spec = (raw) => {
     const e = raw.trim();
     if (!e || OWN.test(e)) return "own";
@@ -49525,7 +49670,7 @@ ${shared.handed}`, values2 = valuesIn(code5, new Map(shared.values)), { fill, na
     }
     return all;
   };
-  const put2 = (given, config3, inBuild, after, constraint) => {
+  const put3 = (given, config3, inBuild, after, constraint) => {
     const raw = kept.get(given.trim()) ?? given;
     const wrap = /^(?:(?:project\.)?dependencies\.)?(platform|enforcedPlatform|testFixtures|create|variantOf)\s*\(/.exec(raw.trim());
     const list3 = spec(wrap ? raw.trim().slice(wrap[0].length, closing(raw.trim(), wrap[0].length - 1) - 1) : raw);
@@ -49534,7 +49679,7 @@ ${shared.handed}`, values2 = valuesIn(code5, new Map(shared.values)), { fill, na
       miss(raw);
       return;
     }
-    const rule = /\bversion\s*\{([^}]*)\}/.exec(after)?.[1], pinned = rule && /\b(strictly|require|prefer)\s*\(?\s*(["'])([^"'\n]+)\2/.exec(rule);
+    const rule2 = /\bversion\s*\{([^}]*)\}/.exec(after)?.[1], pinned = rule2 && /\b(strictly|require|prefer)\s*\(?\s*(["'])([^"'\n]+)\2/.exec(rule2);
     for (const d of list3) {
       const version2 = d.version ?? (pinned ? fill(pinned[3]) : void 0), strict = d.strict || pinned?.[1] === "strictly";
       if (wrap && /latform/.test(wrap[1])) {
@@ -49551,9 +49696,9 @@ ${shared.handed}`, values2 = valuesIn(code5, new Map(shared.values)), { fill, na
       out.deps.push({ name: d.name, ...version2 ? { version: version2 } : {}, dev: /test/i.test(config3), ...tool2 ? { tool: tool2 } : {}, ...out_.length || /\b(isTransitive|transitive)\s*=?\s*false/.test(after) ? { excluded: /\b(isTransitive|transitive)\s*=?\s*false/.test(after) ? ["*:*"] : out_ } : {}, ...strict ? { strict } : {} });
     }
   };
-  for (const block of blocksOf(code5, "dependencies")) {
+  for (const block of blocksOf(code6, "dependencies")) {
     if (within(managing, block.start)) continue;
-    const inBuild = within(build3, block.start), body = code5.slice(0, block.end - 1), start2 = /(?<=(?:^|[;{\n])[ \t]*)(?:"(\w+)"|(\w+))(?:\s*<[^>\n]{0,60}>)?(?:[ \t]*(\(|(?=["'\[]))|[ \t]+(?=[A-Za-z]))/g;
+    const inBuild = within(build3, block.start), body = code6.slice(0, block.end - 1), start2 = /(?<=(?:^|[;{\n])[ \t]*)(?:"(\w+)"|(\w+))(?:\s*<[^>\n]{0,60}>)?(?:[ \t]*(\(|(?=["'\[]))|[ \t]+(?=[A-Za-z]))/g;
     start2.lastIndex = block.open + 1;
     for (let m; m = start2.exec(body); ) {
       const config3 = m[1] ?? m[2];
@@ -49590,12 +49735,12 @@ ${shared.handed}`, values2 = valuesIn(code5, new Map(shared.values)), { fill, na
       }
       const closure = /^[ \t]*\{/.exec(body.slice(at, at + 40)), end = closure ? closing(body, at + closure[0].length - 1, 2e4) : at;
       if (/^\s*$/.test(args2) || /^\s*[=.]/.test(args2)) continue;
-      put2(args2, name, inBuild, body.slice(at, end), within(limiting, m.index));
+      put3(args2, name, inBuild, body.slice(at, end), within(limiting, m.index));
       start2.lastIndex = end;
     }
   }
   for (const block of managing) {
-    const body = code5.slice(block.open, block.end);
+    const body = code6.slice(block.open, block.end);
     for (const m of body.matchAll(/\bmavenBom\s*\(?\s*((["'])(?:(?!\2)[^\n]){1,300}\2|[^\n){]{1,300})/g)) {
       const l = spec(m[1]);
       if (Array.isArray(l) && l[0]?.version && EXACT.test(l[0].version)) out.boms.push({ name: l[0].name, version: l[0].version, forced: true });
@@ -49621,16 +49766,16 @@ ${shared.handed}`, values2 = valuesIn(code5, new Map(shared.values)), { fill, na
     for (const d of out.deps) if (d.name.startsWith(`${KOTLIN}:`) && !d.version) d.version = lang;
     if (!out.deps.some((d) => d.name === `${KOTLIN}:kotlin-stdlib` && !d.dev && !d.tool)) out.deps.push({ name: `${KOTLIN}:kotlin-stdlib`, version: lang, dev: false });
   }
-  for (const block of blocksOf(code5, "configurations(?:\\.\\w+|\\.\\w+\\s*\\([^()\\n]*\\))?")) {
-    const body = code5.slice(block.open, block.end);
+  for (const block of blocksOf(code6, "configurations(?:\\.\\w+|\\.\\w+\\s*\\([^()\\n]*\\))?")) {
+    const body = code6.slice(block.open, block.end);
     out.excluded.push(...excludes(body));
     if (/\b(useVersion|useTarget|dependencySubstitution|substitute)\b/.test(body)) miss("rules in resolutionStrategy that replace versions");
   }
-  for (const m of code5.matchAll(/\bforce\s*\(?\s*((?:["'][^"'\n]{3,200}["']\s*,?\s*){1,50})/g)) for (const q of m[1].matchAll(/["']([^"']+)["']/g)) {
+  for (const m of code6.matchAll(/\bforce\s*\(?\s*((?:["'][^"'\n]{3,200}["']\s*,?\s*){1,50})/g)) for (const q of m[1].matchAll(/["']([^"']+)["']/g)) {
     const c2 = COORDS.exec(fill(q[1]));
     if (c2?.[3]) out.forced.set(`${c2[1]}:${c2[2]}`, c2[3]);
   }
-  for (const m of code5.matchAll(/\bresolutionStrategy\.(?:eachDependency|dependencySubstitution)\b/g)) if (m) miss("rules in resolutionStrategy that replace versions");
+  for (const m of code6.matchAll(/\bresolutionStrategy\.(?:eachDependency|dependencySubstitution)\b/g)) if (m) miss("rules in resolutionStrategy that replace versions");
   return out;
 }
 var text = (path2) => readProjectFile(path2).catch(() => "");
@@ -50025,8 +50170,8 @@ function goMod(text3) {
     if (replaced.has(name)) c2.gaps.push(`${name}: has a replace directive`);
     else c2.add("Go", name, version2?.replace(/^v/, ""), { direct: !indirect });
   }
-  const go2 = /^go\s+(\d+)\.(\d+)/m.exec(text3);
-  if (go2 && Number(go2[1]) === 1 && Number(go2[2]) < 17) c2.gaps.push("go < 1.17: transitive modules are not listed in go.mod");
+  const go3 = /^go\s+(\d+)\.(\d+)/m.exec(text3);
+  if (go3 && Number(go3[1]) === 1 && Number(go3[2]) < 17) c2.gaps.push("go < 1.17: transitive modules are not listed in go.mod");
   return c2.done();
 }
 function nugetLock(text3) {
@@ -50693,27 +50838,27 @@ function findSecrets(text3, file4) {
   const out = [];
   const taken = [];
   const generated = GENERATED2.test(basename2(file4)) || text3.length > LARGE, settings2 = SETTINGS.test(basename2(file4));
-  for (const [rule, re, only] of RULES) {
-    if (generated && rule === CREDENTIAL || only && !settings2) continue;
+  for (const [rule2, re, only] of RULES) {
+    if (generated && rule2 === CREDENTIAL || only && !settings2) continue;
     let line = 1, counted = 0;
     for (const m of text3.matchAll(re)) {
       for (; counted < m.index; counted++) if (text3.charCodeAt(counted) === 10) line++;
       let value = m[1] ?? m[0];
-      if (rule !== "Private key" && PLACEHOLDER.test(value)) continue;
+      if (rule2 !== "Private key" && PLACEHOLDER.test(value)) continue;
       if (m[1] !== void 0 && NOT_A_SECRET.test(value)) continue;
-      if (rule === "Password in URL" && EXAMPLE_HOST.test(m[0])) continue;
-      if (rule === CREDENTIAL && !credible(value, file4, !!only)) continue;
+      if (rule2 === "Password in URL" && EXAMPLE_HOST.test(m[0])) continue;
+      if (rule2 === CREDENTIAL && !credible(value, file4, !!only)) continue;
       const end = m.index + m[0].length;
       if (taken.some(([from, to]) => m.index < to && end > from)) continue;
       taken.push([m.index, end]);
       if (taken.length > 2e3) return out;
-      const prefix = m[1] === void 0 && rule !== "Private key" && rule !== "Azure storage key" ? `${value.slice(0, /^(SG\.|hf_)/.test(value) ? 3 : 4)}\u2026, ` : "";
+      const prefix = m[1] === void 0 && rule2 !== "Private key" && rule2 !== "Azure storage key" ? `${value.slice(0, /^(SG\.|hf_)/.test(value) ? 3 : 4)}\u2026, ` : "";
       const hint = `${prefix}${value.length} chars`;
-      if (rule === "Private key") {
+      if (rule2 === "Private key") {
         const rest = text3.slice(end, end + 2e4), stop2 = rest.indexOf("-----END");
         value += (stop2 < 0 ? rest.slice(0, 2e3) : rest.slice(0, stop2)).replace(/\\[nr]|[\s"'+,]/g, "");
       }
-      out.push({ file: file4, line, rule, hint, mark: createHash3("sha256").update(value).digest("hex") });
+      out.push({ file: file4, line, rule: rule2, hint, mark: createHash3("sha256").update(value).digest("hex") });
     }
   }
   return out;
@@ -50858,8 +51003,8 @@ async function scanSecrets(root, nested = [], change, exactly) {
       scanned++;
       return limited(buf.length, () => findSecrets(decode3(buf), file4));
     } catch (e) {
-      const code5 = e.code;
-      if (code5 !== "ENOENT") gaps.push({ file: file4, reason: code5 ? `unreadable (${code5})` : e.message });
+      const code6 = e.code;
+      if (code6 !== "ENOENT") gaps.push({ file: file4, reason: code6 ? `unreadable (${code6})` : e.message });
       return [];
     }
   })).flat();
@@ -50963,10 +51108,10 @@ async function scanHistory(root, timeoutMs = 9e4) {
       lines.forEach(onLine);
     }
   })();
-  const [code5] = await Promise.all([closed, read]).finally(() => clearTimeout(timer));
+  const [code6] = await Promise.all([closed, read]).finally(() => clearTimeout(timer));
   if (hidden) gaps.push({ file: "git history", reason: `${hidden} change(s) to text files are stored as binary and were not searched` });
   if (timedOut) gaps.push({ file: "git history", reason: `stopped after ${timeoutMs / 1e3} seconds and ${commits} commits; older commits not scanned` });
-  else if (code5 !== 0) throw new Error(`git history could not be read: ${stderr.trim() || `git exited with ${code5}`}`);
+  else if (code6 !== 0) throw new Error(`git history could not be read: ${stderr.trim() || `git exited with ${code6}`}`);
   return { secrets: [...found.values()].sort((a, b) => b.date.localeCompare(a.date)), commits, gaps };
 }
 
@@ -51065,35 +51210,35 @@ function closing(text3, from, max = 6e4, long = false) {
   }
   return Math.min(text3.length, from + max);
 }
-function expressionEnd(code5, from) {
-  for (let i = from; i < Math.min(code5.length, from + 5e3); i++) {
-    const c2 = code5[i];
+function expressionEnd(code6, from) {
+  for (let i = from; i < Math.min(code6.length, from + 5e3); i++) {
+    const c2 = code6[i];
     if ("([{".includes(c2)) {
-      i = closing(code5, i, 5e3) - 1;
+      i = closing(code6, i, 5e3) - 1;
       continue;
     }
     if (c2 === '"' || c2 === "'" || c2 === "`") {
-      for (i++; i < code5.length && code5[i] !== c2; i++) if (code5[i] === "\\") i++;
+      for (i++; i < code6.length && code6[i] !== c2; i++) if (code6[i] === "\\") i++;
       continue;
     }
     if (";,)]}".includes(c2)) return i;
-    if (c2 === "\n" && /[\w$)\]}"'`]\s*$/.test(code5.slice(Math.max(from, i - 40), i)) && !/^\s*[.?:&|+*/=<>-]/.test(code5.slice(i, i + 200))) return i;
+    if (c2 === "\n" && /[\w$)\]}"'`]\s*$/.test(code6.slice(Math.max(from, i - 40), i)) && !/^\s*[.?:&|+*/=<>-]/.test(code6.slice(i, i + 200))) return i;
   }
-  return Math.min(code5.length, from + 5e3);
+  return Math.min(code6.length, from + 5e3);
 }
-function functionsOf({ file: file4, kind: kind2, code: code5 }) {
-  if (kind2 !== "php" && kind2 !== "js" && kind2 !== "py") return moreFunctions({ file: file4, kind: kind2, code: code5 });
+function functionsOf({ file: file4, kind: kind2, code: code6 }) {
+  if (kind2 !== "php" && kind2 !== "js" && kind2 !== "py") return moreFunctions({ file: file4, kind: kind2, code: code6 });
   const out = [], classes = [];
   if (kind2 === "py") {
-    const all = [...code5.matchAll(/^([ \t]*)(?:async[ \t]+)?(def|class)[ \t]+(\w+)([^\n]*)/gm)];
+    const all = [...code6.matchAll(/^([ \t]*)(?:async[ \t]+)?(def|class)[ \t]+(\w+)([^\n]*)/gm)];
     for (const m of all) {
       const indent = m[1].length, body = m.index + m[0].length;
-      let end = code5.length;
+      let end = code6.length;
       const next = new RegExp(String.raw`^[ \t]{0,${indent}}[^\s#)\]}]`, "gm");
       next.lastIndex = body;
-      const n = next.exec(code5);
+      const n = next.exec(code6);
       if (n) end = n.index;
-      const before = code5.slice(0, m.index).split("\n");
+      const before = code6.slice(0, m.index).split("\n");
       let k = before.length - 2, open4 = 0;
       const deco = [];
       for (; k >= 0 && deco.length < 30; k--) {
@@ -51107,23 +51252,23 @@ function functionsOf({ file: file4, kind: kind2, code: code5 }) {
         }
       }
       if (m[2] === "class") classes.push({ name: m[3], start: m.index, end, head: m[0] });
-      out.push({ name: m[3], owner: classes.findLast((c2) => m[2] !== "class" && c2.start < m.index && m.index < c2.end)?.name ?? "", start: m.index, end, text: code5.slice(m.index, end), file: file4, above: deco.join("\n") });
+      out.push({ name: m[3], owner: classes.findLast((c2) => m[2] !== "class" && c2.start < m.index && m.index < c2.end)?.name ?? "", start: m.index, end, text: code6.slice(m.index, end), file: file4, above: deco.join("\n") });
     }
     return out;
   }
-  for (const m of code5.matchAll(/\bclass\s+(\w+)[^{;]{0,300}\{/g)) classes.push({ name: m[1], start: m.index, end: closing(code5, m.index + m[0].length - 1, 4e5), head: m[0] });
+  for (const m of code6.matchAll(/\bclass\s+(\w+)[^{;]{0,300}\{/g)) classes.push({ name: m[1], start: m.index, end: closing(code6, m.index + m[0].length - 1, 4e5), head: m[0] });
   const shapes = kind2 === "php" ? [/\bfunction\s+&?\s*(\w+)\s*\(/g] : [/\bfunction\s*\*?\s+(\w+)\s*(?:<[^>()]{0,100}>)?\(/g, /\b(?:const\s|let\s|var\s|exports\.|this\.|prototype\.)\s*(\w+)\s*(?::[^=\n]{1,100})?=\s*(?:async\s*)?(?:function\s*\w*\s*)?(?:\(|\w+\s*=>)/g, /^[ \t]+(?:(?:public|private|protected|static|async)\s+)*(\w+)\s*(?:=\s*(?:async\s*)?|:\s*(?:async\s*)?(?:function\s*)?)?\(/gm];
   const seen = /* @__PURE__ */ new Set();
-  for (const re of shapes) for (const m of code5.matchAll(re)) {
+  for (const re of shapes) for (const m of code6.matchAll(re)) {
     if (seen.has(m.index) || /^(if|for|while|switch|catch|return|function|await|new|typeof|super)$/.test(m[1])) continue;
     let at = m.index + m[0].length - 1;
-    if (code5[at] === "(") at = closing(code5, at, 3e3);
-    const gap = /^[^;{}()]{0,200}(?:=>\s*)?/.exec(code5.slice(at, at + 220))[0], arrow = /=>/.test(m[0] + gap), body = at + gap.length;
-    if (code5[body] !== "{" && !arrow) continue;
-    const end = code5[body] === "{" ? closing(code5, body, 2e5, kind2 === "php") : expressionEnd(code5, body);
+    if (code6[at] === "(") at = closing(code6, at, 3e3);
+    const gap = /^[^;{}()]{0,200}(?:=>\s*)?/.exec(code6.slice(at, at + 220))[0], arrow = /=>/.test(m[0] + gap), body = at + gap.length;
+    if (code6[body] !== "{" && !arrow) continue;
+    const end = code6[body] === "{" ? closing(code6, body, 2e5, kind2 === "php") : expressionEnd(code6, body);
     seen.add(m.index);
-    const from = Math.max(code5.lastIndexOf("}", m.index), code5.lastIndexOf(";", m.index), code5.lastIndexOf("{", m.index)) + 1;
-    out.push({ name: m[1], owner: classes.findLast((c2) => c2.start < m.index && m.index < c2.end)?.name ?? "", start: m.index, end, text: code5.slice(m.index, end), file: file4, above: code5.slice(Math.max(from, m.index - 1500), m.index) });
+    const from = Math.max(code6.lastIndexOf("}", m.index), code6.lastIndexOf(";", m.index), code6.lastIndexOf("{", m.index)) + 1;
+    out.push({ name: m[1], owner: classes.findLast((c2) => c2.start < m.index && m.index < c2.end)?.name ?? "", start: m.index, end, text: code6.slice(m.index, end), file: file4, above: code6.slice(Math.max(from, m.index - 1500), m.index) });
   }
   return out;
 }
@@ -51253,22 +51398,22 @@ async function findEntrances(root, isTest) {
   }
   for (const s of sources) try {
     limited(s.code.length * 4, () => {
-      const { code: code5, file: file4 } = s, list3 = fns.get(s);
+      const { code: code6, file: file4 } = s, list3 = fns.get(s);
       if (s.kind === "php") {
-        for (const m of code5.matchAll(/\bRoute::(?:[\w]+\([^;{]{0,300}?\)\s*->\s*)*(get|post|put|patch|delete|any|match|resource|apiResource)\s*\(/g)) {
-          const end = code5.indexOf(";", closing(code5, m.index + m[0].length - 1, 5e3)), all = code5.slice(m.index, end < 0 ? void 0 : end), path2 = /["']([^"']*)["']/.exec(all.slice(m[0].length).replace(/^\s*\[[^\]]*\]\s*,/, ""))?.[1] ?? "";
+        for (const m of code6.matchAll(/\bRoute::(?:[\w]+\([^;{]{0,300}?\)\s*->\s*)*(get|post|put|patch|delete|any|match|resource|apiResource)\s*\(/g)) {
+          const end = code6.indexOf(";", closing(code6, m.index + m[0].length - 1, 5e3)), all = code6.slice(m.index, end < 0 ? void 0 : end), path2 = /["']([^"']*)["']/.exec(all.slice(m[0].length).replace(/^\s*\[[^\]]*\]\s*,/, ""))?.[1] ?? "";
           const login2 = [...words2(all), ...around(s, m.index), ...loaded.get(file4) ?? []];
           const action = /\[\s*\\?(?:\w+\\)*(\w+)::class\s*,\s*["'](\w+)["']/.exec(all) ?? /\b(\w+)::class/.exec(all), target = action && (byName.get(action[2] ?? "__invoke") ?? []).find((f) => f.owner === action[1]);
           add(s, m.index, `${m[1].toUpperCase()} /${path2.replace(/^\//, "")}`, target ? target.text : all, { login: login2, ids: inPath(path2), changes: !/^(get)$/.test(m[1]) });
         }
         for (const f of list3) for (const m of f.above.matchAll(/#\[(?:\w+\\)*Route\(\s*(?:path:\s*)?["']([^"']*)["']([^\]]{0,300})/g)) {
           const own3 = [...`${f.above}
-${[...code5.matchAll(new RegExp(String.raw`((?:#\[[^\n]*\n\s*)*)(?:final\s+|abstract\s+)*class\s+${f.owner}\b`, "g"))][0]?.[1] ?? ""}`.matchAll(/IsGranted\(\s*["']?([\w:]+)/g)].map((x) => `IsGranted ${x[1]}`);
+${[...code6.matchAll(new RegExp(String.raw`((?:#\[[^\n]*\n\s*)*)(?:final\s+|abstract\s+)*class\s+${f.owner}\b`, "g"))][0]?.[1] ?? ""}`.matchAll(/IsGranted\(\s*["']?([\w:]+)/g)].map((x) => `IsGranted ${x[1]}`);
           add(s, f.start, `${/POST|PUT|PATCH|DELETE/.exec(m[2])?.[0] ?? "GET"} ${m[1]}`, f.text, { login: own3, ids: inPath(m[1]), offset: f.start });
         }
         if (laravel ? !/^public\//.test(file4) : included.has(file4)) return;
         const top = topLevel(s), pages = /\?>\s*<|^\s*<(?!\?)/.test(top);
-        if (/^#!/.test(code5) || /php_sapi_name\(\)\s*!==?\s*["']cli|PHP_SAPI\s*!==?\s*["']cli/.test(top) || !(pages || runs(top))) return;
+        if (/^#!/.test(code6) || /php_sapi_name\(\)\s*!==?\s*["']cli|PHP_SAPI\s*!==?\s*["']cli/.test(top) || !(pages || runs(top))) return;
         const login = [];
         const deep = (x, step, chain) => {
           for (const i of includes(x)) if (!chain.has(i.file)) {
@@ -51282,60 +51427,60 @@ ${[...code5.matchAll(new RegExp(String.raw`((?:#\[[^\n]*\n\s*)*)(?:final\s+|abst
         add(s, 0, `page /${file4}`, top, { login, offset: 0 });
       } else if (s.kind === "js") {
         const before = [...mounted.get(file4) ?? []];
-        const uses = [...code5.matchAll(/\b\w+\.(?:use|addHook)\s*\(/g)].map((m) => {
-          const args2 = code5.slice(m.index, closing(code5, m.index + m[0].length - 1, 2e3));
+        const uses = [...code6.matchAll(/\b\w+\.(?:use|addHook)\s*\(/g)].map((m) => {
+          const args2 = code6.slice(m.index, closing(code6, m.index + m[0].length - 1, 2e3));
           return { at: m.index, path: /\(\s*["'`]([^"'`]*)["'`]/.exec(args2)?.[1], checks: /preHandler|onRequest|=>|function/.test(args2) && !/preHandler|onRequest/.test(args2) ? [] : names(args2) };
         }).filter((u) => u.checks.length);
         const handler = (args2) => {
           const last = /(?:^|[\s,.(])([A-Za-z_]\w*)\s*\)?\s*\)$/.exec(args2)?.[1];
           return last && !/=>|function/.test(args2) ? (byName.get(last) ?? []).slice(0, 1).map((f) => f.text).join("") : "";
         };
-        for (const m of code5.matchAll(/\b(\w+)\.(get|post|put|patch|delete|del|all)\s*(?:<[^>()]{0,200}>)?\(\s*(["'`])([^"'`\n]{0,200})\3\s*,/g)) {
-          const whole = code5.slice(m.index, closing(code5, m.index + m[0].indexOf("("), 6e4));
-          if (!/^(\/|\*|$)/.test(m[4]) || /^(axios|http|https|client|api[cC]lient|request|supertest|agent|cache|redis|api|sdk|ky|got|superagent|\$)$/.test(m[1]) || /\bawait\s+$/.test(code5.slice(Math.max(0, m.index - 12), m.index)) || !(/=>|\bfunction\b/.test(whole) || /,\s*[\w.[\]]+\s*\)?\s*\)$/.test(whole))) continue;
+        for (const m of code6.matchAll(/\b(\w+)\.(get|post|put|patch|delete|del|all)\s*(?:<[^>()]{0,200}>)?\(\s*(["'`])([^"'`\n]{0,200})\3\s*,/g)) {
+          const whole = code6.slice(m.index, closing(code6, m.index + m[0].indexOf("("), 6e4));
+          if (!/^(\/|\*|$)/.test(m[4]) || /^(axios|http|https|client|api[cC]lient|request|supertest|agent|cache|redis|api|sdk|ky|got|superagent|\$)$/.test(m[1]) || /\bawait\s+$/.test(code6.slice(Math.max(0, m.index - 12), m.index)) || !(/=>|\bfunction\b/.test(whole) || /,\s*[\w.[\]]+\s*\)?\s*\)$/.test(whole))) continue;
           const head = whole.slice(0, Math.max(0, whole.search(/=>|\bfunction\b/)) || void 0);
           const login = [...before, ...uses.filter((u) => u.at < m.index && (!u.path || m[4].startsWith(u.path))).flatMap((u) => u.checks), ...names(head.slice(m[0].length))];
           add(s, m.index, `${m[2].toUpperCase()} ${m[4] || "/"}`, whole + handler(whole), { login, ids: inPath(m[4]), changes: !/get|all/.test(m[2]), offset: m.index });
         }
-        for (const m of code5.matchAll(/\.route\(\s*(["'`])([^"'`\n]{0,200})\1\s*\)/g)) for (let at = m.index + m[0].length, k = 0; k < 8; k++) {
-          const verb = /^\s*\.(get|post|put|patch|delete|all)\s*\(/.exec(code5.slice(at, at + 200));
+        for (const m of code6.matchAll(/\.route\(\s*(["'`])([^"'`\n]{0,200})\1\s*\)/g)) for (let at = m.index + m[0].length, k = 0; k < 8; k++) {
+          const verb = /^\s*\.(get|post|put|patch|delete|all)\s*\(/.exec(code6.slice(at, at + 200));
           if (!verb) break;
-          const from = at + verb[0].length - 1, end = closing(code5, from), args2 = code5.slice(from, end), inline = args2.search(/=>|\bfunction\b/);
+          const from = at + verb[0].length - 1, end = closing(code6, from), args2 = code6.slice(from, end), inline = args2.search(/=>|\bfunction\b/);
           add(s, at + verb[0].search(/\S/), `${verb[1].toUpperCase()} ${m[2]}`, args2 + handler(args2), { login: [...before, ...uses.filter((u) => u.at < m.index && (!u.path || m[2].startsWith(u.path))).flatMap((u) => u.checks), ...names(inline < 0 ? args2 : args2.slice(0, inline))], ids: inPath(m[2]), changes: !/get|all/.test(verb[1]), offset: from });
           at = end;
         }
         const next = /(?:^|\/)app\/(.*?)\/?route\.[jt]sx?$/.exec(file4)?.[1], api = /(?:^|\/)pages\/(api\/.*)\.[jt]sx?$/.exec(file4)?.[1];
-        if (next !== void 0) for (const m of code5.matchAll(/\bexport\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b/g)) {
+        if (next !== void 0) for (const m of code6.matchAll(/\bexport\s+(?:async\s+)?(?:function|const)\s+(GET|POST|PUT|PATCH|DELETE)\b/g)) {
           const f = list3.find((x) => x.name === m[1] && Math.abs(x.start - m.index) < 40);
-          add(s, m.index, `${m[1]} /${next.replace(/\([^)]*\)\//g, "")}`, f?.text ?? code5.slice(m.index, m.index + 3e3), { login: names(/^[^\n{]{0,200}/.exec(code5.slice(m.index))[0]), ids: [...next.matchAll(/\[\.{0,3}(\w+)\]/g)].map((x) => x[1]), changes: m[1] !== "GET", offset: m.index });
+          add(s, m.index, `${m[1]} /${next.replace(/\([^)]*\)\//g, "")}`, f?.text ?? code6.slice(m.index, m.index + 3e3), { login: names(/^[^\n{]{0,200}/.exec(code6.slice(m.index))[0]), ids: [...next.matchAll(/\[\.{0,3}(\w+)\]/g)].map((x) => x[1]), changes: m[1] !== "GET", offset: m.index });
         }
-        if (api) add(s, Math.max(0, code5.indexOf("export default")), `any /${api}`, code5, { ids: [...api.matchAll(/\[\.{0,3}(\w+)\]/g)].map((x) => x[1]), offset: 0 });
-        if (/^\s*["']use server["']/.test(code5)) for (const m of code5.matchAll(/\bexport\s+(?:async\s+function|const)\s+(\w+)/g)) {
+        if (api) add(s, Math.max(0, code6.indexOf("export default")), `any /${api}`, code6, { ids: [...api.matchAll(/\[\.{0,3}(\w+)\]/g)].map((x) => x[1]), offset: 0 });
+        if (/^\s*["']use server["']/.test(code6)) for (const m of code6.matchAll(/\bexport\s+(?:async\s+function|const)\s+(\w+)/g)) {
           const f = list3.find((x) => x.name === m[1]);
           if (f) add(s, m.index, `server action ${m[1]}`, f.text, { changes: true, offset: f.start });
         }
         for (const f of list3) for (const m of f.above.matchAll(/@(Get|Post|Put|Patch|Delete|All)\(\s*(?:["'`]([^"'`]*)["'`])?/g)) {
-          const cls = f.owner ? new RegExp(String.raw`((?:@\w+\([^)]*\)\s*)*)(?:export\s+)?(?:default\s+)?class\s+${f.owner}\b`).exec(code5)?.[1] ?? "" : "", guards = [...`${cls}
+          const cls = f.owner ? new RegExp(String.raw`((?:@\w+\([^)]*\)\s*)*)(?:export\s+)?(?:default\s+)?class\s+${f.owner}\b`).exec(code6)?.[1] ?? "" : "", guards = [...`${cls}
 ${f.above}`.matchAll(/UseGuards\(([^)]*)\)/g)].map((x) => `UseGuards ${x[1].trim()}`);
           add(s, f.start, `${m[1].toUpperCase()} /${[/Controller\(\s*["'`]([^"'`]*)/.exec(cls)?.[1], m[2]].filter(Boolean).join("/")}`, f.text, { login: guards, ids: inPath(m[2] ?? ""), changes: !/Get|All/.test(m[1]), offset: f.start });
         }
-        if (/(^|\/)(middleware|proxy)\.[jt]s$/.test(file4) && KNOWS.js.test(code5)) notes.add(`${file4} looks at the login too. Check for which addresses it runs.`);
+        if (/(^|\/)(middleware|proxy)\.[jt]s$/.test(file4) && KNOWS.js.test(code6)) notes.add(`${file4} looks at the login too. Check for which addresses it runs.`);
       } else if (s.kind === "py") {
-        const wide = [...code5.matchAll(/\b(?:APIRouter|FastAPI|Blueprint)\s*\(/g)].flatMap((m) => names(code5.slice(m.index, closing(code5, m.index + m[0].length - 1, 2e3))));
+        const wide = [...code6.matchAll(/\b(?:APIRouter|FastAPI|Blueprint)\s*\(/g)].flatMap((m) => names(code6.slice(m.index, closing(code6, m.index + m[0].length - 1, 2e3))));
         for (const f of list3) if (/@\w+\.before_request/.test(f.above)) wide.push(...evidence(s, f.text).login.map((l) => `${l} before every request`));
         for (const f of list3) for (const m of f.above.matchAll(/@\w+(?:\.\w+)*\.(route|get|post|put|patch|delete|api_route)\s*\(\s*[rf]?["']([^"']*)["']([^@]{0,400})/g)) {
           const how = m[1] === "route" || m[1] === "api_route" ? /POST|PUT|PATCH|DELETE/.exec(m[3])?.[0] ?? "GET" : m[1].toUpperCase();
           const params = f.text.slice(0, closing(f.text, f.text.indexOf("("), 5e3));
           add(s, f.start, `${how} ${m[2]}`, f.text, { login: [...wide, ...names(f.above.replace(/@\w+(\.\w+)*\.(route|get|post|put|patch|delete|api_route)/g, " ")), ...names(params.slice(params.indexOf("(")))], ids: inPath(m[2]), changes: how !== "GET", offset: f.start });
         }
-        for (const m of code5.matchAll(/\b(?:add_url_rule|register_view)\s*\(/g)) {
-          const args2 = code5.slice(m.index, closing(code5, m.index + m[0].length - 1, 3e3)), view = /view_func\s*=\s*(?:\w+\.)*?(\w+)\s*(?:\.as_view|[,)])/.exec(args2)?.[1], paths = [...args2.matchAll(/["'](\/[^"']*)["']/g)].map((x) => x[1]);
+        for (const m of code6.matchAll(/\b(?:add_url_rule|register_view)\s*\(/g)) {
+          const args2 = code6.slice(m.index, closing(code6, m.index + m[0].length - 1, 3e3)), view = /view_func\s*=\s*(?:\w+\.)*?(\w+)\s*(?:\.as_view|[,)])/.exec(args2)?.[1], paths = [...args2.matchAll(/["'](\/[^"']*)["']/g)].map((x) => x[1]);
           const f = view ? list3.find((x) => x.name === view) : void 0;
           if (!f || !paths.length) continue;
           const deco = /\bdecorators\s*=\s*[[(]/.exec(f.text), decorators = deco ? f.text.slice(deco.index, closing(f.text, deco.index + deco[0].length - 1, 3e3)) : "";
           add(s, f.start, `any ${paths[0]}`, f.text, { login: [...wide, ...names(f.above), ...names(decorators)], ids: inPath(paths[0]), offset: f.start });
         }
-        if (/\burlpatterns\b/.test(code5)) for (const m of code5.matchAll(/\b(?:re_)?path\s*\(\s*r?["']([^"']*)["']\s*,\s*((?:\w+\()?)(?:\w+\.)*?(\w+)(\.as_view)?\s*[(,)]/g)) {
+        if (/\burlpatterns\b/.test(code6)) for (const m of code6.matchAll(/\b(?:re_)?path\s*\(\s*r?["']([^"']*)["']\s*,\s*((?:\w+\()?)(?:\w+\.)*?(\w+)(\.as_view)?\s*[(,)]/g)) {
           if (m[3] === "include" || /^include\(/.test(m[2])) continue;
           const folder = posix3.dirname(file4), near = (x) => (x.file.startsWith(folder) ? 2 : 0) + (/views?\b/.test(x.file) ? 1 : 0), f = (byName.get(m[3]) ?? []).filter((x) => x.file.endsWith(".py") && !x.owner).sort((a, b) => near(b) - near(a))[0];
           const target = f && bySource.get(f.file);
@@ -51347,8 +51492,8 @@ ${f.above}`.matchAll(/UseGuards\(([^)]*)\)/g)].map((x) => `UseGuards ${x[1].trim
           const drf = /permission_classes\s*=\s*[[(]([^\])]*)/.exec(f.text)?.[1]?.trim();
           add(target, f.start, `any /${m[1]}`, f.text, { login: [...names(m[2]), ...names(f.above), ...mixins, ...drf && !/AllowAny/.test(drf) ? [`permission_classes ${drf}`] : []], ids: inPath(m[1]), offset: f.start });
         }
-        if (/\bMIDDLEWARE\b/.test(code5) && /LoginRequiredMiddleware/.test(code5)) notes.add("LoginRequiredMiddleware is on, so Django asks for a login everywhere except where a view says otherwise.");
-        if (/DEFAULT_PERMISSION_CLASSES/.test(code5)) notes.add(`${file4} sets DEFAULT_PERMISSION_CLASSES for all API views.`);
+        if (/\bMIDDLEWARE\b/.test(code6) && /LoginRequiredMiddleware/.test(code6)) notes.add("LoginRequiredMiddleware is on, so Django asks for a login everywhere except where a view says otherwise.");
+        if (/DEFAULT_PERMISSION_CLASSES/.test(code6)) notes.add(`${file4} sets DEFAULT_PERMISSION_CLASSES for all API views.`);
       }
     });
   } catch {
@@ -51379,8 +51524,11 @@ var JS = /\.([cm]?[jt]s|[jt]sx)$/i;
 var PHP = /\.(php|phtml|inc)$/i;
 var canCarry = (file4) => JS.test(file4) || /\.py$/i.test(file4);
 var isPhp = (file4) => PHP.test(file4);
+var TYPED = /\.(java|cs|go)$/i;
+var isTyped = (file4) => TYPED.test(file4);
+var typedMay = (text3) => /\b(execute\w*|query\w*|update|batchUpdate|addBatch|prepare\w*|create\w*Query|exec|sql|resolve|uri|exchange|(get|post|patch)For\w+|headForHeaders|Query\w*|Exec\w*|Prepare\w*|Raw|MustExec|Where|Order|Having|Group|Get\w*|Select|Post\w*|Head|Put\w*|Patch\w*|Delete\w*|Download\w*|Open\w*|Read\w*|Write\w*|Append\w*|Create\w*|Remove\w*|Mkdir\w*|Rename|Copy|Move|ServeFile|SendFile|File|PhysicalFile|Start|Command\w*|NewRequest\w*|ExecuteSql\w*|FromSqlRaw|SqlQuery\w*|UploadString|EnumerateFiles)\s*(<[^()]{0,80}>)?\(|\bnew\s+[\w.]*(ProcessBuilder|ProcessStartInfo|File\w*|\w*Command|\w*DataAdapter|StreamWriter|DirectoryInfo|RandomAccessFile|URL|HttpRequestMessage|PhysicalFileResult)\s*[({]|\b(Paths\.get|Path\.of)\(|\.(CommandText|Arguments|FileName)\s*=/.test(text3);
 var phpMay = (text3) => /\bfunction\b[^(){}]{0,100}\([^()]{0,1000}\$/i.test(text3) && /["']\s{0,20}(select\b[\s\S]{1,2000}\bfrom|update\b[\s\S]{1,500}\bset|delete\s+from|insert\s+(ignore\s+)?into|replace\s+into)\s|(?:->|::|\b)(?:query|exec|executeQuery|executeStatement|createQuery|multi_query|real_query|get_(?:results|row|var|col)|prepare|raw|\w{1,20}Raw|select|selectOne|statement|unprepared|mysqli_(?:multi_)?query|pg_query|shell_exec|system|passthru|popen|proc_open|eval|write|setBody|setContent|response|Response|file|readfile|file_get_contents|file_put_contents|parse_ini_file|simplexml_load_file|highlight_file|fopen|unlink|copy|rename|mkdir|rmdir|opendir|scandir|glob|gz\w+|readgzfile|zip_open|chmod|chown|chgrp|symlink|link|readlink|tempnam|move_uploaded_file|show_source|opcache_compile_file)\s{0,9}\([^;]{0,1000}\$|\b(?:echo|print|exit|die|include|include_once|require|require_once)\b[^;]{0,1000}\$/i;
-var mayCarry = (file4, text3) => PHP.test(file4) ? phpMay(text3) : (JS.test(file4) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text3);
+var mayCarry = (file4, text3) => TYPED.test(file4) ? typedMay(text3) : PHP.test(file4) ? phpMay(text3) : (JS.test(file4) ? /\$where\b|\b(exec\w*|spawn\w*|eval|Function|runIn\w+|Script|query|raw|\w+Raw\w*|unsafe|all|get|run|each|prepare|fetch|got|axios|needle|superagent|request|https?|undici|ky|\w*(File|Stream|readdir|unlink|rm|open)\w*|download)\s*(<[^()]{0,80}>)?\(/ : /\b(system|popen|getoutput|getstatusoutput|create_subprocess_shell|run|call|check_call|check_output|Popen|eval|exec|execute\w*|raw|read_sql\w*|exec_driver_sql|text|RawSQL|get|post|put|patch|delete|head|request|stream|urlopen|urlretrieve|open|send_file|FileResponse|remove|unlink|listdir|rmdir|makedirs|mkdir|rmtree)\s*\(/).test(text3);
 var plainFunctions = (text3) => [...text3.matchAll(/(?<![\w$>:\\])function\s+&?\s*(\w+)\s*\(/g)].map((m) => m[1].toLowerCase());
 function phpNames(texts) {
   const out = /* @__PURE__ */ new Map(), add = (k, f) => {
@@ -51416,14 +51564,99 @@ function phpImports(file4, text3, names) {
     for (const f of near(exact2.length ? exact2 : list3)) out.add(f);
   };
   for (const m of text3.matchAll(/(?<![\w$\\>])(?:new\s+)?\\?((?:\w+\\)*[A-Za-z_]\w*)\s*(\(|::|\s\$\w)/g)) {
-    const last = m[1].split("\\").at(-1).toLowerCase(), call3 = m[2] === "(" && !/^new\b/.test(m[0]);
-    if (call3) {
+    const last = m[1].split("\\").at(-1).toLowerCase(), call4 = m[2] === "(" && !/^new\b/.test(m[0]);
+    if (call4) {
       for (const f of near(names.get(`${last}()`))) out.add(f);
       continue;
     }
     ofClass(last);
   }
   for (const m of text3.matchAll(/\b(?:extends|use|implements)\s+\\?([\w\\]+)/g)) ofClass(m[1].split("\\").at(-1).toLowerCase());
+  out.delete(file4);
+  return [...out];
+}
+var put = (m, k, v) => {
+  const s = m.get(k);
+  if (s) s.add(v);
+  else m.set(k, /* @__PURE__ */ new Set([v]));
+};
+var goBody = (text3, from) => text3.slice(from, closing(text3, from, 4e3));
+function typedNames(texts) {
+  const files = /* @__PURE__ */ new Map(), folders2 = /* @__PURE__ */ new Map(), behind2 = /* @__PURE__ */ new Map(), parents = /* @__PURE__ */ new Map(), add = (k, f) => {
+    const l = files.get(k);
+    if (!l) files.set(k, [f]);
+    else if (l.at(-1) !== f) l.push(f);
+  };
+  const methods = /* @__PURE__ */ new Map(), interfaces = [];
+  for (const [f, text3] of texts) {
+    if (/\.go$/i.test(f)) {
+      const dir = posix4.dirname(f);
+      add(dir, f);
+      put(folders2, posix4.basename(dir), dir);
+      for (const m of text3.matchAll(/^func[ \t]*\([ \t]*(?:\w+[ \t]+)?\*?(\w+)[^)\n]{0,100}\)[ \t]*(\w+)/gm)) {
+        const k = `${dir}:${m[1]}`, o = methods.get(k) ?? { type: m[1], has: /* @__PURE__ */ new Set(), files: /* @__PURE__ */ new Set() };
+        o.has.add(m[2]);
+        o.files.add(f);
+        methods.set(k, o);
+      }
+      for (const m of text3.matchAll(/\btype[ \t]+(\w+)[ \t]+interface[ \t]*(?=\{)/g)) {
+        const asks = [...goBody(text3, m.index + m[0].length).matchAll(/[{;\n][ \t]*([A-Za-z_]\w*)\(/g)].map((x) => x[1]);
+        if (asks.length) interfaces.push({ name: m[1], file: f, asks });
+      }
+    } else for (const m of text3.matchAll(/\b(?:class|interface|record|struct)\s+(\w+)\s*([^{;]{0,600})/g)) {
+      add(m[1], f);
+      const head = m[2].replace(/^\([^)]{0,400}\)/, "").replace(/<[^<>]{0,200}>/g, "").replace(/<[^<>]{0,200}>/g, "").replace(/\bwhere\b[\s\S]*/, "");
+      for (const p of /\bextends\b|\bimplements\b|^\s*:/.test(head) ? head.match(/\b[A-Z]\w*(?!\w|\.)/g) ?? [] : []) {
+        put(behind2, p, f);
+        put(parents, m[1], p);
+      }
+    }
+  }
+  const having = /* @__PURE__ */ new Map();
+  for (const o of methods.values()) for (const h of o.has) {
+    const l = having.get(h);
+    if (l) l.push(o);
+    else having.set(h, [o]);
+  }
+  for (const i of interfaces.slice(0, 5e3)) {
+    const fit = (having.get(i.asks[0]) ?? []).slice(0, 500).filter((o) => i.asks.every((a) => o.has.has(a)));
+    if (fit.length <= 5) for (const o of fit) {
+      put(parents, o.type, i.name);
+      for (const x of o.files) put(behind2, `${i.file}:`, x);
+    }
+  }
+  return { files, folders: folders2, behind: behind2, parents };
+}
+var sharedPath = (x, y) => {
+  const a = x.split("/"), b = y.split("/");
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n++;
+  return n;
+};
+var goFolder = (path2, names, file4) => {
+  const p = path2.split("/").reverse(), same3 = (d) => {
+    const q = d.split("/").reverse();
+    let n = 0;
+    while (n < q.length && q[n] === p[n]) n++;
+    return n;
+  };
+  return [...names.folders.get(p[0]) ?? []].map((d) => ({ d, n: same3(d), near: sharedPath(d, file4) })).filter((x) => x.n > 1 || x.n === x.d.split("/").length || x.near > 0).sort((a, b) => b.n - a.n || b.near - a.near)[0]?.d;
+};
+function typedImports(file4, text3, names) {
+  const out = /* @__PURE__ */ new Set();
+  if (/\.go$/i.test(file4)) {
+    for (const f of names.files.get(posix4.dirname(file4)) ?? []) out.add(f);
+    for (const m of text3.matchAll(/"([\w.~/-]{1,200})"/g)) if (m[1].includes("/")) {
+      const d = goFolder(m[1], names, file4);
+      if (d) for (const f of names.files.get(d)) out.add(f);
+    }
+    for (const f of [...out, file4]) for (const x of names.behind.get(`${f}:`) ?? []) out.add(x);
+  } else for (const w of new Set(text3.match(/\b[A-Z]\w*/g))) {
+    const list3 = (names.files.get(w) ?? []).filter((f) => posix4.extname(f) === posix4.extname(file4)), best = Math.max(0, ...list3.map((f) => sharedPath(f, file4))), near = list3.filter((f) => sharedPath(f, file4) === best);
+    if (near.length && near.length <= 3) for (const f of near) out.add(f);
+    const more = near.length ? [...names.behind.get(w) ?? []] : [];
+    if (more.length <= 5) for (const f of more) out.add(f);
+  }
   out.delete(file4);
   return [...out];
 }
@@ -51522,13 +51755,42 @@ var COMMON_NAME = /^(get|find|first|all|value|load|fetch|read|call|invoke|make|c
 var word = (s) => s.replace(/\W/g, "").toLowerCase();
 function rightObject(text3, line, c2, file4 = "") {
   if (PHP.test(c2.file)) return rightPhp(text3, line, c2, file4);
-  const before = text3.split("\n").slice(Math.max(0, line - 6), line).join("\n"), call3 = [...before.matchAll(new RegExp(String.raw`(?:([A-Za-z_$][\w$]*)\s*(?:\(\s*\))?\s*[?!]?\.\s*)?(?<![\w$])${c2.name}\s*\(`, "g"))].at(-1), object3 = call3?.[1];
+  const before = text3.split("\n").slice(Math.max(0, line - 6), line).join("\n"), call4 = [...before.matchAll(new RegExp(String.raw`(?:([A-Za-z_$][\w$]*)\s*(?:\(\s*\))?\s*[?!]?\.\s*)?(?<![\w$])${c2.name}\s*\(`, "g"))].at(-1), object3 = call4?.[1];
   if (!object3) return true;
   const made = new RegExp(String.raw`(?<![\w$.])${object3.replaceAll("$", "\\$")}\s*(?::[^=\n]{1,80})?=\s*(?:await\s+)?(new\s+)?([A-Z]\w*)\s*\(`).exec(text3);
   if (made && c2.owner) return made[2] === c2.owner;
   if (!COMMON_NAME.test(c2.name)) return true;
   const stem = posix4.basename(c2.file).replace(/\.\w+$/, ""), own3 = [c2.owner, stem === "index" || stem === "__init__" ? posix4.basename(posix4.dirname(c2.file)) : stem, stem.split(".")[0]].map(word).filter((w) => w.length > 1), o = word(object3);
   return own3.some((w) => o.includes(w) || o.length > 3 && w.includes(o) && !/^(service|model|client|repo|repository|controller|manager|database|store)$/.test(o));
+}
+function rightTyped(text3, line, c2, file4, names) {
+  const go3 = /\.go$/i.test(file4), before = text3.split("\n").slice(Math.max(0, line - 6), line).join("\n");
+  const calls2 = [...before.matchAll(new RegExp(String.raw`(?:([A-Za-z_]\w*)\s*(?:\(\s*\))?\s*[?!]?\.\s*)?(?<!\w)${c2.name}\s*\(`, "g"))].filter((m) => !(go3 ? /\bfunc\s*(\([^()\n]*\)\s*)?$/ : /\b(?!return\b|await\b|else\b|throw\b)\w+[\])>]?\s+$/).test(before.slice(0, m.index)) || !!m[1]), object3 = calls2.at(-1)?.[1];
+  if (!calls2.length) return false;
+  const bare = (t) => t.replace(/^I(?=[A-Z])/, "").replace(/(Impl|Interface)$/, "").toLowerCase();
+  const related = (t) => t === c2.owner || !!names.parents.get(c2.owner)?.has(t) || !!names.parents.get(t)?.has(c2.owner) || bare(t) === bare(c2.owner);
+  const sameClass = () => file4 === c2.file || new RegExp(String.raw`(?:\bextends\b|:)[^{;]{0,200}\b${c2.owner}\b`).test(text3);
+  if (!object3) return go3 ? !c2.owner && posix4.dirname(file4) === posix4.dirname(c2.file) : sameClass();
+  if (/^(this|base|super)$/.test(object3)) return sameClass();
+  if (go3 && !c2.owner) {
+    const as = new RegExp(String.raw`^\s*(?:import\s+)?${object3}\s+"([^"\n]{1,200})"`, "m").exec(text3)?.[1];
+    return as ? goFolder(as, names, file4) === posix4.dirname(c2.file) : posix4.basename(posix4.dirname(c2.file)) === object3 || new RegExp(String.raw`^package\s+${object3}\b`, "m").test(text3) === false && posix4.basename(posix4.dirname(c2.file)).replace(/^go-|-go$/g, "") === object3;
+  }
+  if (object3 === c2.owner) return true;
+  if (!go3 && names.files.has(object3)) return related(object3);
+  const types = /* @__PURE__ */ new Set(), find = (re) => {
+    for (const m of text3.matchAll(new RegExp(re, "g"))) types.add(m[1]);
+  };
+  if (go3) {
+    find(String.raw`(?<![\w.])${object3}\s+\*?(?:\w+\.)?([A-Za-z]\w*)(?=\s*[,)\n}\x60/])`);
+    find(String.raw`(?<![\w.])${object3}\s*(?:,\s*\w+\s*)?:?=\s*&?(?:\w+\.)?(?:New)?([A-Z]\w*)\s*[({]`);
+  } else {
+    find(String.raw`(?<![\w.])(?:\w+\.)*([A-Z]\w*)(?:<[^;(){}]{0,200}>)?\??\s+${object3}\s*[;=,){]`);
+    find(String.raw`(?<![\w.])${object3}\s*=\s*new\s+(?:\w+\.)*([A-Z]\w*)`);
+  }
+  if (types.size) return [...types].some(related);
+  const o = word(object3), own3 = bare(c2.owner);
+  return !COMMON_NAME.test(c2.name) || o.includes(own3) || o.length > 3 && own3.includes(o);
 }
 function rightPhp(text3, line, c2, file4) {
   const lines = text3.split("\n"), before = lines.slice(Math.max(0, line - 6), line).join("\n"), last = before.lastIndexOf("\n") + 1, own3 = c2.owner.toLowerCase();
@@ -51556,17 +51818,19 @@ function rightPhp(text3, line, c2, file4) {
 }
 function carriersFrom(file4, source, found) {
   if (!found.length) return [];
-  const kind2 = JS.test(file4) ? "js" : PHP.test(file4) ? "php" : "py", code5 = withoutComments(source, kind2), list3 = functionsOf({ file: file4, kind: kind2, code: code5 }), starts = [0];
-  for (let i = code5.indexOf("\n"); i >= 0; i = code5.indexOf("\n", i + 1)) starts.push(i + 1);
+  const typed = /\.java$/i.test(file4) ? "java" : /\.cs$/i.test(file4) ? "cs" : /\.go$/i.test(file4) ? "go" : void 0, kind2 = typed ?? (JS.test(file4) ? "js" : PHP.test(file4) ? "php" : "py"), code6 = withoutComments(source, kind2), list3 = functionsOf({ file: file4, kind: kind2, code: code6 }), starts = [0];
+  for (let i = code6.indexOf("\n"); i >= 0; i = code6.indexOf("\n", i + 1)) starts.push(i + 1);
   const out = /* @__PURE__ */ new Map();
   for (const f of found) {
     const at = (starts[f.line - 1] ?? 0) + f.col - 1, given = (kind2 === "php" ? /^\$\w+$/ : /^\w+$/).test(f.given) ? new RegExp(String.raw`(?<![\w$.])${f.given.replace("$", "\\$")}(?![\w$])`) : void 0;
     if (!given) continue;
-    const place = (x) => parameters(x.text).filter((p, i) => kind2 !== "py" || p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))).findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]));
+    const place = (x) => typed ? parameters(x.text.slice(Math.max(0, x.text.search(new RegExp(String.raw`\b${x.name}\s*[(<\[]`))))).findIndex((p) => (typed === "go" ? /^\w+/.exec(p)?.[0] : /(\w+)\s*$/.exec(p.split("=")[0])?.[1]) === f.given) : parameters(x.text).filter((p, i) => kind2 !== "py" || p !== "*" && p !== "/" && !(i === 0 && /^(self|cls)$/.test(p))).findIndex((p) => given.test(p.startsWith("{") ? p : p.replace(/^(?:@\w+\([^)]*\)\s*)?(?:(?:private|public|protected|readonly)\s+)*/, "").split(/[:=]/)[0]));
     const fn = list3.filter((x) => x.start <= at && at < x.end && !/^\s*class\b/.test(x.text)).sort((a, b) => b.start - a.start).find((x) => place(x) >= 0), n = fn ? place(fn) : -1;
     if (kind2 === "php" && fn && /^(?:(?:private|public|protected|readonly)\s+)*\??(int|float|bool)\s/i.test(parameters(fn.text)[n])) continue;
     if (!fn || n > 7 || !/^[A-Za-z_]\w*$/.test(fn.name) || /^(constructor|__\w+__)$/.test(fn.name)) continue;
-    out.set(`${f.kind}|${fn.name}|${n}|${fn.owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file: file4, owner: fn.owner });
+    const owner = typed === "go" ? /^func[ \t]*\([ \t]*(?:\w+[ \t]+)?\*?(\w+)/.exec(fn.text)?.[1] ?? "" : fn.owner;
+    if (typed && typed !== "go" && fn.name === owner) continue;
+    out.set(`${f.kind}|${fn.name}|${n}|${owner}`, { kind: f.kind, name: fn.name, at: n, param: f.given, file: file4, owner });
   }
   return [...out.values()].sort((a, b) => `${a.kind}|${a.name}|${a.at}` < `${b.kind}|${b.name}|${b.at}` ? -1 : 1);
 }
@@ -51638,28 +51902,28 @@ function rate(meta4, severity) {
 }
 var clean2 = (p) => (process.platform === "win32" ? p.replaceAll("\\", "/") : p).replace(/^\.\//, "");
 var NEEDS_MODULE = { "path-join-resolve-traversal": "path", "node-postgres-sqli": "pg", "node-mssql-sqli": "mssql", "node-knex-sqli": "knex" };
-function cannotMatch(rule, text3) {
-  const name = NEEDS_MODULE[rule.split(".").at(-1)];
+function cannotMatch(rule2, text3) {
+  const name = NEEDS_MODULE[rule2.split(".").at(-1)];
   return !!name && !new RegExp(String.raw`(?:\brequire\s{0,9}\(\s{0,9}|\bfrom\s{0,9}|\bimport\s{0,9}\(?\s{0,9})["'\x60](?:node:)?${name}["'\x60]`).test(text3);
 }
 var outOfTime = (report2) => [
   ...(report2.errors ?? []).filter((e) => e.path && /timeout/i.test(String([e.type].flat()[0]))).map((e) => ({ file: clean2(String(e.path)) })),
   ...(report2.time?.fixpoint_timeouts ?? []).flatMap((e) => {
     if (!e.location?.path) return [];
-    const rule = /\[rules: 1, first: ([\w.-]+)\]/.exec(String(e.message ?? ""))?.[1];
-    return [{ file: clean2(String(e.location.path)), ...e.location.start?.line ? { line: e.location.start.line } : {}, ...rule ? { rule } : {} }];
+    const rule2 = /\[rules: 1, first: ([\w.-]+)\]/.exec(String(e.message ?? ""))?.[1];
+    return [{ file: clean2(String(e.location.path)), ...e.location.start?.line ? { line: e.location.start.line } : {}, ...rule2 ? { rule: rule2 } : {} }];
   })
 ];
-function harmless(rule, lines, text3) {
-  if (/missing-integrity$/.test(rule)) {
+function harmless(rule2, lines, text3) {
+  if (/missing-integrity$/.test(rule2)) {
     const tag2 = /<(script|link)\b[^>]*/i.exec(lines);
     return !!tag2 && tag2[1].toLowerCase() === "link" && !/\brel\s*=\s*["']?[^"'>]*(stylesheet|preload)/i.test(tag2[0]);
   }
-  if (/raw-html-format$/.test(rule) && /\bescape\(/.test(lines)) return true;
-  if (/path-join-resolve-traversal$/.test(rule) && /\bbasename\(/.test(lines)) return true;
-  if (/django-no-csrf-token$/.test(rule)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b|\{\s*S_FORM_TOKEN|csrf_field\(|@csrf\b|wp_nonce_field|<form\b[^>]*\bmethod\s*=\s*["']?get\b/i.test(lines);
-  if (/tainted-sql-string$/.test(rule)) return /<\/?[a-z][a-z0-9]*[\s>]/i.test(lines) && !/\b(select\b(?!\s*>)[^<>]*\bfrom|insert\s+(ignore\s+)?into|replace\s+into|update\b[^<>]*\bset|delete\s+from|(create|alter|drop|truncate)\s+(table|database|view|index|user)|union\s+(all\s+)?select|where\b[^<>]*(=|\blike\b|\bin\b))/i.test(lines);
-  if (/use-defused-xml$/.test(rule)) return !/\b(fromstring|fromstringlist|parse|parseString|iterparse|XML|XMLID|XMLParser|XMLPullParser|make_parser)\s*\(/.test(text3);
+  if (/raw-html-format$/.test(rule2) && /\bescape\(/.test(lines)) return true;
+  if (/path-join-resolve-traversal$/.test(rule2) && /\bbasename\(/.test(lines)) return true;
+  if (/django-no-csrf-token$/.test(rule2)) return /\{[{%]\s*csrf_token\s*[%}]\}|<input\b[^>]{0,300}\bname\s*=\s*["']?[\w-]*(csrf|xsrf|_token\b|authenticity_token)|\{\{\s*form\.(hidden_tag|csrf_token)\b|\{\s*S_FORM_TOKEN|csrf_field\(|@csrf\b|wp_nonce_field|<form\b[^>]*\bmethod\s*=\s*["']?get\b/i.test(lines);
+  if (/tainted-sql-string$/.test(rule2)) return /<\/?[a-z][a-z0-9]*[\s>]/i.test(lines) && !/\b(select\b(?!\s*>)[^<>]*\bfrom|insert\s+(ignore\s+)?into|replace\s+into|update\b[^<>]*\bset|delete\s+from|(create|alter|drop|truncate)\s+(table|database|view|index|user)|union\s+(all\s+)?select|where\b[^<>]*(=|\blike\b|\bin\b))/i.test(lines);
+  if (/use-defused-xml$/.test(rule2)) return !/\b(fromstring|fromstringlist|parse|parseString|iterparse|XML|XMLID|XMLParser|XMLPullParser|make_parser)\s*\(/.test(text3);
   return false;
 }
 async function scanSource(root, isTest, change) {
@@ -51668,7 +51932,7 @@ async function scanSource(root, isTest, change) {
   const nested = await nestedRepos(root);
   const [{ files: all, gaps }, changed2] = await Promise.all([projectFiles(root, nested), change && changedFiles(root, nested, change)]);
   for (const { path: path2 } of changed2?.staged ?? []) if (CODE.test(path2)) gaps.push({ file: rel(root, path2), reason: "the staged version differs from the file on disk; only the file on disk was checked" });
-  const helpers = /* @__PURE__ */ new Set(), short2 = /* @__PURE__ */ new Set(), takers = [], visited = [], phpVisited = [], hashes = /* @__PURE__ */ new Map();
+  const helpers = /* @__PURE__ */ new Set(), short2 = /* @__PURE__ */ new Set(), takers = [], visited = [], phpVisited = [], typedVisited = [], hashes = /* @__PURE__ */ new Map();
   const unknown2 = /* @__PURE__ */ new Map(), keepers = [];
   let input2 = false;
   let generated = 0, thirdParty = 0, tests = 0;
@@ -51708,6 +51972,7 @@ async function scanSource(root, isTest, change) {
         return [];
       }
       if (limited(text3.length, () => readsVisitor(file4, text3))) visited.push(path2);
+      if (isTyped(file4) && limited(text3.length, () => readsTyped(file4, text3))) typedVisited.push(path2);
       if (/\.(php|phtml|inc)$/i.test(file4)) limited(text3.length, () => {
         for (const name of escapers(text3)) helpers.add(name);
         for (const name of shortPassers(text3)) short2.add(name);
@@ -51833,17 +52098,18 @@ async function scanSource(root, isTest, change) {
       const kept = (id) => [...new Set((found?.results ?? []).filter((r) => String(r.check_id).split(".").at(-1) === id).map((r) => String(r.extra?.message).replace(/["'$]/g, "")))].filter((n) => /^\w{1,60}$/.test(n)).sort().slice(0, 500);
       return { prints: names("prints"), namesFile: names("names-file"), session: kept("session"), included: kept("global").filter((n) => wanted.has(n)) };
     };
-    const followed2 = async (php) => {
-      const mine = php ? isPhp : canCarry, tag2 = php ? "-php" : "", escape2 = [...helpers].sort();
-      const start2 = (php ? phpVisited : visited).filter((p) => mine(p)).map((p) => rel(root, p));
+    const followed3 = async (php, typed = false) => {
+      const mine = php ? isPhp : typed ? isTyped : canCarry, tag2 = php ? "-php" : typed ? "-typed" : "", escape2 = [...helpers].sort();
+      const start2 = (php ? phpVisited : typed ? typedVisited : visited).filter((p) => mine(p)).map((p) => rel(root, p));
       if (!start2.length) return [];
       const files = new Set(all.map((p) => rel(root, p)).filter((f) => mine(f) && !/(^|\/)(node_modules|vendor|\.venv|venv|site-packages)\//.test(f) && !/\.min\.\w+$|\.d\.ts$/.test(f) && !isTest(f)));
       const ends = Map.groupBy(files, (f) => f.slice(f.lastIndexOf("/") + 1)), loads = /* @__PURE__ */ new Map();
-      const names = php && phpNames(new Map((await mapLimit([...files].slice(0, 2e4), 16, async (f) => {
+      const sources = php || typed ? new Map((await mapLimit([...files].slice(0, 2e4), 16, async (f) => {
         const text3 = await textOf(f);
         return text3.length > MAX_FILE2 ? [] : [[f, text3]];
-      })).flat()));
-      const importing = (f, text3) => names ? phpImports(f, text3, names) : importsOf(f, text3, files, ends);
+      })).flat()) : void 0, size = sources ? [...sources.values()].reduce((n, t) => n + t.length, 0) : 0;
+      const names = php && phpNames(sources), types = typed ? limited(size, () => typedNames(sources)) : void 0;
+      const importing = (f, text3) => types ? typedImports(f, text3, types) : names ? phpImports(f, text3, names) : importsOf(f, text3, files, ends);
       const loadsOf = async (f) => {
         if (!loads.has(f)) {
           const text3 = await textOf(f);
@@ -51886,7 +52152,7 @@ async function scanSource(root, isTest, change) {
         return mayCarry(f, await textOf(f)) ? [f] : [];
       })).flat();
       if (!may.length) return [];
-      const direct = await carriers((await round(`carry${tag2}`, may.map(path2), php ? phpCarrierRules(escape2) : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
+      const direct = await carriers((await round(`carry${tag2}`, may.map(path2), php ? phpCarrierRules(escape2) : typed ? typedCarrierRules() : carrierRules(), [], false)).results, (r) => String(r.check_id).split(".").at(-1));
       if (!direct.length) return [];
       const calls2 = async (f, list3) => {
         const text3 = await textOf(f), near2 = await reachOf(f);
@@ -51900,14 +52166,14 @@ async function scanSource(root, isTest, change) {
       const first2 = [...early, ...direct.filter((c2) => !early.has(c2))].slice(0, php ? 600 : 150);
       const between3 = (await mapLimit([...near], 16, async (f) => await calls2(f, first2) ? [f] : [])).flat();
       const fits4 = async (list3, results) => (await Promise.all(results.map(async (r) => {
-        const near2 = await reachOf(where2(r)), text3 = await textOf(where2(r)), c2 = which(r, list3).find((c3) => near2.has(c3.file) && (!php || isArgument(text3, r.start.line, r.start.col, c3)) && rightObject(text3, r.start.line, c3, where2(r)));
+        const near2 = await reachOf(where2(r)), text3 = await textOf(where2(r)), c2 = which(r, list3).find((c3) => near2.has(c3.file) && (!php || isArgument(text3, r.start.line, r.start.col, c3)) && (types ? rightTyped(text3, r.start.line, c3, where2(r), types) : rightObject(text3, r.start.line, c3, where2(r))));
         return c2 ? [{ ...r, through: c2 }] : [];
       }))).flat();
-      const second = between3.length ? await carriers(await fits4(first2, (await round(`carry-on${tag2}`, between3.map(path2), php ? phpCallRules(first2, true, escape2, NO_PASSERS) : callRules(first2, true), [], false)).results), (r) => r.through.kind) : [];
+      const second = between3.length ? await carriers(await fits4(first2, (await round(`carry-on${tag2}`, between3.map(path2), php ? phpCallRules(first2, true, escape2, NO_PASSERS) : (typed ? typedCallRules : callRules)(first2, true), [], false)).results), (r) => r.through.kind) : [];
       const known = new Set(first2.map((c2) => `${c2.kind}|${c2.name}|${c2.at}|${c2.file}`)), both = [...first2, ...second.filter((c2) => !known.has(`${c2.kind}|${c2.name}|${c2.at}|${c2.file}`))].slice(0, php ? 900 : 300);
       const readers = (await mapLimit(start2, 16, async (f) => await calls2(f, both) ? [f] : [])).flat();
       if (!readers.length) return [];
-      const found = await fits4(both, (await round(`carried${tag2}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : callRules(both, false), [], false)).results);
+      const found = await fits4(both, (await round(`carried${tag2}`, readers.map(path2), php ? phpCallRules(both, false, escape2, php.prints.length + php.namesFile.length > 200 ? NO_PASSERS : php) : (typed ? typedCallRules : callRules)(both, false), [], false)).results);
       return found.map((r) => ({ ...r, check_id: `${r.through.kind}-through-function`, ...php ? { extra: { ...r.extra, message: `${r.extra?.message} It goes there through ${r.through.name}() in ${r.through.file}.` } } : {} }));
     };
     const calmly = (what, work) => work.catch((e) => {
@@ -51915,7 +52181,7 @@ async function scanSource(root, isTest, change) {
       return [];
     });
     const passing = findPassers();
-    const [visitor, passers, ...others] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : void 0, passing, calmly("JavaScript and Python", followed2()), calmly("PHP", passing.then((p) => followed2(p)))]);
+    const [visitor, passers, ...others] = await Promise.all([visited.length ? round("web", visited, webRules(), []) : void 0, passing, calmly("JavaScript and Python", followed3()), calmly("PHP", passing.then((p) => followed3(p))), calmly("Java, C# and Go", followed3(void 0, true))]);
     const beyond = others.flat();
     const main = await round("own", picked, ownRules([...helpers].sort(), passers), RULESETS);
     const report2 = { results: [...main.results, ...visitor?.results ?? [], ...beyond], errors: [...main.errors, ...visitor?.errors ?? []], unfinished: [...main.unfinished, ...visitor?.unfinished ?? []] };
@@ -51940,13 +52206,13 @@ async function scanSource(root, isTest, change) {
       const m = r.extra?.metadata ?? {};
       if (m.category && m.category !== "security") continue;
       const text3 = await textOf(clean2(String(r.path))), lines = text3.split("\n").slice((r.start?.line ?? 1) - 1, r.end?.line ?? 1);
-      const code5 = lines.join(" ").replace(/\s+/g, " ").trim() || `line ${r.start?.line}`;
+      const code6 = lines.join(" ").replace(/\s+/g, " ").trim() || `line ${r.start?.line}`;
       if (lines[0] && r.start?.line === r.end?.line) lines[0] = lines[0].slice(Math.max(0, (r.start?.col ?? 1) - 1));
       if (harmless(String(r.check_id), lines.join("\n"), text3)) continue;
       if (/include-from-other-file$/.test(r.check_id) && !unknown2.get(clean2(String(r.path)))?.length) continue;
       const issue2 = {
         id: "",
-        code: code5,
+        code: code6,
         rule: String(r.check_id).split(".").at(-1),
         kind: String([m.vulnerability_class ?? "Other"].flat()[0]),
         file: clean2(String(r.path)),
@@ -51961,8 +52227,8 @@ async function scanSource(root, isTest, change) {
       if (!have || SURE.indexOf(issue2.sure) < SURE.indexOf(have.sure) || issue2.sure === have.sure && issue2.priority === "soon") best.set(key, issue2);
     }
     const times = /* @__PURE__ */ new Map();
-    const issues = [...best.values()].sort((x, y) => x.file.localeCompare(y.file) || x.line - y.line).map(({ code: code5, ...i }) => {
-      const id = `code-${i.rule}-${createHash5("sha256").update(`${i.file}\0${code5}`).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
+    const issues = [...best.values()].sort((x, y) => x.file.localeCompare(y.file) || x.line - y.line).map(({ code: code6, ...i }) => {
+      const id = `code-${i.rule}-${createHash5("sha256").update(`${i.file}\0${code6}`).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
       times.set(id, n);
       return { ...i, id: n > 1 ? `${id}-${n}` : id };
     });
@@ -51990,7 +52256,7 @@ async function load() {
   if (typeof c2?.on !== "boolean" || typeof (c2.projects ?? {}) !== "object") throw new Error(`${file3()} is not valid`);
   return { on: c2.on, code: c2.code !== false, projects: c2.projects ?? {} };
 }
-async function put(path2, value) {
+async function put2(path2, value) {
   const target = await realpath5(path2).catch(() => path2), fresh = `${target}.${process.pid}.new`;
   await mkdir3(dirname6(target), { recursive: true });
   await writeFile6(fresh, `${JSON.stringify(value, null, 2)}
@@ -52009,11 +52275,11 @@ var node2 = () => {
   const link = process.execPath.replace(/\/Cellar\/node[^/]*\/.*$/, "/bin/node");
   return existsSync3(link) ? link : process.execPath;
 };
-var ENTRIES = (program, code5) => {
+var ENTRIES = (program, code6) => {
   const start2 = (word2, timeout, more = {}) => ({ hooks: [{ type: "command", command: node2(), args: [program, word2], timeout, ...more }] });
-  return { PreToolUse: { matcher: "Bash|PowerShell", ...start2("hook", 30) }, ...code5 ? { Stop: start2("after-work", 280, { asyncRewake: true }), UserPromptSubmit: start2("last-result", 10) } : {} };
+  return { PreToolUse: { matcher: "Bash|PowerShell", ...start2("hook", 30) }, ...code6 ? { Stop: start2("after-work", 280, { asyncRewake: true }), UserPromptSubmit: start2("last-result", 10) } : {} };
 };
-async function connect(on, code5, program) {
+async function connect(on, code6, program) {
   const path2 = claudeFile();
   let text3;
   try {
@@ -52028,7 +52294,7 @@ async function connect(on, code5, program) {
   } catch {
     throw new Error(`${path2} is not valid JSON, so nothing was changed`);
   }
-  const old = doc?.hooks ?? {}, entries = on ? ENTRIES(program, code5) : {}, hooks = {};
+  const old = doc?.hooks ?? {}, entries = on ? ENTRIES(program, code6) : {}, hooks = {};
   if (doc === null || typeof doc !== "object" || Array.isArray(doc) || typeof old !== "object" || Array.isArray(old) || Object.values(old).some((l) => !Array.isArray(l))) throw new Error(`${path2} has an unexpected layout, so nothing was changed`);
   for (const event of /* @__PURE__ */ new Set([...Object.keys(old), ...Object.keys(entries)])) {
     const list3 = old[event] ?? [], kept = list3.flatMap((g) => {
@@ -52042,7 +52308,7 @@ async function connect(on, code5, program) {
   if (JSON.stringify(hooks) === JSON.stringify(old)) return path2;
   const { hooks: _h, ...rest } = doc;
   if (text3 !== void 0) await copyFile3(path2, `${path2}.before-repoguard`);
-  await put(path2, Object.keys(hooks).length ? { ...rest, hooks } : rest);
+  await put2(path2, Object.keys(hooks).length ? { ...rest, hooks } : rest);
   return path2;
 }
 async function interactive(a, program = self()) {
@@ -52056,7 +52322,7 @@ async function interactive(a, program = self()) {
     } else if (on2 === decide({ ...c2, projects: Object.fromEntries(Object.entries(c2.projects).filter(([p]) => p !== dir)) }, dir)) delete c2.projects[dir];
     else c2.projects[dir] = on2;
     await connect(c2.on || Object.values(c2.projects).some(Boolean), c2.code, program);
-    await put(file3(), c2);
+    await put2(file3(), c2);
   }
   const except = Object.entries(c2.projects).filter(([, v]) => v !== c2.on).map(([p]) => p), on = dir === void 0 ? c2.on : decide(c2, dir);
   return [
@@ -52086,9 +52352,9 @@ async function isNew(root, i, before) {
   return !line || !(await committedText(root, i.file, before)).split("\n").some((l) => l.trim() === line);
 }
 async function afterWork(input2, scan = scanSource, now = Date.now()) {
-  const call3 = JSON.parse(input2);
-  if (call3?.hook_event_name !== "Stop" || typeof call3.cwd !== "string" || !await checksCode(call3.cwd)) return "";
-  const root = await topOf(call3.cwd);
+  const call4 = JSON.parse(input2);
+  if (call4?.hook_event_name !== "Stop" || typeof call4.cwd !== "string" || !await checksCode(call4.cwd)) return "";
+  const root = await topOf(call4.cwd);
   if (!root) return "";
   const memory = await recall2(root), save = (m) => cacheSet(keyOf(root), Object.assign(memory, m));
   if (memory.busy && now - memory.busy < 5 * 6e4) return "";
@@ -52135,9 +52401,9 @@ async function afterWork(input2, scan = scanSource, now = Date.now()) {
   }
 }
 async function lastResult(input2) {
-  const call3 = JSON.parse(input2);
-  if (call3?.hook_event_name !== "UserPromptSubmit" || typeof call3.cwd !== "string" || !await checksCode(call3.cwd)) return "";
-  const root = await topOf(call3.cwd), memory = root ? await recall2(root) : void 0;
+  const call4 = JSON.parse(input2);
+  if (call4?.hook_event_name !== "UserPromptSubmit" || typeof call4.cwd !== "string" || !await checksCode(call4.cwd)) return "";
+  const root = await topOf(call4.cwd), memory = root ? await recall2(root) : void 0;
   if (!root || !memory?.line) return "";
   const { line, ...rest } = memory;
   await cacheSet(keyOf(root), rest);
@@ -52732,9 +52998,9 @@ function looseJson(text3) {
   return JSON.parse(out);
 }
 var FETCH = String.raw`\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b`;
-var SHELL2 = String.raw`(?:sudo\s{1,5})?(?:\S{0,60}/)?(?:ba|z|da|fi)?sh\b`;
+var SHELL3 = String.raw`(?:sudo\s{1,5})?(?:\S{0,60}/)?(?:ba|z|da|fi)?sh\b`;
 var HARMFUL = [
-  [new RegExp(String.raw`${FETCH}[^\n]{0,400}\|\s{0,9}(?:${SHELL2}|(?:sudo\s{1,5})?(?:node|python3?|perl|ruby|iex|invoke-expression)\b)|(?:<|\$)\(\s{0,9}${FETCH}|\biex\b[^\n]{0,40}${FETCH}`, "i"), "downloads something from the internet and runs it at once"],
+  [new RegExp(String.raw`${FETCH}[^\n]{0,400}\|\s{0,9}(?:${SHELL3}|(?:sudo\s{1,5})?(?:node|python3?|perl|ruby|iex|invoke-expression)\b)|(?:<|\$)\(\s{0,9}${FETCH}|\biex\b[^\n]{0,40}${FETCH}`, "i"), "downloads something from the internet and runs it at once"],
   [/\bbase64\s{1,5}(?:-d|-D|--decode)\b[^\n]{0,200}\||\bpowershell\b[^\n]{0,100}\s-e(?:nc|ncodedcommand)?\s|\bfromCharCode\s?\(|\batob\s?\(/i, "runs text that was made unreadable"],
   [/\/dev\/tcp\/|\bn(?:c|cat)\b[^\n]{0,60}\s-e\b/i, "opens a connection that gives someone else control"],
   [/(?:~|\$HOME|%USERPROFILE%|\/Users\/[\w.-]{1,60}|\/home\/[\w.-]{1,60})[\\/]\.(?:ssh|aws|gnupg|netrc|kube|config[\\/]gh)\b|\bid_(?:rsa|ed25519)\b|\bsecurity\s{1,5}find-(?:generic|internet)-password\b/i, "reads your keys or passwords"]
@@ -52850,11 +53116,11 @@ async function scanAi(root) {
     const file4 = rel(root, path2);
     try {
       const text3 = await readProjectFile(path2);
-      const add = (rule, title, message, fix, priority, at) => {
+      const add = (rule2, title, message, fix, priority, at) => {
         const quoted2 = JSON.stringify(at).slice(1, -1), index = [text3.indexOf(at), text3.indexOf(quoted2), text3.indexOf(at.split(" ")[0])].find((i) => i >= 0) ?? 0;
-        const base2 = `ai-${rule}-${createHash6("sha256").update([file4, title, message, at].join("\0")).digest("hex").slice(0, 8)}`, n = (times.get(base2) ?? 0) + 1;
+        const base2 = `ai-${rule2}-${createHash6("sha256").update([file4, title, message, at].join("\0")).digest("hex").slice(0, 8)}`, n = (times.get(base2) ?? 0) + 1;
         times.set(base2, n);
-        issues.push({ rule: `ai-${rule}`, id: n > 1 ? `${base2}-${n}` : base2, file: file4, line: text3.slice(0, index).split("\n").length, title, message, fix, priority });
+        issues.push({ rule: `ai-${rule2}`, id: n > 1 ? `${base2}-${n}` : base2, file: file4, line: text3.slice(0, index).split("\n").length, title, message, fix, priority });
       };
       limited(text3.length, () => {
         if (SETTINGS2.test(file4)) {
@@ -53067,8 +53333,8 @@ async function scanConfigFiles(root) {
   const times = /* @__PURE__ */ new Map();
   const target = (r) => String(r.Target).replaceAll("\\", "/");
   const markOf = (r, m) => {
-    const cause = m.CauseMetadata ?? {}, code5 = (cause.Code?.Lines ?? []).filter((l) => l.IsCause).map((l) => String(l.Content).trim()).join(" ");
-    const id = `${m.ID ?? m.AVDID}-${createHash7("sha256").update([target(r), cause.Resource ?? "", code5 || m.Message || ""].join("\0")).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
+    const cause = m.CauseMetadata ?? {}, code6 = (cause.Code?.Lines ?? []).filter((l) => l.IsCause).map((l) => String(l.Content).trim()).join(" ");
+    const id = `${m.ID ?? m.AVDID}-${createHash7("sha256").update([target(r), cause.Resource ?? "", code6 || m.Message || ""].join("\0")).digest("hex").slice(0, 8)}`, n = (times.get(id) ?? 0) + 1;
     times.set(id, n);
     return n > 1 ? `${id}-${n}` : id;
   };
@@ -53955,7 +54221,7 @@ var IMAGES = {
 };
 var TOOLS = { nodejs: "nodejs", node: "nodejs", python: "python", golang: "go", go: "go", ruby: "ruby", php: "php", java: "eclipse-temurin", rust: "rust", dotnet: "dotnet", "dotnet-core": "dotnet", bun: "bun", deno: "deno", elixir: "elixir", erlang: "erlang", perl: "perl", kotlin: "kotlin", scala: "scala", julia: "julia", lua: "lua" };
 var SINGLE = { ".nvmrc": "nodejs", ".node-version": "nodejs", ".python-version": "python", ".ruby-version": "ruby", ".php-version": "php", ".java-version": "java", ".go-version": "go", ".perl-version": "perl", ".bun-version": "bun", ".deno-version": "deno" };
-var JAVA = [[/corretto|amzn/i, "amazon-corretto"], [/zulu/i, "azul-zulu"], [/oracle/i, "oracle-jdk"]];
+var JAVA2 = [[/corretto|amzn/i, "amazon-corretto"], [/zulu/i, "azul-zulu"], [/oracle/i, "oracle-jdk"]];
 var DEBIAN = /(?:^|-)(stretch|buster|bullseye|bookworm|trixie|forky|duke)(?:-|$)/;
 var UBUNTU = /(?:^|-)(xenial|bionic|focal|jammy|noble|resolute)(?:-|$)/;
 function readImage(image2) {
@@ -54020,9 +54286,9 @@ async function collectRuntimes(root) {
       if (v) add(product, v, `${product} ${raw.trim()}`);
       else if (raw.trim()) gaps.push({ file: file4, reason: `${product} "${plain(raw.trim(), 40)}": ${raw.includes("${{") ? "set elsewhere, not checked" : "not a fixed version"}` });
     };
-    const java3 = (raw) => {
+    const java4 = (raw) => {
       const v = raw.trim(), number5 = (/(?:^|[-_])(?:1\.(?=[5-8]\b))?(\d+(?:\.\d+)*)/.exec(v) ?? /(\d+(?:\.\d+)*)/.exec(v))?.[1];
-      if (number5) add(JAVA.find(([re]) => re.test(v))?.[1] ?? "eclipse-temurin", number5, `java ${plain(v, 40)}`);
+      if (number5) add(JAVA2.find(([re]) => re.test(v))?.[1] ?? "eclipse-temurin", number5, `java ${plain(v, 40)}`);
       else plain2("java", v);
     };
     const rust3 = (raw) => {
@@ -54030,7 +54296,7 @@ async function collectRuntimes(root) {
       if (v && !/^(stable|beta|nightly)\b/.test(v)) plain2("rust", v);
     };
     const named = (tool2, v) => {
-      if (tool2 === "java") java3(v);
+      if (tool2 === "java") java4(v);
       else if (tool2 === "rust") rust3(v);
       else if (Object.hasOwn(TOOLS, tool2)) plain2(TOOLS[tool2], tool2 === "erlang" || tool2 === "elixir" ? v.replace(/-otp.*$/, "") : v);
     };
@@ -54048,7 +54314,7 @@ async function collectRuntimes(root) {
         }
         else if (Object.hasOwn(SINGLE, name)) {
           const v = (text3.split("\n").find((l) => l.trim() && !l.startsWith("#")) ?? "").replace(/^ruby-/, "");
-          if (SINGLE[name] === "java") java3(v);
+          if (SINGLE[name] === "java") java4(v);
           else plain2(SINGLE[name], v);
         } else if (name === ".sdkmanrc") for (const m of text3.matchAll(/^[ \t]*(java|kotlin|scala)[ \t]*=[ \t]*(\S+)/gm)) named(m[1], m[2]);
         else if (/mise\.toml$/.test(name)) for (const [t, v] of Object.entries(parse3(text3).tools ?? {})) for (const one2 of [v].flat()) {
@@ -54076,7 +54342,7 @@ async function collectRuntimes(root) {
             for (const job of Object.values(doc?.jobs ?? { all: doc })) for (const v of values(job, key)) if (typeof v === "string") for (const one2 of v.split("\n")) {
               const from = /^\s*\$\{\{\s*matrix\.([\w-]+)\s*\}\}\s*$/.exec(one2)?.[1];
               const listed2 = from ? [...[job?.strategy?.matrix?.[from] ?? []].flat(), ...[job?.strategy?.matrix?.include ?? []].flat().map((x) => x?.[from])].filter((x) => typeof x === "string") : [];
-              for (const x of listed2.length ? listed2 : [one2]) if (product === "java" && /^\s*[\w.+-]*\d/.test(x)) java3(x);
+              for (const x of listed2.length ? listed2 : [one2]) if (product === "java" && /^\s*[\w.+-]*\d/.test(x)) java4(x);
               else plain2(product, x);
             }
         }
@@ -54738,7 +55004,7 @@ async function config2(a, remember2 = true) {
 }
 var scanConfig = async (a) => (await config2(a)).text;
 var CODE_NOTE = "These are suspicious patterns, not proven mistakes. Read the code at each place, and judge whether a visitor can really reach it, before changing anything.";
-async function code4(a, remember2 = true) {
+async function code5(a, remember2 = true) {
   const root = await rootOf(a.path);
   const change = changeOf(a);
   const [r, accepted] = await Promise.all([scanSource(root, (f) => !!inTest(f), change), AcceptedRisks.load(root)]);
@@ -54782,7 +55048,7 @@ async function code4(a, remember2 = true) {
   const places = open4.filter((i) => i.sure !== "hint").map((i) => ({ rule: `code-${i.rule}`, id: i.id, file: i.file, line: i.line, message: `${i.sure === "likely" ? "" : "Possible "}${i.kind}: ${i.message}`, priority: i.priority }));
   return { text: out.join("\n"), places, ...since?.change ? { since: since.change } : {}, todos, accepted: accepted.used, gaps: r.gaps, warnings: accepted.warnings };
 }
-var scanCode = async (a) => (await code4(a)).text;
+var scanCode = async (a) => (await code5(a)).text;
 async function ai(a, remember2 = true) {
   const root = await rootOf(a.path);
   const [r, accepted] = await Promise.all([scanAi(root), AcceptedRisks.load(root)]);
@@ -54912,7 +55178,7 @@ async function everything(a, detail, remember2 = !detail) {
     ["dependencies", "Dependencies", () => dependencies({ path: root, ...more, ...detail ? { detail: "full" } : {} }, remember2)],
     ["secrets", "Secrets", () => secrets({ path: root, ...change ?? { history: a.history ?? "auto" }, ...more }, remember2)],
     ["runtimes", "Outdated software", () => runtimes({ path: root }, remember2)],
-    ["code", "Your own code", () => code4({ path: root, ...change, ...more }, remember2)],
+    ["code", "Your own code", () => code5({ path: root, ...change, ...more }, remember2)],
     ["config", "Configuration", () => config2({ path: root, ...more }, remember2)],
     ["ai", "AI settings", () => ai({ path: root, ...more }, remember2)],
     ["image", "Docker image", () => image({ path: root, image: a.image, ...more }, remember2)]
@@ -55400,8 +55666,8 @@ var READ = {
         return g && a && g !== "undefined" ? [{ ecosystem: "Maven", name: `${g}:${a}`, ...exact(v) }] : [];
       });
     }
-    const code5 = text3.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, "$1");
-    return [...code5.matchAll(/\b(?:\w{0,40}(?:implementation|api|compile|compileOnly|runtimeOnly|annotationProcessor)|classpath|kapt\w{0,20}|ksp\w{0,20}|developmentOnly)\s{0,9}\(?\s{0,9}(?:(?:platform|enforcedPlatform)\s{0,9}\(\s{0,9})?["']([\w.-]{1,200}):([\w.-]{1,200})(?::([^"':@]{1,100}))?/gi)].map((m) => ({ ecosystem: "Maven", name: `${m[1]}:${m[2]}`, ...exact(m[3]) }));
+    const code6 = text3.replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, "$1");
+    return [...code6.matchAll(/\b(?:\w{0,40}(?:implementation|api|compile|compileOnly|runtimeOnly|annotationProcessor)|classpath|kapt\w{0,20}|ksp\w{0,20}|developmentOnly)\s{0,9}\(?\s{0,9}(?:(?:platform|enforcedPlatform)\s{0,9}\(\s{0,9})?["']([\w.-]{1,200}):([\w.-]{1,200})(?::([^"':@]{1,100}))?/gi)].map((m) => ({ ecosystem: "Maven", name: `${m[1]}:${m[2]}`, ...exact(m[3]) }));
   },
   go: (text3) => [...text3.matchAll(/^\s*(?:require\s+)?([\w.~-]+\.[\w.~-]+\/[^\s]+)\s+v(\d[\w.+-]*)[ \t]*$/gm)].filter((m) => !/^(replace|exclude|retract)\s*\([^)]*$/m.test(text3.slice(0, m.index))).map((m) => ({ ecosystem: "Go", name: m[1], version: m[2] }))
 };
@@ -55541,11 +55807,11 @@ var inTime = (work, ms) => new Promise((done, fail) => {
   work.then(done, fail).finally(() => clearTimeout(t));
 });
 async function hook(input2, ms = 12e3) {
-  const call3 = JSON.parse(input2), command = call3?.tool_input?.command;
-  if (call3?.hook_event_name !== "PreToolUse" || typeof command !== "string" || typeof call3.cwd !== "string") return "";
-  const plan2 = planOf(command, call3.cwd);
-  if (!plan2.packages.length && !plan2.commits.length && !plan2.builds.length || !await isOn(call3.cwd)) return "";
-  const silent = ["auto", "bypassPermissions", "dontAsk"].includes(call3.permission_mode);
+  const call4 = JSON.parse(input2), command = call4?.tool_input?.command;
+  if (call4?.hook_event_name !== "PreToolUse" || typeof command !== "string" || typeof call4.cwd !== "string") return "";
+  const plan2 = planOf(command, call4.cwd);
+  if (!plan2.packages.length && !plan2.commits.length && !plan2.builds.length || !await isOn(call4.cwd)) return "";
+  const silent = ["auto", "bypassPermissions", "dontAsk"].includes(call4.permission_mode);
   const safe = async (what, work) => {
     try {
       return await inTime(work(), ms);
@@ -55930,9 +56196,9 @@ if (AUTOMATIC.includes(process.argv[2]) && process.argv.length === 3) {
   }
   process.stdout.write(out, () => process.exit(0));
 } else if (process.argv.length > 2) {
-  const { out, code: code5, error: error62 } = await cli(process.argv.slice(2));
+  const { out, code: code6, error: error62 } = await cli(process.argv.slice(2));
   (error62 ? process.stderr : process.stdout).write(`${out}
-`, () => process.exit(code5));
+`, () => process.exit(code6));
 } else await server.connect(new StdioServerTransport());
 /*! Bundled license information:
 

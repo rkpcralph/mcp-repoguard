@@ -2,6 +2,11 @@
 
 What changed in each version, newest first. Installed copies update themselves after a release.
 
+## 0.16.0 (not released yet)
+
+- `scan_code` follows visitor input between Java, C# and Go files too, for database commands, commands, file names and addresses, also when there is an interface in between.
+- `scan_code` finds mistakes in Go projects with Gin, Echo and Fiber, and more in Java.
+
 ## 0.15.0 (not released yet)
 
 - `scan_code` finds mistakes in Rust web projects (Actix Web, Axum and Rocket): database commands, commands, file names, addresses, redirects and pages made from visitor input.

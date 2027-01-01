@@ -217,7 +217,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.15.0
+          - uses: rkpcralph/mcp-repoguard@v0.16.0
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 
@@ -293,7 +293,7 @@ A project from someone else can be scanned safely. Links to places outside the p
 - Without a lockfile, `scan_dependencies` works out which packages come along with those in a `pom.xml`, `build.gradle`, .NET project or requirements file. The versions you really get can differ: only a lockfile or virtual environment shows those. For Maven and Gradle, profiles and repositories of your own are not taken into account.
 - It shows where a package is imported, not whether your code calls the vulnerable part.
 - `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. In files over 2 MB, which are nearly always built by a program, only keys with a recognizable shape are found; files over 20 MB are reported as not checked. The history search stops after 90 seconds and says so.
-- `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. In JavaScript, TypeScript, Python and PHP it follows visitor input that is passed to a function in another file, through at most two functions of your own. It shows those places as "possible". Other routes between files are missed.
+- `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. In JavaScript, TypeScript, Python, PHP, Java, C# and Go it follows visitor input that is passed to a function in another file, through at most two functions of your own. In Java, C# and Go it also finds the class behind an interface. It shows those places as "possible". Other routes between files are missed.
 - In C and C++, `scan_code` finds unsafe functions, commands and database commands made from text, and some use of removed memory. It misses most memory mistakes, such as writing past the end, so finding nothing says little. Also use compiler warnings, clang-tidy or AddressSanitizer.
 - In Rust, `scan_code` does not see a method that is called inside a macro, such as `format!("{}", name.trim())`.
 - `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share. Ask for `review_access` for that. It only says where to look: your AI assistant reads the code and judges, and can be wrong.
