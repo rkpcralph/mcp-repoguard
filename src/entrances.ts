@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import { mapLimit } from "./http.ts";
 import type { Gap } from "./lockfiles.ts";
+import { type MoreKind, findMore, moreFunctions } from "./frameworks.ts";
 import { limited, readProjectFile, rel } from "./safe.ts";
 import { nestedRepos, projectFiles } from "./secrets.ts";
 
@@ -12,9 +13,9 @@ export interface Entrance { file: string; line: number; what: string; /** It sto
 export interface AiCall { file: string; line: number }
 export interface Entrances { entrances: Entrance[]; ai: AiCall[]; files: number; included: number; notes: string[]; gaps: Gap[] }
 
-type Kind = "php" | "js" | "py";
-const kindOf = (file: string): Kind | undefined => (/\.php$/i.test(file) ? "php" : /\.([cm]?[jt]s|[jt]sx)$/i.test(file) ? "js" : /\.py$/i.test(file) ? "py" : undefined);
-const SKIP = /(^|\/)(node_modules|vendor|dist|build|\.next|migrations?|database\/(factories|seeders))\/|\.min\.\w+$|\.d\.ts$|\.blade\.php$|\.config\.[cm]?[jt]s$/i;
+type Kind = "php" | "js" | "py" | MoreKind;
+const kindOf = (file: string): Kind | undefined => (/\.php$/i.test(file) ? "php" : /\.([cm]?[jt]s|[jt]sx)$/i.test(file) ? "js" : /\.py$/i.test(file) ? "py" : /\.(java|kt)$/i.test(file) ? "java" : /\.cs$/i.test(file) ? "cs" : /\.rb$/i.test(file) ? "rb" : /\.go$/i.test(file) ? "go" : undefined);
+const SKIP = /(^|\/)(node_modules|vendor|dist|build|target|bin|obj|\.next|migrations?|database\/(factories|seeders))\/|\.min\.\w+$|\.d\.ts$|\.blade\.php$|\.config\.[cm]?[jt]s$/i;
 
 /** Names that say somebody has to be logged in, or allowed. */
 const AUTH_NAME = /^(?!.*(csrf|flash|password_?reset|forgot))\w*?(log(ged)?_?in_?(required|check)|(require|need|check|ensure|verify|is|must|assert|validate)_?(s_)?(be_?)?\w{0,20}(auth|login|logged|signed|signin|session|admin|user|role|permission|token|jwt|access|member|owner)|authorize\w*|can_\w+|auth(enticate[ds]?|_?required|_?guard|_?middleware|_?check)?$|current_?user|login_?required|permission|protect(ed)?$|is_?granted|deny_?access|requires$|is_?\w{0,20}(moderator|staff)|user_can|logged_?in|get_?server_?session|guard$)/i;
@@ -23,6 +24,10 @@ const KNOWS: Record<Kind, RegExp> = {
   php: /\$_SESSION\s*\[(?!\s*["'](csrf|flash|lang|locale|token|_token|message))|\bAuth::|\bGate::|->user\(\)|HTTP_AUTHORIZATION|PHP_AUTH_USER|\bis_user_logged_in\b|\bcurrent_user_can\b|denyAccessUnlessGranted|->isGranted\(|\bauth\(\)/,
   js: /\breq(uest)?\.(session|user|auth|isAuthenticated)\b|\bgetServerSession\b|\bgetSession\(|\bgetToken\(|\bjwt\.verify\(|\bjwtVerify\(|\bcurrentUser\(|\bauth\(\)|\bctx\.(state\.user|session|user)\b|\bauth\.getUser\(|\bheaders\??\.authorization\b|\bheaders\.get\(["'`]authorization/i,
   py: /\bcurrent_user\b|\brequest\.user\b|\bsession\s*(\[|\.get\()\s*["']|\bjwt\.decode\(|\bg\.user\b|\bget_jwt_identity\b|\brequest\.authorization\b|headers(\.get\(|\[)["']Authorization/i,
+  java: /\bSecurityContextHolder\b|@AuthenticationPrincipal\b|\b(?:Principal|Authentication)\s+\w+\s*[,)]|\w+\s*:\s*(?:Principal|Authentication)\b|\b(getUserPrincipal|isUserInRole|getRemoteUser)\(|\bsession\.getAttribute\(/,
+  cs: /\bUser\??\.(Identity|FindFirst|FindFirstValue|IsInRole|Claims|HasClaim)\b|\bHttpContext\??\.(User|Session)\b|\b_?([uU]serManager|[sS]ignInManager)\.\w+\(\s*(User|HttpContext\.User)\b|\b_?([cC]urrentUser|[uU]serContext)\w*\./,
+  rb: /\bcurrent_(user|admin|account)\b|\bsession\[|\buser_signed_in\?|\bauthorize!?(?=[\s(])|\bpolicy_scope\b|\bCurrent\.(user|session|account)\b/,
+  go: /\bContext\(\)\.Value\(|\.(Get|MustGet|Value|Locals)\("(user|claims|uid|auth|session|account)\w*"|\bjwt\.Parse|Header\.Get\("Authorization"|\.BasicAuth\(|\bsession\.(Get|Values)\b/i,
 };
 const ROLE = /["']?\b(role|is_?admin|is_?staff|is_?superuser|permission|can)\b["']?|\bhas(Role|Permission|_role|_perm)|user_can|authorize\(|Gate::|isGranted/i;
 const CSRF = /csrf|xsrf|wp_verify_nonce|checkToken|verify_?token/i;
@@ -33,12 +38,20 @@ const CHANGES: Record<Kind, RegExp> = {
   php: /\b(insert\s+(ignore\s+)?into|update\s+[`"\w]+\s+set|delete\s+from)\b|\b(file_put_contents|unlink|move_uploaded_file|rename|mail|fwrite)\s*\(|REQUEST_METHOD[^;\n]{0,30}["']POST|->(save|delete|update|create|insert|destroy|persist|remove)\(/i,
   js: /\b(insert\s+into|update\s+[`"\w]+\s+set|delete\s+from)\b|\.(save|create|createMany|insert(One|Many)?|update(One|Many)?|delete(One|Many)?|remove|destroy|upsert)\(|\b(writeFile|unlink|rename)(Sync)?\(|\bsendMail\(/i,
   py: /\b(insert\s+into|update\s+[`"\w]+\s+set|delete\s+from)\b|\.(save|create|delete|update|add|commit|bulk_create|insert_one|update_one|delete_one)\(|\bos\.(remove|unlink)\(|\bsend_mail\(/i,
+  java: /"\s*(insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\.(save\w*|delete\w*|persist|merge|remove|executeUpdate|update)\(|\bFiles\.(write\w*|delete\w*|move)\(|\bmailSender\.send\(/i,
+  cs: /"\s*(insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\bSaveChanges(Async)?\(|\bExecute(NonQuery|SqlRaw|Sql|Delete|Update)(Async)?\(|\bFile\.(Write\w*|Delete|Move|Create)\(|\.(Send|SendMail)(Async)?\(/i,
+  rb: /\.(save|create|update|destroy|delete|insert)(_all|_attributes?|_columns?)?!?(?=[\s(.]|$)|\bdeliver_(now|later)\b|\bFile\.(write|delete)\b/m,
+  go: /"\s*(insert\s+into|update\s+\w+\s+set|delete\s+from)\b|\.(Save|Create|Delete|Updates?|InsertOne|UpdateOne|DeleteOne)\(|\bos\.(Remove|RemoveAll|WriteFile|Rename|Create)\(|\bsmtp\.SendMail\(/i,
 };
 const ID = String.raw`(?:[a-z]\w{0,30}?[_-]?)?(?:id|uid|uuid|ids|key|number|nr|user|username|email|account|order|invoice|file|name|slug|ref|r|k|p)`;
 const IDS: Record<Kind, RegExp> = {
   php: new RegExp(String.raw`\$_(?:GET|POST|REQUEST|COOKIE)\s{0,3}\[\s{0,3}["'](${ID})["']|\$request->(?:input|query|get|route|post)\(\s{0,3}["'](${ID})["']`, "gi"),
   js: new RegExp(String.raw`\b(?:params|query|body|searchParams|cookies)\??(?:\.get\(["'\x60]|\.|\[["'])(${ID})\b`, "gi"),
   py: new RegExp(String.raw`\b(?:args|form|GET|POST|json|values|cookies|COOKIES|query_params)(?:\.get\(|\[)["'](${ID})["']`, "g"),
+  java: new RegExp(String.raw`@(?:RequestParam|PathVariable|PathParam|QueryParam|CookieValue)\b\s{0,3}(?:\([^)]{0,200}\))?\s{1,9}(?:final\s{1,9})?(?:[\w.<>]{1,60}\s{1,9})?(${ID})\b(?=\s{0,9}[,):])|getParameter\(\s{0,3}"(${ID})"`, "gi"),
+  cs: new RegExp(String.raw`(?<=[(,]\s{0,40}(?:\[[^\]]{1,80}\]\s{0,9})?)(?:int|long|string|Guid|System\.Guid)\??\s{1,9}(${ID})\b(?=\s{0,9}[,)=])|\b(?:Query|Form|Cookies|RouteValues)\[\s{0,3}"(${ID})"`, "gi"),
+  rb: new RegExp(String.raw`\b(?:params|cookies)(?:\[|\.(?:require|fetch|expect)\(\s{0,3}|\.dig\()[:"'](${ID})\b`, "g"),
+  go: new RegExp(String.raw`\.?(?:Param|Params|Query|PathValue|URLParam|FormValue|PostForm|DefaultQuery|QueryParam|Get)\((?:\w{1,20},\s{0,3})?"(${ID})"`, "g"),
 };
 const AI_CALL = /\bchat\.completions\.(create|parse)\(|\bmessages\.(create|stream)\(|\bresponses\.(create|parse)\(|\b(generateText|streamText|generateObject|streamObject)\(|\bmodels?\.(generate_content(_stream)?|generateContent(Stream)?)\(|\b(ChatOpenAI|ChatAnthropic)\(|api\.(openai|anthropic|mistral|groq)\.(com|ai)\/|generativelanguage\.googleapis\.com|\/api\/(chat|generate)["'`]|\bInvokeModel|\brole["']?\s*(?:=>|:)\s*["'](?:system|developer)["']/;
 
@@ -50,12 +63,12 @@ export function withoutComments(text: string, kind: Kind): string {
     const c = text[i]!, two = text.slice(i, i + 2);
     if (quote) {
       out += c;
-      if (c === "\\") out += text[++i] ?? "";
+      if (c === "\\" && !(quote === "`" && kind === "go")) out += text[++i] ?? "";
       else if (c === quote || (c === "\n" && quote !== "`" && kind !== "php")) quote = "";
       continue;
     }
-    const line = kind === "py" ? c === "#" : two === "//" || (kind === "php" && c === "#" && text[i + 1] !== "[");
-    if (line || (kind !== "py" && two === "/*")) {
+    const line = kind === "py" || kind === "rb" ? c === "#" : two === "//" || (kind === "php" && c === "#" && text[i + 1] !== "[");
+    if (line || (kind !== "py" && kind !== "rb" && two === "/*")) {
       let end = text.indexOf(line ? "\n" : "*/", i + (line ? 0 : 2));
       if (end < 0) end = text.length; else if (!line) end += 2;
       // In PHP a line comment ends where the PHP ends.
@@ -65,7 +78,7 @@ export function withoutComments(text: string, kind: Kind): string {
       continue;
     }
     // Apostrophes in the text of a page are not the start of a PHP string.
-    if (c === '"' || c === "'" || (c === "`" && kind === "js")) { if (kind !== "php" || text.lastIndexOf("<?", i) > text.lastIndexOf("?>", i)) quote = c; }
+    if (c === '"' || c === "'" || (c === "`" && (kind === "js" || kind === "go"))) { if (kind !== "php" || text.lastIndexOf("<?", i) > text.lastIndexOf("?>", i)) quote = c; }
     out += c;
   }
   return out;
@@ -96,9 +109,10 @@ function expressionEnd(code: string, from: number): number {
   }
   return Math.min(code.length, from + 5000);
 }
-interface Fn { name: string; owner: string; start: number; end: number; text: string; file: string; /** Lines above it, such as decorators. */ above: string }
+export interface Fn { name: string; owner: string; start: number; end: number; text: string; file: string; /** Lines above it, such as decorators. */ above: string }
 /** The functions and methods of a file, with their text. */
 export function functionsOf({ file, kind, code }: Source): Fn[] {
+  if (kind !== "php" && kind !== "js" && kind !== "py") return moreFunctions({ file, kind, code });
   const out: Fn[] = [], classes: { name: string; start: number; end: number; head: string }[] = [];
   if (kind === "py") {
     const all = [...code.matchAll(/^([ \t]*)(?:async[ \t]+)?(def|class)[ \t]+(\w+)([^\n]*)/gm)];
@@ -164,11 +178,11 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
     const login = new Set<string>(), maybe = new Set<string>();
     const at = (i: number) => (offset === undefined ? "" : ` (line ${lineAt(s.code, offset + i)})`);
     for (const m of text.matchAll(CALL)) {
-      if (/\b(function|def|class)\s*$/.test(text.slice(Math.max(0, m.index - 12), m.index)) || CSRF.test(m[1]!)) continue;
+      if (/\b(function|def|class)\s*$/.test(text.slice(Math.max(0, m.index - 12), m.index)) || CSRF.test(m[1]!) || ((s.kind === "java" || s.kind === "cs") && !/[({=]/.test(text.slice(0, m.index)))) continue;
       if (AUTH_NAME.test(m[1]!)) login.add(`${m[1]}${at(m.index)}`); else if (knowing.has(m[1]!)) maybe.add(`${m[1]}${at(m.index)}`);
     }
     const direct = KNOWS[s.kind].exec(text);
-    if (direct) login.add(`${direct[0].replace(/\s*[[(]\s*["'`]?.*$/s, "").slice(0, 40)}${at(direct.index)}`);
+    if (direct) login.add(`${direct[0].replace(/\s*[[(),]\s*["'`]?.*$/s, "").slice(0, 40)}${at(direct.index)}`);
     return { login: [...login], maybe: [...maybe] };
   };
   const names = (text: string) => [...text.replace(/(["'`])(?:(?!\1)[^\\\n]){0,300}\1/g, "''").matchAll(/(?<![\w$])([A-Za-z_]\w{2,60})/g)].map((m) => m[1]!).filter((n) => (AUTH_NAME.test(n) || knowing.has(n)) && !CSRF.test(n) && !COMMON.test(n));
@@ -178,7 +192,7 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
     const e = evidence(s, text, more.offset);
     entrances.push({
       file: s.file, line: lineAt(s.code, start), what, changes: !!more.changes || CHANGES[s.kind].test(text), ids: [...new Set([...(more.ids ?? []), ...idsIn(s.kind, text)])].slice(0, 4),
-      login: [...new Set([...(more.login ?? []), ...e.login])].slice(0, 3), maybe: e.maybe.slice(0, 3), role: ROLE.test(text) || (more.login ?? []).some((l) => /admin|role|perm|can:/i.test(l)), csrf: CSRF.test(text), open: isOpen(what),
+      login: [...new Set([...(more.login ?? []), ...e.login.filter((l) => !more.login?.includes(l.replace(/ \(line \d+\)$/, "")))])].slice(0, 3), maybe: e.maybe.slice(0, 3), role: ROLE.test(text) || (more.login ?? []).some((l) => /admin|role|perm|can:/i.test(l)), csrf: CSRF.test(text), open: isOpen(what),
     });
   };
   const inPath = (path: string) => [...path.matchAll(/[:{<](?:(?:int|string|str|uuid|slug|path):)?(\w{1,40})\??[}>]?/g)].map((m) => m[1]!).filter((n) => !/^(int|str|string|uuid|slug|path)$/.test(n));
@@ -279,7 +293,7 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
         add(s, f.start, `${m[1]!.toUpperCase()} /${[/Controller\(\s*["'`]([^"'`]*)/.exec(cls)?.[1], m[2]].filter(Boolean).join("/")}`, f.text, { login: guards, ids: inPath(m[2] ?? ""), changes: !/Get|All/.test(m[1]!), offset: f.start });
       }
       if (/(^|\/)(middleware|proxy)\.[jt]s$/.test(file) && KNOWS.js.test(code)) notes.add(`${file} looks at the login too. Check for which addresses it runs.`);
-    } else {
+    } else if (s.kind === "py") {
       const wide = [...code.matchAll(/\b(?:APIRouter|FastAPI|Blueprint)\s*\(/g)].flatMap((m) => names(code.slice(m.index, closing(code, m.index + m[0].length - 1, 2000))));
       for (const f of list) if (/@\w+\.before_request/.test(f.above)) wide.push(...evidence(s, f.text).login.map((l) => `${l} before every request`));
       for (const f of list) for (const m of f.above.matchAll(/@\w+(?:\.\w+)*\.(route|get|post|put|patch|delete|api_route)\s*\(\s*[rf]?["']([^"']*)["']([^@]{0,400})/g)) {
@@ -308,6 +322,10 @@ export async function findEntrances(root: string, isTest: (f: string) => boolean
       if (/DEFAULT_PERMISSION_CLASSES/.test(code)) notes.add(`${file} sets DEFAULT_PERMISSION_CLASSES for all API views.`);
     }
   }); } catch { slow(s); }
+  const more = sources.filter((s) => s.kind !== "php" && s.kind !== "js" && s.kind !== "py");
+  if (more.length) try {
+    limited(more.reduce((n, s) => n + s.code.length, 0) * 4, () => findMore({ sources: more, fnsOf: (s) => fns.get(s) ?? [], byName, notes, inPath, names, add: (f) => add(f.source, f.start, f.what, f.text, f) }));
+  } catch { gaps.push({ file: "Java, C#, Ruby and Go files", reason: "are too slow to read, so not all of their pages are listed" }); }
   const ai = sources.flatMap((s) => { const m = AI_CALL.exec(s.code); return m ? [{ file: s.file, line: lineAt(s.code, m.index) }] : []; });
   if (files.some((f) => /(^|\/)config\/packages\/security\.ya?ml$/.test(rel(root, f)))) notes.add("config/packages/security.yaml can ask for a login too. Compare its access_control with the list.");
   if (files.some((f) => /(^|\/)\.ht(access|passwd)$/.test(rel(root, f)))) notes.add("An .htaccess file can close folders too. This list does not take that into account.");
