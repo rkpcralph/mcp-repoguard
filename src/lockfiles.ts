@@ -355,6 +355,7 @@ function nugetLock(text: string): Parsed {
 /** Older .NET projects. NuGet writes down everything it installed here, also what came along, but not which is which. */
 function packagesConfig(text: string): Parsed {
   const c = new Collector("packages.config");
+  if (!/<packages[\s>/]/i.test(text)) throw new Error("not a packages.config");
   for (const m of uncomment(text).matchAll(/<package\s([^>]{0,2000})>/gi)) {
     const of = (k: string) => new RegExp(String.raw`\b${k}\s*=\s*["']([^"']*)["']`, "i").exec(m[1]!)?.[1];
     const name = of("id");
@@ -473,13 +474,14 @@ function renvLock(text: string): Parsed {
 
 /** CocoaPods. Parts of one pod, such as Firebase/Core, have the version of the pod itself. */
 function podLock(text: string): Parsed {
-  const c = new Collector("cocoapods"), lock = parseYaml(text) ?? {};
+  const c = new Collector("cocoapods"), lock = parseYaml(text);
+  if (!Array.isArray(lock?.PODS) && !lock?.["PODFILE CHECKSUM"]) throw new Error("not a Podfile.lock");
   const read = (s: unknown) => { const m = /^"?([^\s/(]+)(?:\/[^\s(]+)?(?:\s+\(([^)]*)\))?/.exec(String(s)); return m ? { name: m[1]!, version: m[2] } : undefined; };
   const local = new Set(keys(lock["EXTERNAL SOURCES"])), repos = Object.entries<any>(lock["SPEC REPOS"] ?? {}).filter(([url]) => !/^trunk$|^https:\/\/(github\.com\/CocoaPods\/Specs|cdn\.cocoapods\.org)/i.test(url)).flatMap(([, l]) => l ?? []).map((n) => read(n)?.name), own = new Set(repos);
   const pods = new Map<string, { version?: string; needs: Set<string> }>();
   for (const p of lock.PODS ?? []) {
     const [head, needs] = typeof p === "string" ? [p, []] : Object.entries<any>(p)[0]!, r = read(head);
-    if (!r) continue;
+    if (!r) { c.gaps.push("a package could not be read"); continue; }
     const pod = pods.get(r.name) ?? { version: r.version, needs: new Set<string>() };
     for (const n of needs ?? []) { const name = read(n)?.name; if (name && name !== r.name) pod.needs.add(name); }
     pods.set(r.name, pod);
@@ -494,7 +496,8 @@ function podLock(text: string): Parsed {
 const conanRef = (s: unknown) => { const m = /^([\w.+-]+)\/([^@#%\s]+)(?:@([^#%\s]*))?/.exec(String(s)); return m ? { name: m[1]!, version: m[2]!, ...(m[3] && m[3] !== "_/_" ? { source: "git:" } : {}) } : undefined; };
 function conanLock(text: string): Parsed {
   const c = new Collector("conan"), lock = JSON.parse(text), nodes = Object.entries<any>(lock.graph_lock?.nodes ?? {});
-  for (const [list, dev] of [[lock.requires, false], [lock.build_requires, true]] as const) for (const r of list ?? []) { const d = conanRef(Array.isArray(r) ? r[0] : r); if (d) c.add("ConanCenter", d.name, d.version, { dev, source: d.source }); }
+  if (!Array.isArray(lock.requires) && !lock.graph_lock) throw new Error("not a conan.lock");
+  for (const [list, dev] of [[lock.requires, false], [lock.build_requires, true]] as const) for (const r of list ?? []) { const d = conanRef(Array.isArray(r) ? r[0] : r); if (d) c.add("ConanCenter", d.name, d.version, { dev, source: d.source }); else c.gaps.push("a package could not be read"); }
   const ids = new Map(nodes.flatMap(([k, n]) => { const d = conanRef(n.ref); return d ? [[k, { ...d, id: `${d.name}@${d.version}`, n }] as const] : []; }));
   const needs = (n: any) => (n.requires ?? []).map((k: string) => ids.get(String(k))?.id);
   for (const d of ids.values()) c.add("ConanCenter", d.name, d.version, { source: d.source, needs: needs(d.n) });

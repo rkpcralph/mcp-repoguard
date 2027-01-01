@@ -535,7 +535,7 @@ export async function reviewAccess(a: { path?: string; limit?: number; all?: boo
   const root = await rootOf(a.path), r = await findEntrances(root, (f) => !!inTest(f) || /(^|\/)(e2e|cypress|playwright|__mocks__|mocks?)\//i.test(f)), n = r.entrances.length;
   const none = r.entrances.filter((e) => !e.login.length && !e.maybe.length), unsure = r.entrances.filter((e) => !e.login.length && e.maybe.length), open = none.filter((e) => e.open).length;
   const gaps = r.gaps.length ? ["", "Not checked:", ...gapLines(r.gaps)] : [];
-  if (!n && !r.ai.length) return [`NOTHING TO CHECK: no web pages or addresses recognized in ${r.files} PHP, JavaScript, TypeScript and Python files`, `Scanned: ${root}`, ...gaps].join("\n");
+  if (!n && !r.ai.length) return [`NOTHING TO CHECK: no web pages or addresses recognized in ${r.files} source files`, `Scanned: ${root}`, ...gaps].join("\n");
   const out = [`REVIEW: ${n} way(s) into the project; no login check seen for ${none.length}${open ? ` (${open} of them are usually open to everyone, such as a login page)` : ""}, unclear for ${unsure.length}`, `Scanned: ${root}`];
   if (r.included) out.push(`Not listed: ${r.included} PHP file(s) that other files include`);
   const limit = a.limit ?? 40, rows = a.all ? r.entrances : [...none, ...unsure, ...r.entrances.filter((e) => e.login.length && (e.ids.length || e.changes))];

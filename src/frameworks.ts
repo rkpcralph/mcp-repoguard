@@ -234,7 +234,7 @@ function go({ sources, fnsOf, byName, inPath, names: known, add }: Tools): void 
     { let quote = ""; for (let i = 0; i < code.length; i++) { const c = code[i]!; if (quote) { if (c === "\\" && quote !== "`") i++; else if (c === quote || (c === "\n" && quote !== "`")) quote = ""; } else if (c === '"' || c === "'" || c === "`") quote = c; else if (c === "{") stack.push(i); else if (c === "}") { const from = stack.pop(); if (from !== undefined) blocks.push([from, i]); } } }
     /** Whether `other` is inside the block that `at` stands in. */
     const holds = (at: number, other: number) => { const b = blocks.filter(([a, e]) => a < at && at < e).sort((x, y) => y[0] - x[0])[0]; return !b || (b[0] < other && other < b[1]); };
-    const call = (m: RegExpMatchArray) => { const from = m.index! + m[0].length - 1; return code.slice(from, closing(code, from, 60_000)); };
+    const call = (m: RegExpMatchArray) => { const from = m.index! + m[0].length - 1; return code.slice(from, closing(code, from, 3000)); };
     const uses = [...code.matchAll(/\b(\w+)\.Use\s*\(/g)].map((m) => ({ at: m.index, on: m[1]!, login: names(call(m)) })).filter((u) => u.login.length);
     // admin := r.Group("/admin", AuthRequired())
     const groups = [...code.matchAll(/\b(\w+)\s*:?=\s*(\w+)\.(?:Group|PathPrefix|With)\s*\(/g)].map((m) => { const args = call(m); return { at: m.index, name: m[1]!, of: m[2]!, path: first(args), login: names(args) }; });

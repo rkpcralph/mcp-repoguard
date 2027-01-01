@@ -1,4 +1,4 @@
-export const VERSION = "0.13.0";
+export const VERSION = "0.14.0";
 /** Where releases come from. */
 export const RELEASE_BASE = "https://raw.githubusercontent.com/rkpcralph/mcp-repoguard";
 /** Public half of the key that signs releases. The other half never leaves the maker's computer. */

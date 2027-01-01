@@ -58,14 +58,14 @@ If `pipx` is missing:
 
 Open a new terminal and restart your editor afterwards, so they can find the programs. If a program is installed in an unusual place, put its full path in `REPOGUARD_TRIVY` or `REPOGUARD_SEMGREP`.
 
-`scan_config` and `scan_image` need Trivy 0.72.0 or newer. `scan_dependencies` uses it as a second vulnerability database next to OSV, which misses some PHP and Ruby advisories; without Trivy, projects with those are reported as `INCOMPLETE`. Older versions are refused: 0.69.4 was a compromised release, and later ones had security flaws.
+`scan_config` and `scan_image` need Trivy 0.72.0 or newer. `scan_dependencies` uses it as a second vulnerability database next to OSV, which misses some PHP and Ruby advisories and knows nothing about Conan and CocoaPods; without Trivy, projects with those are reported as `INCOMPLETE`. Older versions are refused: 0.69.4 was a compromised release, and later ones had security flaws.
 
 `scan_image` works for images based on Alpine, Debian, Ubuntu, Red Hat and other systems Trivy knows. Alpine only publishes vulnerabilities that already have a fix, so unfixed ones cannot be shown.
 
 `scan_code` needs Semgrep. Without it, "Your own code" is reported as not checked. It understands PHP, JavaScript, TypeScript, Python, Go, Java, Kotlin, C#, Ruby and more.
 
 - **Likely mistakes** get an urgency. **Possible** ones ask for a look and are often false alarms: read the code first. **Weak hints** are only counted; ask for them with `weak`. In PHP, text from a visitor that is printed or used as a file name is "possible". When it first went through a function of your own, or only served to look something up, it is a weak hint. A function of your own that hands its input back unchanged is recognized, so mistakes behind it stay "possible".
-- Visitor input is recognized in plain PHP and through Laravel, Symfony, CodeIgniter, CakePHP, Yii and Slim. With `changed` or `base`, only functions in the changed files are recognized as handing their input back.
+- Visitor input is recognized in plain PHP and through Laravel, Symfony, CodeIgniter, CakePHP, Yii and Slim, in Express, Flask, FastAPI and Django, and in ASP.NET and Spring. With `changed` or `base`, only functions in the changed files are recognized as handing their input back.
 - Escaping helpers of your own, such as `h()` around `htmlspecialchars()`, are recognized automatically.
 - When you have checked a place and it is fine, use `accept_risk` with the id from the table. The id belongs to that one piece of code: it survives moved lines, and counts again when the code changes.
 - Test files, minified files and third-party folders (`vendor`, `node_modules`) are left out, and the result says how many.
@@ -217,7 +217,7 @@ Put this in your project as `.github/workflows/repoguard.yml`. From then on GitH
           - uses: actions/checkout@v7
             with:
               persist-credentials: false
-          - uses: rkpcralph/mcp-repoguard@v0.13.0
+          - uses: rkpcralph/mcp-repoguard@v0.14.0
 
 It installs Semgrep and Trivy by itself. These settings go under `with:`, and all are optional:
 
@@ -253,12 +253,15 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 
 | Files | Notes |
 | --- | --- |
-| npm, pnpm, Yarn and Bun (`bun.lock`) lockfiles, `uv.lock`, `poetry.lock`, `Cargo.lock`, `composer.lock`, `Gemfile.lock`, `packages.lock.json`, `Pipfile.lock`, `pdm.lock`, `pubspec.lock`, `mix.lock`, `Package.resolved`, `pylock.toml`, `renv.lock` (R) | Fully checked |
+| npm, pnpm, Yarn and Bun (`bun.lock`) lockfiles, `uv.lock`, `poetry.lock`, `Cargo.lock`, `composer.lock`, `Gemfile.lock`, `packages.lock.json`, `Pipfile.lock`, `pdm.lock`, `pubspec.lock`, `mix.lock`, `Package.resolved`, `pylock.toml`, `renv.lock` (R), `packages.config` (older .NET projects) | Fully checked |
 | `go.mod`, `gradle.lockfile` | Fully checked, but the file does not say what pulls a package in |
 | `requirements*.txt`, `*-requirements.txt`, `requirements/*.txt`, `pyproject.toml` without a lockfile | Uses the versions installed in `.venv`, `venv` or `env` next to or above the file; a package that is not installed there is checked in the version a new install would get today. Without such a folder, what the packages in a requirements file pull in is looked up, so the result is never `CLEAN` |
 | `pom.xml` | The packages it lists and what those pull in, worked out with the rules of Maven. Versions set by a parent or BOM are read from the project itself or Maven Central. Maven can still choose other versions, so the result is never `CLEAN` |
 | `.csproj`, `Directory.Packages.props` | The packages it lists and what those pull in for the target framework, worked out with the rules of NuGet. The result is never `CLEAN`: for that, make a `packages.lock.json` |
-| `bun.lockb`, Deno, CocoaPods, Carthage, Conan, vcpkg, Conda, sbt, `setup.py` and a few more | Recognised and reported as not checked |
+| `build.gradle`, `build.gradle.kts` without a `gradle.lockfile`, also for Android | The packages it lists and what those pull in, worked out with the rules of Gradle. Version catalogs, `gradle.properties`, `buildSrc`, BOMs and the Spring Boot plugin are read. The file is read, not run, so what a plugin of your own adds is missed. What could not be read is named, and the result is never `CLEAN`: for that, make a `gradle.lockfile` |
+| `conan.lock`, `conanfile.txt` (C and C++) | Checked with Trivy's database only, so Trivy is needed. Of a `conanfile.txt` only the packages it lists |
+| `Podfile.lock` (CocoaPods) | Checked with Trivy's database only. There are few public reports about CocoaPods packages, so the result is never `CLEAN` |
+| `bun.lockb`, Deno, Carthage, `conanfile.py`, vcpkg, Conda, sbt, `setup.py` and a few more | Recognised and reported as not checked |
 
 "Used in" works for JavaScript, TypeScript, Python, PHP, Go, Rust and Ruby. For Python packages with a different import name, it looks in the virtual environment.
 
@@ -266,7 +269,7 @@ Every result starts with a line such as `🟢 repoguard | CLEAN: ...`, and Claud
 
 ## What leaves your machine
 
-Package names and versions go to osv.dev, and CVE IDs to first.org and cve.org. `check_package` and the automatic check of packages also ask the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; to see what a package brings along, the automatic check also asks deps.dev or, for Go, proxy.golang.org; for a `pom.xml`, a .NET project without a lockfile or a requirements file without a virtual environment, `scan_dependencies` asks deps.dev and sometimes PyPI what the packages pull in, and it gets the parents and BOMs of a `pom.xml` from repo.maven.apache.org by their name, unless they are in the project or listed in `REPOGUARD_PRIVATE_PACKAGES`; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex, pub.dev or, for R, crandb.r-pkg.org, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
+Package names and versions go to osv.dev (not those of Conan and CocoaPods, which are only compared on this machine), and CVE IDs to first.org and cve.org. `check_package` and the automatic check of packages also ask the package's registry or, for Go, Rust, Ruby, Java and .NET, deps.dev; to see what a package brings along, the automatic check also asks deps.dev or, for Go, proxy.golang.org; for a `pom.xml`, a Gradle or .NET project without a lockfile or a requirements file without a virtual environment, `scan_dependencies` asks deps.dev and sometimes PyPI what the packages pull in, and it gets the parents and BOMs of a `pom.xml` or `build.gradle` from repo.maven.apache.org or, for Android, dl.google.com by their name, unless they are in the project or listed in `REPOGUARD_PRIVATE_PACKAGES`; the compatibility check asks npm, PyPI, Packagist, RubyGems or crates.io; `list_outdated` asks those same registries and `scan_licenses` asks deps.dev, Packagist, Hex, pub.dev or, for R, crandb.r-pkg.org, and `scan_runtimes` sends product names such as `nodejs` to endoflife.date. Semgrep downloads its rules from semgrep.dev on each scan; your code stays on this machine and its usage statistics are turned off. Trivy downloads its rules and may download Terraform modules your code refers to. The daily update check asks formulae.brew.sh and raw.githubusercontent.com for the newest version numbers, and downloads a new repoguard from there, without sending which versions you have. File contents, paths and secrets are never sent.
 
 Packages that a lockfile shows as coming from a private registry are withheld. Some formats do not record the registry (Yarn 2+, `go.mod`, and `requirements.txt` and `.venv` when the index is configured elsewhere), so list private names yourself. Packages installed straight from a git address are withheld too, and `GOPRIVATE` is respected:
 
@@ -286,12 +289,12 @@ A project from someone else can be scanned safely. Links to places outside the p
 - Installed packages and caches (`node_modules`, `.venv`, `vendor` filled by Composer, and similar) are left out. Folders such as `build` and `dist` are searched.
 - Libraries copied into a project by hand, or loaded from another website, are not checked for vulnerabilities.
 - Git repositories inside the scanned folder are included in the secret scan, with their history.
-- Without a lockfile, `scan_dependencies` works out which packages come along with those in a `pom.xml`, .NET project or requirements file. The versions you really get can differ: only a lockfile or virtual environment shows those. For Maven, profiles and repositories of your own are not taken into account.
+- Without a lockfile, `scan_dependencies` works out which packages come along with those in a `pom.xml`, `build.gradle`, .NET project or requirements file. The versions you really get can differ: only a lockfile or virtual environment shows those. For Maven and Gradle, profiles and repositories of your own are not taken into account.
 - It shows where a package is imported, not whether your code calls the vulnerable part.
 - `scan_secrets` matches known patterns and can miss unusual formats. Values without quotes are only recognized in settings files such as `.env`, YAML, `.ini` and `.properties`. In files over 2 MB, which are nearly always built by a program, only keys with a recognizable shape are found; files over 20 MB are reported as not checked. The history search stops after 90 seconds and says so.
 - `scan_code` mostly looks at one file at a time. In PHP it does follow visitor input that reaches another file through the session, or as the name of a file to include. In JavaScript, TypeScript, Python and PHP it follows visitor input that is passed to a function in another file, through at most two functions of your own. It shows those places as "possible". Other routes between files are missed.
 - `scan_code` cannot judge whether the design is right: a page that forgets to check who is logged in, a check that only runs in the browser, or an AI assistant that is given data it should not share. Ask for `review_access` for that. It only says where to look: your AI assistant reads the code and judges, and can be wrong.
-- `review_access` knows PHP pages, Laravel, Symfony, Express, Fastify, Next.js, NestJS, Flask, FastAPI and Django. It can miss addresses that are made in another way, and checks done by the web server or a framework setting.
+- `review_access` knows PHP pages, Laravel, Symfony, Express, Fastify, Next.js, NestJS, Flask, FastAPI, Django, Spring, JAX-RS, ASP.NET, Ruby on Rails and the usual Go routers (net/http, Gin, Echo, Chi, Gorilla, Fiber). gRPC services are not listed. It can miss addresses that are made in another way, and checks done by the web server or a framework setting.
 - `scan_code` can give false alarms. Checks written as a pattern (`preg_match`, regular expressions) are not recognized as making a value safe everywhere, so a possible mistake can be a false alarm.
 - The last scan is remembered in the cache folder; clearing it resets "since the last scan".
 
