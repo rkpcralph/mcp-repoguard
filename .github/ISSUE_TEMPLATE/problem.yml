@@ -1,0 +1,53 @@
+name: Something went wrong
+description: An error, a wrong warning, or a problem that repoguard missed
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. Remove passwords, keys and private project names first.
+        Found a security problem in repoguard itself? Do not report it here: see [SECURITY.md](https://github.com/rkpcralph/mcp-repoguard/blob/main/SECURITY.md).
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - It gives an error or stops
+        - A warning that seems wrong
+        - It missed a problem
+        - Installing or updating does not work
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you asked, what you got, and what you expected. Copy the first line of the result, such as "🟡 repoguard | INCOMPLETE".
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: repoguard version
+      description: Shown in the overview of a full check.
+      placeholder: 0.12.0
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node version
+      description: What `node --version` shows.
+  - type: input
+    id: project
+    attributes:
+      label: Kind of project
+      placeholder: For example Java with a pom.xml, or a PHP website
